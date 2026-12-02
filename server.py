@@ -773,6 +773,41 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.close()
             return self.send_json(200, {"message": "Öğrenci güncellendi."})
 
+        if path.startswith("/api/events/"):
+            eid = path.split("/")[-1]
+            title = (data.get("title") or "").strip()
+            event_date = (data.get("event_date") or "").strip()
+            event_time = (data.get("event_time") or "").strip()
+            description = (data.get("description") or "").strip()
+            class_id = data.get("class_id") or None
+            if not title or not event_date:
+                conn.close()
+                return self.send_json(400, {"error": "Etkinlik başlığı ve tarihi zorunludur."})
+            if class_id is not None:
+                try:
+                    class_id = int(class_id)
+                except (TypeError, ValueError):
+                    conn.close()
+                    return self.send_json(400, {"error": "Seçilen sınıf geçersiz."})
+                valid_class = conn.execute(
+                    "SELECT id FROM classes WHERE id = ? AND teacher_id = ?",
+                    (class_id, sess["user_id"]),
+                ).fetchone()
+                if not valid_class:
+                    conn.close()
+                    return self.send_json(400, {"error": "Seçilen sınıf bulunamadı."})
+            result = conn.execute(
+                """UPDATE events SET class_id = ?, title = ?, description = ?,
+                   event_date = ?, event_time = ? WHERE id = ? AND teacher_id = ?""",
+                (class_id, title, description, event_date, event_time, eid, sess["user_id"]),
+            )
+            if result.rowcount == 0:
+                conn.close()
+                return self.send_json(404, {"error": "Etkinlik bulunamadı."})
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Etkinlik güncellendi."})
+
         if path.startswith("/api/notes/"):
             nid = path.split("/")[-1]
             title = (data.get("title") or "").strip()

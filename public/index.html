@@ -144,7 +144,7 @@
       <!-- Events Tab -->
       <div id="tab-events" class="tab-panel grid-12 hidden">
         <div class="col-4 card">
-          <h2>Yeni Etkinlik (5 Token)</h2>
+          <h2 id="event-form-heading">Yeni Etkinlik (5 Token)</h2>
           <form id="event-form">
             <div class="form-group">
               <label class="form-label" for="event-title">Etkinlik Başlığı</label>
@@ -166,7 +166,8 @@
               <label class="form-label" for="event-desc">Açıklama</label>
               <textarea class="form-control" id="event-desc"></textarea>
             </div>
-            <button class="btn btn-primary" type="submit">Etkinlik Oluştur</button>
+            <button id="event-submit-btn" class="btn btn-primary" type="submit">Etkinlik Oluştur</button>
+            <button id="event-cancel-edit-btn" class="btn btn-secondary hidden" type="button">Düzenlemeyi İptal Et</button>
           </form>
         </div>
         <div class="col-8 card-white">

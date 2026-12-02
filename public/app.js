@@ -8,6 +8,8 @@ const state = {
   pending2faChallengeId: "",
   isAdminPortal: window.location.pathname === "/admin-giris" || new URLSearchParams(window.location.search).get("admin") === "1",
   classes: [],
+  events: [],
+  editingEventId: null,
 };
 
 function escapeHtml(str) {
@@ -288,6 +290,7 @@ document.getElementById("student-form").addEventListener("submit", async (e) => 
 // Events
 async function loadEvents() {
   const data = await api("/api/events");
+  state.events = data.events;
   const list = document.getElementById("events-list");
   if (!data.events.length) {
     list.innerHTML = "<p class='text-secondary'>Henüz etkinlik yok.</p>";
@@ -297,7 +300,10 @@ async function loadEvents() {
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center;">
         <h3>${escapeHtml(ev.title)}</h3>
-        <button class="btn btn-danger" type="button" onclick="deleteEvent(${ev.id})">Sil</button>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-secondary" type="button" onclick="editEvent(${ev.id})">Düzenle</button>
+          <button class="btn btn-danger" type="button" onclick="deleteEvent(${ev.id})">Sil</button>
+        </div>
       </div>
       <p class="text-secondary">${escapeHtml(ev.event_date)} ${escapeHtml(ev.event_time || "")} ${ev.class_name ? `| Sınıf: ${escapeHtml(ev.class_name)}` : ""}</p>
       <p>${escapeHtml(ev.description)}</p>
@@ -305,24 +311,56 @@ async function loadEvents() {
   `).join("");
 }
 
+function clearEventEditMode() {
+  state.editingEventId = null;
+  document.getElementById("event-form").reset();
+  document.getElementById("event-form-heading").textContent = "Yeni Etkinlik (5 Token)";
+  document.getElementById("event-submit-btn").textContent = "Etkinlik Oluştur";
+  document.getElementById("event-cancel-edit-btn").classList.add("hidden");
+}
+
+window.editEvent = (eid) => {
+  const ev = state.events.find((item) => Number(item.id) === Number(eid));
+  if (!ev) return;
+  state.editingEventId = ev.id;
+  document.getElementById("event-title").value = ev.title || "";
+  document.getElementById("event-date").value = ev.event_date || "";
+  document.getElementById("event-time").value = ev.event_time || "";
+  document.getElementById("event-class").value = ev.class_id || "";
+  document.getElementById("event-desc").value = ev.description || "";
+  document.getElementById("event-form-heading").textContent = "Etkinliği Düzenle";
+  document.getElementById("event-submit-btn").textContent = "Değişiklikleri Kaydet";
+  document.getElementById("event-cancel-edit-btn").classList.remove("hidden");
+  document.getElementById("event-title").focus();
+};
+
 window.deleteEvent = async (eid) => {
   await api(`/api/events/${eid}`, "DELETE");
+  if (Number(state.editingEventId) === Number(eid)) clearEventEditMode();
   loadEvents();
 };
+
+document.getElementById("event-cancel-edit-btn").addEventListener("click", clearEventEditMode);
 
 document.getElementById("event-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    const res = await api("/api/events", "POST", {
+    const payload = {
       title: document.getElementById("event-title").value,
       event_date: document.getElementById("event-date").value,
       event_time: document.getElementById("event-time").value,
       class_id: document.getElementById("event-class").value || null,
       description: document.getElementById("event-desc").value,
-    });
-    state.user.tokens_remaining = res.tokens_remaining;
-    updateLimitBanner();
-    e.target.reset();
+    };
+    const isEditing = state.editingEventId !== null;
+    const res = isEditing
+      ? await api(`/api/events/${state.editingEventId}`, "PUT", payload)
+      : await api("/api/events", "POST", payload);
+    if (!isEditing) {
+      state.user.tokens_remaining = res.tokens_remaining;
+      updateLimitBanner();
+    }
+    clearEventEditMode();
     showAlert(res.message, "success");
     loadEvents();
   } catch (err) {
