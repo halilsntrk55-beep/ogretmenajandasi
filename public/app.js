@@ -229,7 +229,7 @@ async function loadClasses() {
   list.innerHTML = data.classes.map((c) => {
     const studs = data.students.filter((s) => s.class_id === c.id);
     const studHtml = studs.map((s) => `
-      <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #D5DBE2;">
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--color-divider);">
         <span>${escapeHtml(s.name)} (${escapeHtml(s.student_number || "-")})</span>
         <div style="display:flex; gap:8px;">
           <select aria-label="Sınıf değiştir" onchange="moveStudent(${s.id}, this.value)" class="form-control" style="width:auto; min-height:36px;">

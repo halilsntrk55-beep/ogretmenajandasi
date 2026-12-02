@@ -1,7 +1,9 @@
 :root {
   --color-primary: #654D3E;
   --color-primary-dark: #4D392D;
-  --color-accent: #8D9059;
+  --color-accent: #9B512C;
+  --color-accent-dark: #7E3E22;
+  --color-accent-soft: #D79A6A;
   --color-text: #342A25;
   --color-text-secondary: #5D5148;
   --color-bg: #F5EECD;
@@ -86,6 +88,15 @@ p {
   margin-top: 0;
   margin-bottom: var(--space-2);
   max-width: 70ch;
+}
+
+a {
+  color: var(--color-primary);
+}
+
+::selection {
+  color: var(--color-text);
+  background: var(--color-accent-soft);
 }
 
 .text-secondary {
@@ -194,6 +205,9 @@ textarea:focus-visible {
   background-color: var(--color-accent);
   color: var(--color-bg);
 }
+.btn-accent:hover {
+  background-color: var(--color-accent-dark);
+}
 
 .btn-danger {
   background-color: var(--color-bg);
@@ -245,6 +259,16 @@ textarea:focus-visible {
   background-color: var(--color-bg);
   border: 1px solid var(--color-border);
   border-radius: 6px;
+  accent-color: var(--color-accent);
+}
+
+.form-control:-webkit-autofill,
+.form-control:-webkit-autofill:hover,
+.form-control:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--color-text);
+  -webkit-box-shadow: 0 0 0 1000px var(--color-bg) inset;
+  box-shadow: 0 0 0 1000px var(--color-bg) inset;
+  transition: background-color 9999s ease-out 0s;
 }
 
 textarea.form-control {
@@ -266,8 +290,8 @@ textarea.form-control {
   background: var(--color-bg);
 }
 .alert-warning {
-  border-color: var(--color-warning);
-  color: var(--color-warning);
+  border-color: var(--color-accent);
+  color: var(--color-accent-dark);
   background: var(--color-bg);
 }
 .alert-error {
@@ -335,7 +359,7 @@ th {
 .checkbox-row input[type="checkbox"] {
   width: 24px;
   height: 24px;
-  accent-color: var(--color-primary);
+  accent-color: var(--color-accent);
 }
 
 /* Main & Footer */
