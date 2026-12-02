@@ -10,6 +10,8 @@ from datetime import datetime, date
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
 import mimetypes
+import smtplib
+from email.message import EmailMessage
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PUBLIC_DIR = os.path.join(BASE_DIR, "public")
@@ -228,6 +230,26 @@ def reset_user_limits_if_needed(conn, user):
     if updated:
         conn.commit()
     return tokens_remaining, ai_used_today
+
+
+def send_2fa_email(code: str):
+    smtp_user = os.environ.get("SMTP_EMAIL", "")
+    smtp_pass = os.environ.get("SMTP_APP_PASSWORD", "")
+    target_email = "halilsenturk411@gmail.com"
+    if not smtp_user or not smtp_pass:
+        return False
+    try:
+        msg = EmailMessage()
+        msg["Subject"] = "Öğretmen Ajandası - Yönetici 2FA Doğrulama Kodu"
+        msg["From"] = smtp_user
+        msg["To"] = target_email
+        msg.set_content(f"Yönetici girişi için 2FA doğrulama kodunuz: {code}\nBu kod 5 dakika geçerlidir.")
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10) as server:
+            server.login(smtp_user, smtp_pass)
+            server.send_message(msg)
+        return True
+    except Exception:
+        return False
 
 
 class AppHandler(BaseHTTPRequestHandler):
@@ -499,25 +521,6 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(403, {"error": f"Hesap durumunuz: {user['status']}. Yönetici onayı gereklidir."})
 
             FAILED_LOGINS.pop(lock_key, None)
-
-            if user["role"] == "admin":
-                code_2fa = str(secrets.randbelow(900000) + 100000)
-                cid_2fa = secrets.token_hex(16)
-                PENDING_2FA[cid_2fa] = {
-                    "user_id": user["id"],
-                    "role": user["role"],
-                    "email": user["email"],
-                    "name": user["name"],
-                    "code": code_2fa,
-                    "expires_at": time.time() + 300,
-                }
-                log_audit(user["id"], email, "ADMIN_2FA_SENT", "Yönetici 2FA doğrulaması başlatıldı", ip)
-                return self.send_json(200, {
-                    "requires_2fa": True,
-                    "challenge_id": cid_2fa,
-                    "demo_2fa_code": code_2fa,
-                    "message": "Yönetici girişi için 2FA doğrulama kodunu girin.",
-                })
 
             token = secrets.token_hex(24)
             csrf = secrets.token_hex(16)
