@@ -1,7 +1,7 @@
 {
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index.py" },
-    { "source": "/admin-giris", "destination": "/public/index.html" },
+    { "source": "/admin-giris", "destination": "/index.html" },
     { "source": "/(.*)", "destination": "/public/$1" }
   ]
 }

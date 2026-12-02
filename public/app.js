@@ -6,7 +6,7 @@ const state = {
   regCaptchaId: "",
   pendingVerifyEmail: "",
   pending2faChallengeId: "",
-  isAdminPortal: window.location.pathname === "/admin-giris",
+  isAdminPortal: window.location.pathname === "/admin-giris" || new URLSearchParams(window.location.search).get("admin") === "1",
   classes: [],
 };
 
