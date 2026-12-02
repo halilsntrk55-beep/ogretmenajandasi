@@ -288,9 +288,108 @@ document.getElementById("student-form").addEventListener("submit", async (e) => 
 });
 
 // Events
+const publicEvents2027 = [
+  { title: "Yılbaşı", date: "2027-01-01" },
+  { title: "Miraç Kandili", date: "2027-01-04" },
+  { title: "Berat Kandili", date: "2027-01-22" },
+  { title: "Ramazan Başlangıcı", date: "2027-02-08" },
+  { title: "Kadir Gecesi", date: "2027-03-05" },
+  { title: "Ramazan Bayramı Arifesi", date: "2027-03-08", time: "13:00" },
+  { title: "Ramazan Bayramı (1. gün)", date: "2027-03-09" },
+  { title: "Ramazan Bayramı (2. gün)", date: "2027-03-10" },
+  { title: "Ramazan Bayramı (3. gün)", date: "2027-03-11" },
+  { title: "Ulusal Egemenlik ve Çocuk Bayramı", date: "2027-04-23" },
+  { title: "Emek ve Dayanışma Günü", date: "2027-05-01" },
+  { title: "Kurban Bayramı Arifesi", date: "2027-05-15", time: "13:00" },
+  { title: "Kurban Bayramı (1. gün)", date: "2027-05-16" },
+  { title: "Kurban Bayramı (2. gün)", date: "2027-05-17" },
+  { title: "Kurban Bayramı (3. gün)", date: "2027-05-18" },
+  { title: "Kurban Bayramı (4. gün)", date: "2027-05-19" },
+  { title: "Atatürk’ü Anma, Gençlik ve Spor Bayramı", date: "2027-05-19" },
+  { title: "Hicri Yılbaşı", date: "2027-06-06" },
+  { title: "Aşure Günü", date: "2027-06-15" },
+  { title: "Demokrasi ve Millî Birlik Günü", date: "2027-07-15" },
+  { title: "Mevlid Kandili", date: "2027-08-13" },
+  { title: "Zafer Bayramı", date: "2027-08-30" },
+  { title: "Cumhuriyet Bayramı Arifesi", date: "2027-10-28", time: "13:00" },
+  { title: "Cumhuriyet Bayramı", date: "2027-10-29" },
+  { title: "Üç Ayların Başlangıcı", date: "2027-11-29" },
+  { title: "Regaib Kandili", date: "2027-12-02" },
+  { title: "Miraç Kandili", date: "2027-12-24" },
+];
+
+function eventTimestamp(date, time = "") {
+  return new Date(`${date}T${time || "00:00"}:00+03:00`).getTime();
+}
+
+function renderUpcomingEventTicker() {
+  const track = document.getElementById("event-countdown-track");
+  if (!track) return;
+
+  const entries = [
+    ...publicEvents2027.map((event) => ({ ...event, type: "public" })),
+    ...state.events.map((event) => ({
+      title: event.title,
+      date: event.event_date,
+      time: event.event_time || "",
+      type: "teacher",
+    })),
+  ]
+    .map((event) => ({ ...event, timestamp: eventTimestamp(event.date, event.time) }))
+    .filter((event) => Number.isFinite(event.timestamp) && event.timestamp > Date.now())
+    .sort((a, b) => a.timestamp - b.timestamp);
+
+  if (!entries.length) {
+    track.classList.add("is-empty");
+    track.innerHTML = '<div class="event-countdown-item">Yaklaşan etkinlik bulunmuyor.</div>';
+    return;
+  }
+
+  track.classList.remove("is-empty");
+  const items = entries.map((event) => {
+    const eventDate = new Date(event.timestamp).toLocaleDateString("tr-TR", {
+      timeZone: "Europe/Istanbul",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+    const label = event.type === "teacher" ? `Etkinlik: ${event.title}` : event.title;
+    return `<div class="event-countdown-item">
+      <span class="event-countdown-name">${escapeHtml(label)}</span>
+      <span class="event-countdown-date">${eventDate}</span>
+      <span class="event-countdown-time" data-event-target="${event.timestamp}"></span>
+    </div>`;
+  }).join("");
+  track.innerHTML = items + items;
+  updateEventCountdowns();
+}
+
+function updateEventCountdowns() {
+  const now = Date.now();
+  let hasExpiredEntry = false;
+  document.querySelectorAll(".event-countdown-time").forEach((element) => {
+    const remaining = Number(element.dataset.eventTarget) - now;
+    if (remaining <= 0) {
+      element.textContent = "Başladı";
+      hasExpiredEntry = true;
+      return;
+    }
+    let seconds = Math.floor(remaining / 1000);
+    const days = Math.floor(seconds / 86400);
+    seconds %= 86400;
+    const hours = Math.floor(seconds / 3600);
+    seconds %= 3600;
+    const minutes = Math.floor(seconds / 60);
+    seconds %= 60;
+    element.textContent = `${days} gün ${hours} sa ${minutes} dk ${seconds} sn kaldı`;
+  });
+  if (hasExpiredEntry) renderUpcomingEventTicker();
+}
+
 async function loadEvents() {
   const data = await api("/api/events");
   state.events = data.events;
+  renderUpcomingEventTicker();
   const list = document.getElementById("events-list");
   if (!data.events.length) {
     list.innerHTML = "<p class='text-secondary'>Henüz etkinlik yok.</p>";
@@ -463,4 +562,5 @@ document.getElementById("admin-backup-btn").addEventListener("click", async () =
 });
 
 initConsentModal();
+setInterval(updateEventCountdowns, 1000);
 checkAuth();

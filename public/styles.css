@@ -351,6 +351,65 @@ main {
   color: var(--color-text-secondary);
 }
 
+.dashboard-summary {
+  align-items: stretch;
+}
+.event-countdown-card {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--color-surface);
+}
+.event-countdown-card h2 {
+  font-size: 20px;
+  margin-bottom: var(--space-1);
+}
+.event-countdown-viewport {
+  height: 250px;
+  overflow: hidden;
+}
+.event-countdown-track {
+  display: flex;
+  flex-direction: column;
+  animation: event-countdown-scroll 120s linear infinite;
+}
+.event-countdown-track:hover {
+  animation-play-state: paused;
+}
+.event-countdown-track.is-empty {
+  animation: none;
+}
+.event-countdown-item {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+.event-countdown-name {
+  display: block;
+  color: var(--color-primary);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.event-countdown-date,
+.event-countdown-time {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+.event-countdown-time {
+  color: var(--color-accent);
+  font-weight: 700;
+}
+.event-countdown-source {
+  margin: 10px 0 0;
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+.event-countdown-source a {
+  color: var(--color-primary);
+}
+@keyframes event-countdown-scroll {
+  to { transform: translateY(-50%); }
+}
+
 .hidden {
   display: none !important;
 }
@@ -358,5 +417,11 @@ main {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+  }
+  .event-countdown-viewport {
+    overflow-y: auto;
+  }
+  .event-countdown-track {
+    animation: none !important;
   }
 }

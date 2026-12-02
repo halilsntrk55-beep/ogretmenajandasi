@@ -80,15 +80,27 @@
     <!-- Teacher Dashboard -->
     <section id="teacher-view" class="hidden">
       <h1>Öğretmen Paneli</h1>
-      <div id="limit-banner" class="card-white grid-12">
-        <div class="col-6">
-          <strong>Aylık Token Bakiyesi:</strong> <span id="token-status">1000 / 1000</span>
-          <p class="text-secondary">Yeni etkinlik oluşturma 5 Token tüketir.</p>
+      <div class="grid-12 dashboard-summary">
+        <div id="limit-banner" class="card-white grid-12 col-8">
+          <div class="col-6">
+            <strong>Aylık Token Bakiyesi:</strong> <span id="token-status">1000 / 1000</span>
+            <p class="text-secondary">Yeni etkinlik oluşturma 5 Token tüketir.</p>
+          </div>
+          <div class="col-6">
+            <strong>Günlük AI Analiz Hakkı:</strong> <span id="ai-status">0 / 1</span>
+            <p class="text-secondary">Her gün otomatik olarak yenilenir.</p>
+          </div>
         </div>
-        <div class="col-6">
-          <strong>Günlük AI Analiz Hakkı:</strong> <span id="ai-status">0 / 1</span>
-          <p class="text-secondary">Her gün otomatik olarak yenilenir.</p>
-        </div>
+        <aside id="event-countdown" class="card-white event-countdown-card col-4" aria-label="Yaklaşan etkinlik geri sayımı">
+          <h2>Yaklaşan Etkinlikler</h2>
+          <div class="event-countdown-viewport">
+            <div id="event-countdown-track" class="event-countdown-track"></div>
+          </div>
+          <p class="event-countdown-source">
+            2027 takvimi: <a href="https://vakithesaplama.diyanet.gov.tr/icerik.php?icerik=154" target="_blank" rel="noopener noreferrer">Diyanet</a> ·
+            <a href="https://dhmi.gov.tr/AIPDocuments/LT_GEN_2_1_en.pdf" target="_blank" rel="noopener noreferrer">DHMİ</a>
+          </p>
+        </aside>
       </div>
       <div id="token-warning" class="alert alert-warning hidden">
         Uyarı: Aylık token kullanımınız %80 seviyesini aştı.
