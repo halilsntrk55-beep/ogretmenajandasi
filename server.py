@@ -783,6 +783,8 @@ class AppHandler(BaseHTTPRequestHandler):
         self.send_json(200, {"message": "Kayıt silindi."})
 
 
+handler = AppHandler
+
 if __name__ == "__main__":
     init_db()
     port = 8080
