@@ -168,6 +168,15 @@ def init_db(seed_admin=True):
             details TEXT,
             ip_address TEXT,
             created_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS sessions (
+            token TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            role TEXT NOT NULL,
+            email TEXT NOT NULL,
+            name TEXT NOT NULL,
+            csrf_token TEXT NOT NULL,
+            expires_at DOUBLE PRECISION NOT NULL
         )"""
     ]
     for stmt in ddl_statements:
@@ -288,14 +297,23 @@ class AppHandler(BaseHTTPRequestHandler):
     def get_session(self):
         auth = self.headers.get("Authorization", "")
         token = auth.replace("Bearer ", "").strip()
-        if not token or token not in SESSIONS:
+        if not token:
             return None
-        sess = SESSIONS[token]
-        if time.time() > sess["expires_at"]:
-            del SESSIONS[token]
+        conn = get_db()
+        row = conn.execute("SELECT * FROM sessions WHERE token = ?", (token,)).fetchone()
+        if not row:
+            conn.close()
             return None
-        sess["expires_at"] = time.time() + SESSION_TIMEOUT_SEC
-        return sess
+        if time.time() > row["expires_at"]:
+            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+            conn.commit()
+            conn.close()
+            return None
+        new_exp = time.time() + SESSION_TIMEOUT_SEC
+        conn.execute("UPDATE sessions SET expires_at = ? WHERE token = ?", (new_exp, token))
+        conn.commit()
+        conn.close()
+        return dict(row)
 
     def verify_csrf(self, sess):
         csrf = self.headers.get("X-CSRF-Token", "")

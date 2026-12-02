@@ -409,9 +409,13 @@ async function loadAdminOverview() {
 }
 
 window.adminUserAction = async (user_id, action, amount = 0) => {
-  await api("/api/admin/user-action", "POST", { user_id, action, amount });
-  showAlert("İşlem tamamlandı.", "success");
-  loadAdminOverview();
+  try {
+    await api("/api/admin/user-action", "POST", { user_id, action, amount });
+    showAlert("İşlem tamamlandı.", "success");
+    loadAdminOverview();
+  } catch (err) {
+    showAlert(err.message, "error");
+  }
 };
 
 document.getElementById("admin-backup-btn").addEventListener("click", async () => {
