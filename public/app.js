@@ -430,6 +430,7 @@ async function loadAdminOverview() {
       <td>${u.tokens_remaining} / ${u.tokens_monthly_limit}</td>
       <td style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="btn btn-primary" type="button" onclick="adminUserAction(${u.id}, 'approve')">Onayla</button>
+        <button class="btn btn-secondary" type="button" onclick="adminUserAction(${u.id}, 'passive')">Pasif Yap</button>
         <button class="btn btn-secondary" type="button" onclick="adminUserAction(${u.id}, 'add_tokens', 100)">+100 Token</button>
         <button class="btn btn-danger" type="button" onclick="adminUserAction(${u.id}, 'delete')">Sil</button>
       </td>
