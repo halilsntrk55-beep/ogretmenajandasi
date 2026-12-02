@@ -36,7 +36,21 @@ async function api(path, method = "GET", body = null) {
     headers,
     body: body ? JSON.stringify(body) : null,
   });
-  const data = await res.json();
+  const contentType = res.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    const responseText = (await res.text()).trim();
+    const detail = responseText.replace(/\s+/g, " ").slice(0, 180);
+    throw new Error(
+      `Sunucu JSON yerine farklı bir yanıt verdi (HTTP ${res.status}). ` +
+      (detail || "API adresi bulunamadı veya sunucu çalışmıyor.")
+    );
+  }
+  let data;
+  try {
+    data = await res.json();
+  } catch (_) {
+    throw new Error(`Sunucunun yanıtı okunamadı (HTTP ${res.status}).`);
+  }
   if (!res.ok) throw new Error(data.error || "Bir hata oluştu.");
   return data;
 }
