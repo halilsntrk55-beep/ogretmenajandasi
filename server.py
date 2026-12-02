@@ -1,0 +1,732 @@
+import sqlite3
+import os
+import hashlib
+import secrets
+import json
+import time
+import re
+from datetime import datetime, date
+from http.server import HTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs
+import mimetypes
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(BASE_DIR, "ogretmen_ajandasi.db")
+UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
+PUBLIC_DIR = os.path.join(BASE_DIR, "public")
+BACKUP_DIR = os.path.join(BASE_DIR, "backups")
+
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+os.makedirs(PUBLIC_DIR, exist_ok=True)
+os.makedirs(BACKUP_DIR, exist_ok=True)
+
+# In-memory stores for CAPTCHA, Rate Limiting, Brute Force, Sessions
+CAPTCHAS = {}          # captcha_id -> {answer, expires_at}
+RATE_LIMITS = {}       # ip -> [timestamps]
+FAILED_LOGINS = {}     # key (ip/email) -> {count, locked_until}
+SESSIONS = {}          # token -> {user_id, role, email, name, expires_at, csrf_token}
+
+SESSION_TIMEOUT_SEC = 1800  # 30 minutes auto-logout
+
+
+def hash_password(password: str, salt: str = None) -> str:
+    if salt is None:
+        salt = secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000)
+    return f"{salt}${dk.hex()}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        salt, hex_hash = stored.split("$", 1)
+        return hash_password(password, salt) == stored
+    except Exception:
+        return False
+
+
+def get_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+def init_db():
+    conn = get_db()
+    c = conn.cursor()
+    c.executescript("""
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            email TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'teacher', -- 'admin' | 'teacher'
+            status TEXT NOT NULL DEFAULT 'pending', -- 'pending' | 'approved' | 'rejected'
+            email_verified INTEGER NOT NULL DEFAULT 0,
+            verification_code TEXT,
+            certificate_path TEXT,
+            tokens_remaining INTEGER NOT NULL DEFAULT 1000,
+            tokens_monthly_limit INTEGER NOT NULL DEFAULT 1000,
+            token_reset_month TEXT NOT NULL,
+            ai_used_today INTEGER NOT NULL DEFAULT 0,
+            ai_daily_limit INTEGER NOT NULL DEFAULT 1,
+            ai_reset_date TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS classes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            teacher_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            grade TEXT,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (teacher_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS students (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            teacher_id INTEGER NOT NULL,
+            class_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            student_number TEXT,
+            notes TEXT,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (teacher_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY (class_id) REFERENCES classes(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            teacher_id INTEGER NOT NULL,
+            class_id INTEGER,
+            title TEXT NOT NULL,
+            description TEXT,
+            event_date TEXT NOT NULL,
+            event_time TEXT,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (teacher_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY (class_id) REFERENCES classes(id) ON DELETE SET NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS calendar_notes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            teacher_id INTEGER NOT NULL,
+            note_date TEXT NOT NULL,
+            title TEXT NOT NULL,
+            content TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY (teacher_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS token_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            amount INTEGER NOT NULL,
+            action TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS ai_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            prompt_summary TEXT NOT NULL,
+            response_text TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS audit_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            actor_email TEXT,
+            action TEXT NOT NULL,
+            details TEXT,
+            ip_address TEXT,
+            created_at TEXT NOT NULL
+        );
+    """)
+
+    # Seed default admin if not exists
+    now_str = datetime.now().isoformat()
+    cur_month = datetime.now().strftime("%Y-%m")
+    cur_date = date.today().isoformat()
+    admin = c.execute("SELECT id FROM users WHERE role = 'admin'").fetchone()
+    if not admin:
+        c.execute(
+            """INSERT INTO users (name, email, password_hash, role, status, email_verified,
+               tokens_remaining, tokens_monthly_limit, token_reset_month,
+               ai_used_today, ai_daily_limit, ai_reset_date, created_at)
+               VALUES (?, ?, ?, 'admin', 'approved', 1, 999999, 999999, ?, 0, 999, ?, ?)""",
+            ("Sistem Yöneticisi", "admin@ogretmenajandasi.local", hash_password("Admin123!"), cur_month, cur_date, now_str),
+        )
+    conn.commit()
+    conn.close()
+
+
+def log_audit(user_id, actor_email, action, details, ip):
+    try:
+        conn = get_db()
+        conn.execute(
+            "INSERT INTO audit_logs (user_id, actor_email, action, details, ip_address, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (user_id, actor_email, action, details, ip, datetime.now().isoformat()),
+        )
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+
+def reset_user_limits_if_needed(conn, user):
+    cur_month = datetime.now().strftime("%Y-%m")
+    cur_date = date.today().isoformat()
+    updated = False
+    tokens_remaining = user["tokens_remaining"]
+    ai_used_today = user["ai_used_today"]
+
+    if user["token_reset_month"] != cur_month:
+        tokens_remaining = user["tokens_monthly_limit"]
+        conn.execute(
+            "UPDATE users SET tokens_remaining = ?, token_reset_month = ? WHERE id = ?",
+            (tokens_remaining, cur_month, user["id"]),
+        )
+        updated = True
+
+    if user["ai_reset_date"] != cur_date:
+        ai_used_today = 0
+        conn.execute(
+            "UPDATE users SET ai_used_today = 0, ai_reset_date = ? WHERE id = ?",
+            (cur_date, user["id"]),
+        )
+        updated = True
+
+    if updated:
+        conn.commit()
+    return tokens_remaining, ai_used_today
+
+
+class AppHandler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass  # Keep console clean
+
+    def send_json(self, status, data):
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:;")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def check_rate_limit(self):
+        ip = self.client_address[0]
+        now = time.time()
+        timestamps = [t for t in RATE_LIMITS.get(ip, []) if now - t < 60]
+        timestamps.append(now)
+        RATE_LIMITS[ip] = timestamps
+        if len(timestamps) > 120:
+            self.send_json(429, {"error": "Çok fazla istek gönderdiniz. Lütfen bir dakika bekleyin."})
+            return False
+        return True
+
+    def read_json_body(self):
+        length = int(self.headers.get("Content-Length", 0))
+        if length > 5 * 1024 * 1024:
+            return None
+        raw = self.rfile.read(length)
+        return json.loads(raw.decode("utf-8")) if raw else {}
+
+    def get_session(self):
+        auth = self.headers.get("Authorization", "")
+        token = auth.replace("Bearer ", "").strip()
+        if not token or token not in SESSIONS:
+            return None
+        sess = SESSIONS[token]
+        if time.time() > sess["expires_at"]:
+            del SESSIONS[token]
+            return None
+        sess["expires_at"] = time.time() + SESSION_TIMEOUT_SEC
+        return sess
+
+    def verify_csrf(self, sess):
+        csrf = self.headers.get("X-CSRF-Token", "")
+        return csrf and csrf == sess.get("csrf_token")
+
+    def do_GET(self):
+        if not self.check_rate_limit():
+            return
+        parsed = urlparse(self.path)
+        path = parsed.path
+
+        if path == "/api/captcha":
+            a = secrets.randbelow(9) + 1
+            b = secrets.randbelow(9) + 1
+            cid = secrets.token_hex(12)
+            CAPTCHAS[cid] = {"answer": str(a + b), "expires_at": time.time() + 300}
+            return self.send_json(200, {"captcha_id": cid, "question": f"{a} + {b} = ?"})
+
+        if path == "/api/me":
+            sess = self.get_session()
+            if not sess:
+                return self.send_json(401, {"error": "Oturum geçersiz veya süresi doldu."})
+            conn = get_db()
+            user = conn.execute("SELECT * FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
+            if not user:
+                conn.close()
+                return self.send_json(401, {"error": "Kullanıcı bulunamadı."})
+            tokens_rem, ai_used = reset_user_limits_if_needed(conn, user)
+            conn.close()
+            return self.send_json(200, {
+                "id": user["id"],
+                "name": user["name"],
+                "email": user["email"],
+                "role": user["role"],
+                "status": user["status"],
+                "tokens_remaining": tokens_rem,
+                "tokens_monthly_limit": user["tokens_monthly_limit"],
+                "ai_used_today": ai_used,
+                "ai_daily_limit": user["ai_daily_limit"],
+                "csrf_token": sess["csrf_token"],
+            })
+
+        if path == "/api/classes":
+            sess = self.get_session()
+            if not sess:
+                return self.send_json(401, {"error": "Yetkisiz erişim."})
+            conn = get_db()
+            classes = [dict(r) for r in conn.execute("SELECT * FROM classes WHERE teacher_id = ? ORDER BY id DESC", (sess["user_id"],)).fetchall()]
+            students = [dict(r) for r in conn.execute("SELECT * FROM students WHERE teacher_id = ? ORDER BY name ASC", (sess["user_id"],)).fetchall()]
+            conn.close()
+            return self.send_json(200, {"classes": classes, "students": students})
+
+        if path == "/api/events":
+            sess = self.get_session()
+            if not sess:
+                return self.send_json(401, {"error": "Yetkisiz erişim."})
+            conn = get_db()
+            rows = [dict(r) for r in conn.execute(
+                """SELECT e.*, c.name as class_name FROM events e
+                   LEFT JOIN classes c ON e.class_id = c.id
+                   WHERE e.teacher_id = ? ORDER BY e.event_date ASC, e.event_time ASC""",
+                (sess["user_id"],),
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {"events": rows})
+
+        if path == "/api/notes":
+            sess = self.get_session()
+            if not sess:
+                return self.send_json(401, {"error": "Yetkisiz erişim."})
+            conn = get_db()
+            rows = [dict(r) for r in conn.execute(
+                "SELECT * FROM calendar_notes WHERE teacher_id = ? ORDER BY note_date DESC, id DESC",
+                (sess["user_id"],),
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {"notes": rows})
+
+        if path == "/api/admin/overview":
+            sess = self.get_session()
+            if not sess or sess["role"] != "admin":
+                return self.send_json(403, {"error": "Yönetici yetkisi gerekli."})
+            conn = get_db()
+            users = [dict(r) for r in conn.execute(
+                "SELECT id, name, email, role, status, email_verified, certificate_path, tokens_remaining, tokens_monthly_limit, ai_used_today, ai_daily_limit, created_at FROM users WHERE role = 'teacher' ORDER BY id DESC"
+            ).fetchall()]
+            audit_logs = [dict(r) for r in conn.execute("SELECT * FROM audit_logs ORDER BY id DESC LIMIT 50").fetchall()]
+            token_logs = [dict(r) for r in conn.execute("SELECT t.*, u.email FROM token_logs t JOIN users u ON t.user_id = u.id ORDER BY t.id DESC LIMIT 50").fetchall()]
+            ai_logs = [dict(r) for r in conn.execute("SELECT a.*, u.email FROM ai_logs a JOIN users u ON a.user_id = u.id ORDER BY a.id DESC LIMIT 30").fetchall()]
+            conn.close()
+            return self.send_json(200, {
+                "users": users,
+                "audit_logs": audit_logs,
+                "token_logs": token_logs,
+                "ai_logs": ai_logs,
+            })
+
+        # Static files
+        if path == "/" or path == "/admin-giris":
+            file_path = os.path.join(PUBLIC_DIR, "index.html")
+        else:
+            safe_path = os.path.normpath(path.lstrip("/"))
+            if safe_path.startswith(".."):
+                return self.send_json(403, {"error": "Geçersiz yol."})
+            file_path = os.path.join(PUBLIC_DIR, safe_path)
+
+        if os.path.isfile(file_path):
+            mime, _ = mimetypes.guess_type(file_path)
+            with open(file_path, "rb") as f:
+                content = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", mime or "application/octet-stream")
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+            return
+
+        self.send_json(404, {"error": "Sayfa bulunamadı."})
+
+    def do_POST(self):
+        if not self.check_rate_limit():
+            return
+        path = urlparse(self.path).path
+        ip = self.client_address[0]
+
+        try:
+            data = self.read_json_body()
+        except Exception:
+            return self.send_json(400, {"error": "Geçersiz JSON verisi."})
+
+        def verify_captcha():
+            cid = data.get("captcha_id", "")
+            ans = str(data.get("captcha_answer", "")).strip()
+            cap = CAPTCHAS.pop(cid, None)
+            if not cap or time.time() > cap["expires_at"] or cap["answer"] != ans:
+                return False
+            return True
+
+        if path == "/api/register":
+            if not verify_captcha():
+                return self.send_json(400, {"error": "CAPTCHA doğrulaması başarısız."})
+            name = (data.get("name") or "").strip()
+            email = (data.get("email") or "").strip().lower()
+            password = data.get("password") or ""
+            cert_name = (data.get("certificate_name") or "").strip()
+            cert_data = data.get("certificate_data") or ""
+
+            if not name or not re.match(r"^[^@]+@[^@]+\.[^@]+$", email):
+                return self.send_json(400, {"error": "Geçerli bir ad ve e-posta adresi girin."})
+            if len(password) < 8:
+                return self.send_json(400, {"error": "Şifre en az 8 karakter olmalıdır."})
+
+            # File upload security check
+            allowed_ext = (".pdf", ".png", ".jpg", ".jpeg")
+            if not cert_name.lower().endswith(allowed_ext) or not cert_data:
+                return self.send_json(400, {"error": "Öğretmenlik belgesi PDF, PNG veya JPG formatında olmalıdır."})
+
+            safe_cert = f"{secrets.token_hex(8)}_{os.path.basename(cert_name)}"
+            cert_path = os.path.join(UPLOAD_DIR, safe_cert)
+            with open(cert_path, "w", encoding="utf-8") as f:
+                f.write(cert_data[:100000])
+
+            v_code = str(secrets.randbelow(900000) + 100000)
+            now_str = datetime.now().isoformat()
+            cur_month = datetime.now().strftime("%Y-%m")
+            cur_date = date.today().isoformat()
+
+            conn = get_db()
+            try:
+                conn.execute(
+                    """INSERT INTO users (name, email, password_hash, role, status, email_verified,
+                       verification_code, certificate_path, tokens_remaining, tokens_monthly_limit,
+                       token_reset_month, ai_used_today, ai_daily_limit, ai_reset_date, created_at)
+                       VALUES (?, ?, ?, 'teacher', 'pending', 0, ?, ?, 1000, 1000, ?, 0, 1, ?, ?)""",
+                    (name, email, hash_password(password), v_code, safe_cert, cur_month, cur_date, now_str),
+                )
+                conn.commit()
+            except sqlite3.IntegrityError:
+                conn.close()
+                return self.send_json(400, {"error": "Bu e-posta adresi zaten kayıtlı."})
+            conn.close()
+            log_audit(None, email, "REGISTER", "Yeni öğretmen kaydı oluşturuldu", ip)
+            return self.send_json(201, {
+                "message": "Kayıt oluşturuldu. E-posta doğrulama kodunuzu girin.",
+                "demo_verification_code": v_code,
+            })
+
+        if path == "/api/verify-email":
+            email = (data.get("email") or "").strip().lower()
+            code = (data.get("code") or "").strip()
+            conn = get_db()
+            user = conn.execute("SELECT id, verification_code FROM users WHERE email = ?", (email,)).fetchone()
+            if not user or user["verification_code"] != code:
+                conn.close()
+                return self.send_json(400, {"error": "Doğrulama kodu hatalı."})
+            conn.execute("UPDATE users SET email_verified = 1 WHERE id = ?", (user["id"],))
+            conn.commit()
+            conn.close()
+            log_audit(user["id"], email, "EMAIL_VERIFIED", "E-posta doğrulandı", ip)
+            return self.send_json(200, {"message": "E-posta doğrulandı. Yönetici onayı bekleniyor."})
+
+        if path == "/api/login":
+            if not verify_captcha():
+                return self.send_json(400, {"error": "CAPTCHA doğrulaması başarısız."})
+            email = (data.get("email") or "").strip().lower()
+            password = data.get("password") or ""
+            is_admin_portal = bool(data.get("admin_portal", False))
+
+            lock_key = f"{ip}:{email}"
+            fail_info = FAILED_LOGINS.get(lock_key, {"count": 0, "locked_until": 0})
+            if time.time() < fail_info["locked_until"]:
+                return self.send_json(429, {"error": "Çok fazla hatalı deneme. Hesap geçici olarak kilitlendi."})
+
+            conn = get_db()
+            user = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+            conn.close()
+
+            if not user or not verify_password(password, user["password_hash"]):
+                fail_info["count"] += 1
+                if fail_info["count"] >= 5:
+                    fail_info["locked_until"] = time.time() + 300
+                FAILED_LOGINS[lock_key] = fail_info
+                log_audit(None, email, "LOGIN_FAILED", "Hatalı giriş denemesi", ip)
+                return self.send_json(401, {"error": "E-posta veya şifre hatalı."})
+
+            if is_admin_portal and user["role"] != "admin":
+                return self.send_json(403, {"error": "Bu panel yalnızca yöneticiler içindir."})
+            if not is_admin_portal and user["role"] == "admin":
+                return self.send_json(403, {"error": "Yöneticiler gizli yönetici panelinden giriş yapmalıdır."})
+            if user["email_verified"] == 0:
+                return self.send_json(403, {"error": "Lütfen önce e-posta adresinizi doğrulayın."})
+            if user["status"] != "approved":
+                return self.send_json(403, {"error": f"Hesap durumunuz: {user['status']}. Yönetici onayı gereklidir."})
+
+            FAILED_LOGINS.pop(lock_key, None)
+            token = secrets.token_hex(24)
+            csrf = secrets.token_hex(16)
+            SESSIONS[token] = {
+                "user_id": user["id"],
+                "role": user["role"],
+                "email": user["email"],
+                "name": user["name"],
+                "expires_at": time.time() + SESSION_TIMEOUT_SEC,
+                "csrf_token": csrf,
+            }
+            log_audit(user["id"], email, "LOGIN_SUCCESS", f"Rol: {user['role']}", ip)
+            return self.send_json(200, {"token": token, "csrf_token": csrf, "role": user["role"]})
+
+        if path == "/api/logout":
+            auth = self.headers.get("Authorization", "").replace("Bearer ", "").strip()
+            sess = SESSIONS.pop(auth, None)
+            if sess:
+                log_audit(sess["user_id"], sess["email"], "LOGOUT", "Oturum kapatıldı", ip)
+            return self.send_json(200, {"message": "Çıkış yapıldı."})
+
+        # Authenticated endpoints below
+        sess = self.get_session()
+        if not sess:
+            return self.send_json(401, {"error": "Oturum süresi doldu."})
+        if not self.verify_csrf(sess):
+            return self.send_json(403, {"error": "CSRF doğrulaması başarısız."})
+
+        if path == "/api/classes":
+            name = (data.get("name") or "").strip()
+            grade = (data.get("grade") or "").strip()
+            if not name:
+                return self.send_json(400, {"error": "Sınıf adı zorunludur."})
+            conn = get_db()
+            conn.execute(
+                "INSERT INTO classes (teacher_id, name, grade, created_at) VALUES (?, ?, ?, ?)",
+                (sess["user_id"], name, grade, datetime.now().isoformat()),
+            )
+            conn.commit()
+            conn.close()
+            return self.send_json(201, {"message": "Sınıf oluşturuldu."})
+
+        if path == "/api/students":
+            class_id = data.get("class_id")
+            name = (data.get("name") or "").strip()
+            student_number = (data.get("student_number") or "").strip()
+            if not class_id or not name:
+                return self.send_json(400, {"error": "Sınıf ve öğrenci adı zorunludur."})
+            conn = get_db()
+            conn.execute(
+                "INSERT INTO students (teacher_id, class_id, name, student_number, notes, created_at) VALUES (?, ?, ?, ?, '', ?)",
+                (sess["user_id"], class_id, name, student_number, datetime.now().isoformat()),
+            )
+            conn.commit()
+            conn.close()
+            return self.send_json(201, {"message": "Öğrenci eklendi."})
+
+        if path == "/api/events":
+            title = (data.get("title") or "").strip()
+            event_date = (data.get("event_date") or "").strip()
+            event_time = (data.get("event_time") or "").strip()
+            description = (data.get("description") or "").strip()
+            class_id = data.get("class_id") or None
+            if not title or not event_date:
+                return self.send_json(400, {"error": "Etkinlik başlığı ve tarihi zorunludur."})
+
+            conn = get_db()
+            user = conn.execute("SELECT * FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
+            tokens_rem, _ = reset_user_limits_if_needed(conn, user)
+
+            if tokens_rem < 5:
+                conn.execute(
+                    "INSERT INTO token_logs (user_id, amount, action, created_at) VALUES (?, 0, 'LIMIT_EXCEEDED_EVENT', ?)",
+                    (sess["user_id"], datetime.now().isoformat()),
+                )
+                conn.commit()
+                conn.close()
+                return self.send_json(403, {"error": "Token bakiyeniz yetersiz (Etkinlik oluşturma 5 Token gerektirir)."})
+
+            new_tokens = tokens_rem - 5
+            conn.execute("UPDATE users SET tokens_remaining = ? WHERE id = ?", (new_tokens, sess["user_id"]))
+            conn.execute(
+                "INSERT INTO events (teacher_id, class_id, title, description, event_date, event_time, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (sess["user_id"], class_id, title, description, event_date, event_time, datetime.now().isoformat()),
+            )
+            conn.execute(
+                "INSERT INTO token_logs (user_id, amount, action, created_at) VALUES (?, -5, ?, ?)",
+                (sess["user_id"], f"Etkinlik: {title}", datetime.now().isoformat()),
+            )
+            conn.commit()
+            conn.close()
+            return self.send_json(201, {"message": "Etkinlik oluşturuldu (5 Token kullanıldı).", "tokens_remaining": new_tokens})
+
+        if path == "/api/notes":
+            note_date = (data.get("note_date") or "").strip()
+            title = (data.get("title") or "").strip()
+            content = (data.get("content") or "").strip()
+            if not note_date or not title or not content:
+                return self.send_json(400, {"error": "Tarih, başlık ve not içeriği zorunludur."})
+            now_str = datetime.now().isoformat()
+            conn = get_db()
+            conn.execute(
+                "INSERT INTO calendar_notes (teacher_id, note_date, title, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (sess["user_id"], note_date, title, content, now_str, now_str),
+            )
+            conn.commit()
+            conn.close()
+            return self.send_json(201, {"message": "Not eklendi."})
+
+        if path == "/api/ai-analyze":
+            topic = (data.get("topic") or "").strip()
+            if not topic:
+                return self.send_json(400, {"error": "Analiz konusu girin."})
+            conn = get_db()
+            user = conn.execute("SELECT * FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
+            _, ai_used = reset_user_limits_if_needed(conn, user)
+
+            if ai_used >= user["ai_daily_limit"]:
+                conn.execute(
+                    "INSERT INTO token_logs (user_id, amount, action, created_at) VALUES (?, 0, 'LIMIT_EXCEEDED_AI', ?)",
+                    (sess["user_id"], datetime.now().isoformat()),
+                )
+                conn.commit()
+                conn.close()
+                return self.send_json(429, {"error": "Günlük AI analiz limitiniz (1 adet) dolmuştur."})
+
+            analysis = (
+                f"AI Ders & Sınıf Analizi ('{topic}'):\n"
+                f"1. Öğrenci katılımını artırmak için 15 dakikalık etkileşimli grup çalışması önerilir.\n"
+                f"2. Takviminizdeki yaklaşan etkinliklerle paralel kısa bir değerlendirme etkinliği planlayabilirsiniz.\n"
+                f"3. Zorlanan öğrenciler için bireysel geri bildirim notları oluşturmanız tavsiye edilir."
+            )
+            conn.execute("UPDATE users SET ai_used_today = ai_used_today + 1 WHERE id = ?", (sess["user_id"],))
+            conn.execute(
+                "INSERT INTO ai_logs (user_id, prompt_summary, response_text, created_at) VALUES (?, ?, ?, ?)",
+                (sess["user_id"], topic[:100], analysis, datetime.now().isoformat()),
+            )
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"analysis": analysis})
+
+        if path == "/api/admin/user-action":
+            if sess["role"] != "admin":
+                return self.send_json(403, {"error": "Yönetici yetkisi gerekli."})
+            target_id = data.get("user_id")
+            action = data.get("action")
+            conn = get_db()
+            if action == "approve":
+                conn.execute("UPDATE users SET status = 'approved' WHERE id = ? AND role = 'teacher'", (target_id,))
+            elif action == "reject":
+                conn.execute("UPDATE users SET status = 'rejected' WHERE id = ? AND role = 'teacher'", (target_id,))
+            elif action == "delete":
+                conn.execute("DELETE FROM users WHERE id = ? AND role = 'teacher'", (target_id,))
+            elif action == "add_tokens":
+                amount = int(data.get("amount", 0))
+                conn.execute("UPDATE users SET tokens_remaining = MAX(0, tokens_remaining + ?) WHERE id = ?", (amount, target_id))
+                conn.execute(
+                    "INSERT INTO token_logs (user_id, amount, action, created_at) VALUES (?, ?, 'ADMIN_ADJUSTMENT', ?)",
+                    (target_id, amount, datetime.now().isoformat()),
+                )
+            conn.commit()
+            conn.close()
+            log_audit(sess["user_id"], sess["email"], f"ADMIN_{action.upper()}", f"Hedef Kullanıcı ID: {target_id}", ip)
+            return self.send_json(200, {"message": "İşlem başarıyla uygulandı."})
+
+        if path == "/api/admin/backup":
+            if sess["role"] != "admin":
+                return self.send_json(403, {"error": "Yönetici yetkisi gerekli."})
+            b_name = f"backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db"
+            b_path = os.path.join(BACKUP_DIR, b_name)
+            with open(DB_PATH, "rb") as src, open(b_path, "wb") as dst:
+                dst.write(src.read())
+            log_audit(sess["user_id"], sess["email"], "DB_BACKUP", f"Yedek: {b_name}", ip)
+            return self.send_json(200, {"message": f"Veritabanı yedeği alındı: {b_name}"})
+
+        self.send_json(404, {"error": "Bilinmeyen uç nokta."})
+
+    def do_PUT(self):
+        sess = self.get_session()
+        if not sess or not self.verify_csrf(sess):
+            return self.send_json(401, {"error": "Yetkisiz işlem."})
+        path = urlparse(self.path).path
+        data = self.read_json_body()
+        conn = get_db()
+
+        if path.startswith("/api/students/"):
+            sid = path.split("/")[-1]
+            class_id = data.get("class_id")
+            name = (data.get("name") or "").strip()
+            if class_id and name:
+                conn.execute("UPDATE students SET class_id = ?, name = ? WHERE id = ? AND teacher_id = ?", (class_id, name, sid, sess["user_id"]))
+            elif class_id:
+                conn.execute("UPDATE students SET class_id = ? WHERE id = ? AND teacher_id = ?", (class_id, sid, sess["user_id"]))
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Öğrenci güncellendi."})
+
+        if path.startswith("/api/notes/"):
+            nid = path.split("/")[-1]
+            title = (data.get("title") or "").strip()
+            content = (data.get("content") or "").strip()
+            conn.execute(
+                "UPDATE calendar_notes SET title = ?, content = ?, updated_at = ? WHERE id = ? AND teacher_id = ?",
+                (title, content, datetime.now().isoformat(), nid, sess["user_id"]),
+            )
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Not güncellendi."})
+
+        conn.close()
+        self.send_json(404, {"error": "Bulunamadı."})
+
+    def do_DELETE(self):
+        sess = self.get_session()
+        if not sess or not self.verify_csrf(sess):
+            return self.send_json(401, {"error": "Yetkisiz işlem."})
+        path = urlparse(self.path).path
+        conn = get_db()
+
+        if path.startswith("/api/classes/"):
+            cid = path.split("/")[-1]
+            conn.execute("DELETE FROM classes WHERE id = ? AND teacher_id = ?", (cid, sess["user_id"]))
+        elif path.startswith("/api/students/"):
+            sid = path.split("/")[-1]
+            conn.execute("DELETE FROM students WHERE id = ? AND teacher_id = ?", (sid, sess["user_id"]))
+        elif path.startswith("/api/events/"):
+            eid = path.split("/")[-1]
+            conn.execute("DELETE FROM events WHERE id = ? AND teacher_id = ?", (eid, sess["user_id"]))
+        elif path.startswith("/api/notes/"):
+            nid = path.split("/")[-1]
+            conn.execute("DELETE FROM calendar_notes WHERE id = ? AND teacher_id = ?", (nid, sess["user_id"]))
+        else:
+            conn.close()
+            return self.send_json(404, {"error": "Bulunamadı."})
+
+        conn.commit()
+        conn.close()
+        self.send_json(200, {"message": "Kayıt silindi."})
+
+
+if __name__ == "__main__":
+    init_db()
+    port = 8080
+    print(f"Öğretmen Ajandası sunucusu http://localhost:{port} adresinde çalışıyor...")
+    print(f"Gizli Yönetici Girişi: http://localhost:{port}/admin-giris")
+    HTTPServer(("0.0.0.0", port), AppHandler).serve_forever()

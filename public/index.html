@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Öğretmen Ajandası | Sınıf ve Etkinlik Yönetimi</title>
+  <meta name="description" content="Öğretmenler için sınıf, öğrenci, etkinlik, takvim ve not yönetim platformu.">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Ana içeriğe geç</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="/" class="brand">Öğretmen Ajandası</a>
+      <nav class="nav-links" aria-label="Ana Menü">
+        <button id="nav-login-btn" class="btn btn-secondary hidden" type="button">Giriş Yap</button>
+        <button id="nav-register-btn" class="btn btn-primary hidden" type="button">Kayıt Ol</button>
+        <button id="nav-logout-btn" class="btn btn-secondary hidden" type="button">Çıkış Yap</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="container">
+    <div id="global-alert" class="alert hidden" role="alert"></div>
+
+    <!-- Landing / Auth View -->
+    <section id="auth-view" class="grid-12">
+      <div class="col-12">
+        <h1 id="auth-title">Öğretmen Ajandası</h1>
+        <p class="text-secondary">Sınıflarınızı, öğrencilerinizi, etkinliklerinizi ve takvim notlarınızı tek yerden güvenle yönetin.</p>
+      </div>
+
+      <!-- Teacher Login -->
+      <div id="login-box" class="col-6 card">
+        <h2 id="login-heading">Öğretmen Girişi</h2>
+        <form id="login-form">
+          <div class="form-group">
+            <label class="form-label" for="login-email">E-posta Adresi</label>
+            <input class="form-control" type="email" id="login-email" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="login-password">Şifre</label>
+            <input class="form-control" type="password" id="login-password" required minlength="8">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="login-captcha">Güvenlik Doğrulaması (CAPTCHA): <span id="login-captcha-q"></span></label>
+            <input class="form-control" type="text" id="login-captcha" required inputmode="numeric">
+          </div>
+          <button class="btn btn-primary" type="submit">Giriş Yap</button>
+        </form>
+      </div>
+
+      <!-- Teacher Register -->
+      <div id="register-box" class="col-6 card">
+        <h2>Öğretmen Kaydı</h2>
+        <form id="register-form">
+          <div class="form-group">
+            <label class="form-label" for="reg-name">Ad Soyad</label>
+            <input class="form-control" type="text" id="reg-name" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="reg-email">E-posta Adresi</label>
+            <input class="form-control" type="email" id="reg-email" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="reg-password">Şifre (En az 8 karakter)</label>
+            <input class="form-control" type="password" id="reg-password" required minlength="8">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="reg-cert">Öğretmenlik Belgesi (PDF, PNG, JPG)</label>
+            <input class="form-control" type="file" id="reg-cert" accept=".pdf,.png,.jpg,.jpeg" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="reg-captcha">Güvenlik Doğrulaması (CAPTCHA): <span id="reg-captcha-q"></span></label>
+            <input class="form-control" type="text" id="reg-captcha" required inputmode="numeric">
+          </div>
+          <button class="btn btn-accent" type="submit">Kayıt Ol</button>
+        </form>
+
+        <form id="verify-form" class="hidden" style="margin-top: 16px;">
+          <h3>E-posta Doğrulama</h3>
+          <div class="form-group">
+            <label class="form-label" for="verify-code">Doğrulama Kodu</label>
+            <input class="form-control" type="text" id="verify-code" required>
+          </div>
+          <button class="btn btn-primary" type="submit">E-postayı Doğrula</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Teacher Dashboard -->
+    <section id="teacher-view" class="hidden">
+      <h1>Öğretmen Paneli</h1>
+      <div id="limit-banner" class="card-white grid-12">
+        <div class="col-6">
+          <strong>Aylık Token Bakiyesi:</strong> <span id="token-status">1000 / 1000</span>
+          <p class="text-secondary">Yeni etkinlik oluşturma 5 Token tüketir.</p>
+        </div>
+        <div class="col-6">
+          <strong>Günlük AI Analiz Hakkı:</strong> <span id="ai-status">0 / 1</span>
+          <p class="text-secondary">Her gün otomatik olarak yenilenir.</p>
+        </div>
+      </div>
+      <div id="token-warning" class="alert alert-warning hidden">
+        Uyarı: Aylık token kullanımınız %80 seviyesini aştı.
+      </div>
+
+      <div class="nav-links" style="margin-bottom: 24px;">
+        <button class="btn btn-primary tab-btn" data-tab="tab-classes" type="button">Sınıflar</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button">Etkinlikler</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-notes" type="button">Takvim &amp; Notlar</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-ai" type="button">AI Analiz</button>
+      </div>
+
+      <!-- Classes Tab -->
+      <div id="tab-classes" class="tab-panel grid-12">
+        <div class="col-4 card">
+          <h2>Yeni Sınıf</h2>
+          <form id="class-form">
+            <div class="form-group">
+              <label class="form-label" for="class-name">Sınıf Adı</label>
+              <input class="form-control" type="text" id="class-name" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="class-grade">Kademe / Şube</label>
+              <input class="form-control" type="text" id="class-grade">
+            </div>
+            <button class="btn btn-primary" type="submit">Sınıf Oluştur</button>
+          </form>
+
+          <h2 style="margin-top: 24px;">Öğrenci Ekle</h2>
+          <form id="student-form">
+            <div class="form-group">
+              <label class="form-label" for="student-class">Sınıf</label>
+              <select class="form-control" id="student-class" required></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="student-name">Öğrenci Adı Soyadı</label>
+              <input class="form-control" type="text" id="student-name" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="student-num">Okul Numarası</label>
+              <input class="form-control" type="text" id="student-num">
+            </div>
+            <button class="btn btn-primary" type="submit">Öğrenci Ekle</button>
+          </form>
+        </div>
+
+        <div class="col-8 card-white">
+          <h2>Sınıflar ve Öğrenciler</h2>
+          <div id="classes-list"></div>
+        </div>
+      </div>
+
+      <!-- Events Tab -->
+      <div id="tab-events" class="tab-panel grid-12 hidden">
+        <div class="col-4 card">
+          <h2>Yeni Etkinlik (5 Token)</h2>
+          <form id="event-form">
+            <div class="form-group">
+              <label class="form-label" for="event-title">Etkinlik Başlığı</label>
+              <input class="form-control" type="text" id="event-title" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="event-date">Tarih</label>
+              <input class="form-control" type="date" id="event-date" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="event-time">Saat</label>
+              <input class="form-control" type="time" id="event-time">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="event-class">İlgili Sınıf (İsteğe bağlı)</label>
+              <select class="form-control" id="event-class"></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="event-desc">Açıklama</label>
+              <textarea class="form-control" id="event-desc"></textarea>
+            </div>
+            <button class="btn btn-primary" type="submit">Etkinlik Oluştur</button>
+          </form>
+        </div>
+        <div class="col-8 card-white">
+          <h2>Etkinlik Listesi</h2>
+          <div id="events-list"></div>
+        </div>
+      </div>
+
+      <!-- Notes Tab -->
+      <div id="tab-notes" class="tab-panel grid-12 hidden">
+        <div class="col-4 card">
+          <h2>Takvim Notu Ekle</h2>
+          <form id="note-form">
+            <div class="form-group">
+              <label class="form-label" for="note-date">Tarih</label>
+              <input class="form-control" type="date" id="note-date" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="note-title">Başlık</label>
+              <input class="form-control" type="text" id="note-title" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="note-content">Not İçeriği</label>
+              <textarea class="form-control" id="note-content" required></textarea>
+            </div>
+            <button class="btn btn-primary" type="submit">Notu Kaydet</button>
+          </form>
+        </div>
+        <div class="col-8 card-white">
+          <h2>Geçmiş ve Güncel Notlar</h2>
+          <div id="notes-list"></div>
+        </div>
+      </div>
+
+      <!-- AI Tab -->
+      <div id="tab-ai" class="tab-panel grid-12 hidden">
+        <div class="col-6 card">
+          <h2>AI Ders &amp; Sınıf Analizi</h2>
+          <p class="text-secondary">Günde 1 kez sınıfınız veya ders planınız hakkında yapay zekâ önerisi alabilirsiniz.</p>
+          <form id="ai-form">
+            <div class="form-group">
+              <label class="form-label" for="ai-topic">Analiz Konusu</label>
+              <textarea class="form-control" id="ai-topic" required placeholder="Örn: 5-A sınıfı matematik dersi katılım artırma"></textarea>
+            </div>
+            <button class="btn btn-primary" type="submit">Analiz Oluştur</button>
+          </form>
+        </div>
+        <div class="col-6 card-white">
+          <h2>Analiz Sonucu</h2>
+          <pre id="ai-result" style="white-space: pre-wrap; font-family: inherit;"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Admin Dashboard -->
+    <section id="admin-view" class="hidden">
+      <div class="header-inner" style="margin-bottom: 24px;">
+        <h1>Yönetici Paneli</h1>
+        <button id="admin-backup-btn" class="btn btn-secondary" type="button">Veritabanı Yedeği Al</button>
+      </div>
+
+      <div class="card-white">
+        <h2>Öğretmen Başvuruları ve Kullanıcılar</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ad Soyad</th>
+                <th>E-posta</th>
+                <th>Durum</th>
+                <th>Token</th>
+                <th>İşlemler</th>
+              </tr>
+            </thead>
+            <tbody id="admin-users-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid-12">
+        <div class="col-6 card-white">
+          <h2>Token Kullanım Geçmişi</h2>
+          <div id="admin-token-logs"></div>
+        </div>
+        <div class="col-6 card-white">
+          <h2>Güvenlik ve İşlem Kayıtları (Audit Log)</h2>
+          <div id="admin-audit-logs"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>Öğretmen Ajandası &copy; 2026 &mdash; Güvenlik, Kullanıcı, Limit ve Tasarım Protokollerine uygun olarak geliştirilmiştir.</p>
+    </div>
+  </footer>
+
+  <!-- Cookie / Privacy Consent Modal -->
+  <div id="consent-backdrop" class="consent-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="consent-title">
+    <div class="consent-modal">
+      <h2 id="consent-title">Gizlilik ve Çerez Tercihleri</h2>
+      <p>Bu platform, oturum güvenliği ve temel işlevler için yalnızca zorunlu yerel depolama kullanır. Üçüncü taraf izleme veya harici yazı tipi hizmeti kullanılmaz.</p>
+      <label class="checkbox-row">
+        <input type="checkbox" id="consent-check">
+        <span>Aydınlatma Metnini okudum ve zorunlu oturum depolamasını kabul ediyorum.</span>
+      </label>
+      <div style="margin-top: 16px;">
+        <button id="consent-accept-btn" class="btn btn-primary" type="button" disabled>Kaydet ve Devam Et</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
