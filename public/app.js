@@ -42,17 +42,7 @@ async function api(path, method = "GET", body = null) {
 }
 
 async function loadCaptchas() {
-  try {
-    const c1 = await api("/api/captcha");
-    state.loginCaptchaId = c1.captcha_id;
-    document.getElementById("login-captcha-q").textContent = c1.question;
-
-    const c2 = await api("/api/captcha");
-    state.regCaptchaId = c2.captcha_id;
-    document.getElementById("reg-captcha-q").textContent = c2.question;
-  } catch (e) {
-    console.error(e);
-  }
+  // Sade Güvenlik Protokolü gereği CAPTCHA kullanılmamaktadır.
 }
 
 function initConsentModal() {
@@ -132,8 +122,6 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
     const res = await api("/api/login", "POST", {
       email: document.getElementById("login-email").value,
       password: document.getElementById("login-password").value,
-      captcha_id: state.loginCaptchaId,
-      captcha_answer: document.getElementById("login-captcha").value,
       admin_portal: state.isAdminPortal,
     });
     if (res.requires_2fa) {
@@ -177,32 +165,19 @@ document.getElementById("admin-2fa-form").addEventListener("submit", async (e) =
 // Register
 document.getElementById("register-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const fileInput = document.getElementById("reg-cert");
-  const file = fileInput.files[0];
-  if (!file) return showAlert("Lütfen öğretmenlik belgesi seçin.", "error");
-
-  const reader = new FileReader();
-  reader.onload = async () => {
-    try {
-      const email = document.getElementById("reg-email").value;
-      const res = await api("/api/register", "POST", {
-        name: document.getElementById("reg-name").value,
-        email,
-        password: document.getElementById("reg-password").value,
-        certificate_name: file.name,
-        certificate_data: reader.result,
-        captcha_id: state.regCaptchaId,
-        captcha_answer: document.getElementById("reg-captcha").value,
-      });
-      state.pendingVerifyEmail = email;
-      document.getElementById("verify-form").classList.remove("hidden");
-      showAlert(`${res.message} (Test Kodu: ${res.demo_verification_code})`, "success");
-    } catch (err) {
-      showAlert(err.message, "error");
-      loadCaptchas();
-    }
-  };
-  reader.readAsDataURL(file);
+  try {
+    const email = document.getElementById("reg-email").value;
+    const res = await api("/api/register", "POST", {
+      name: document.getElementById("reg-name").value,
+      email,
+      password: document.getElementById("reg-password").value,
+    });
+    state.pendingVerifyEmail = email;
+    document.getElementById("verify-form").classList.remove("hidden");
+    showAlert(`${res.message} (Test Kodu: ${res.demo_verification_code})`, "success");
+  } catch (err) {
+    showAlert(err.message, "error");
+  }
 });
 
 // Verify Email

@@ -412,28 +412,16 @@ class AppHandler(BaseHTTPRequestHandler):
             return True
 
         if path == "/api/register":
-            if not verify_captcha():
-                return self.send_json(400, {"error": "CAPTCHA doğrulaması başarısız."})
             name = (data.get("name") or "").strip()
             email = (data.get("email") or "").strip().lower()
             password = data.get("password") or ""
-            cert_name = (data.get("certificate_name") or "").strip()
-            cert_data = data.get("certificate_data") or ""
 
             if not name or not re.match(r"^[^@]+@[^@]+\.[^@]+$", email):
                 return self.send_json(400, {"error": "Geçerli bir ad ve e-posta adresi girin."})
             if len(password) < 8:
                 return self.send_json(400, {"error": "Şifre en az 8 karakter olmalıdır."})
 
-            # File upload security check
-            allowed_ext = (".pdf", ".png", ".jpg", ".jpeg")
-            if not cert_name.lower().endswith(allowed_ext) or not cert_data:
-                return self.send_json(400, {"error": "Öğretmenlik belgesi PDF, PNG veya JPG formatında olmalıdır."})
-
-            safe_cert = f"{secrets.token_hex(8)}_{os.path.basename(cert_name)}"
-            cert_path = os.path.join(UPLOAD_DIR, safe_cert)
-            with open(cert_path, "w", encoding="utf-8") as f:
-                f.write(cert_data[:100000])
+            safe_cert = ""
 
             v_code = str(secrets.randbelow(900000) + 100000)
             now_str = datetime.now().isoformat()
@@ -475,8 +463,6 @@ class AppHandler(BaseHTTPRequestHandler):
             return self.send_json(200, {"message": "E-posta doğrulandı. Yönetici onayı bekleniyor."})
 
         if path == "/api/login":
-            if not verify_captcha():
-                return self.send_json(400, {"error": "CAPTCHA doğrulaması başarısız."})
             email = (data.get("email") or "").strip().lower()
             password = data.get("password") or ""
             is_admin_portal = bool(data.get("admin_portal", False))
