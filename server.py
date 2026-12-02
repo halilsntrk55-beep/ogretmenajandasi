@@ -358,12 +358,16 @@ class AppHandler(BaseHTTPRequestHandler):
             audit_logs = [dict(r) for r in conn.execute("SELECT * FROM audit_logs ORDER BY id DESC LIMIT 50").fetchall()]
             token_logs = [dict(r) for r in conn.execute("SELECT t.*, u.email FROM token_logs t JOIN users u ON t.user_id = u.id ORDER BY t.id DESC LIMIT 50").fetchall()]
             ai_logs = [dict(r) for r in conn.execute("SELECT a.*, u.email FROM ai_logs a JOIN users u ON a.user_id = u.id ORDER BY a.id DESC LIMIT 30").fetchall()]
+            all_classes = [dict(r) for r in conn.execute("SELECT c.*, u.name as teacher_name FROM classes c JOIN users u ON c.teacher_id = u.id ORDER BY c.id DESC LIMIT 50").fetchall()]
+            all_events = [dict(r) for r in conn.execute("SELECT e.*, u.name as teacher_name FROM events e JOIN users u ON e.teacher_id = u.id ORDER BY e.event_date DESC LIMIT 50").fetchall()]
             conn.close()
             return self.send_json(200, {
                 "users": users,
                 "audit_logs": audit_logs,
                 "token_logs": token_logs,
                 "ai_logs": ai_logs,
+                "all_classes": all_classes,
+                "all_events": all_events,
             })
 
         # Static files
@@ -694,6 +698,8 @@ class AppHandler(BaseHTTPRequestHandler):
             conn = get_db()
             if action == "approve":
                 conn.execute("UPDATE users SET status = 'approved' WHERE id = ? AND role = 'teacher'", (target_id,))
+            elif action == "passive":
+                conn.execute("UPDATE users SET status = 'passive' WHERE id = ? AND role = 'teacher'", (target_id,))
             elif action == "reject":
                 conn.execute("UPDATE users SET status = 'rejected' WHERE id = ? AND role = 'teacher'", (target_id,))
             elif action == "delete":
