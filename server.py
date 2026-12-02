@@ -20,6 +20,12 @@ else:
     RUNTIME_DIR = BASE_DIR
 UPLOAD_DIR = os.path.join(RUNTIME_DIR, "uploads")
 BACKUP_DIR = os.path.join(RUNTIME_DIR, "backups")
+DEFAULT_USEFUL_LINKS = [
+    ("GençTek Video 1", "https://www.youtube.com/watch?v=yMriF5DNfcs"),
+    ("GençTek Video 2", "https://www.youtube.com/watch?v=jDFVp-GaUKo"),
+    ("GençTek Video 3", "https://www.youtube.com/watch?v=UHVR12O-2J0"),
+    ("GençTek Video 4", "https://www.youtube.com/watch?v=rWnDCZ-NIEE"),
+]
 
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(BACKUP_DIR, exist_ok=True)
@@ -180,11 +186,17 @@ def init_db(seed_admin=True):
             title TEXT NOT NULL,
             url TEXT NOT NULL,
             created_at TEXT NOT NULL,
+            is_default BOOLEAN NOT NULL DEFAULT FALSE,
             UNIQUE (teacher_id, url)
+        )""",
+        """CREATE TABLE IF NOT EXISTS teacher_link_settings (
+            teacher_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            initialized_at TEXT NOT NULL
         )"""
     ]
     for stmt in ddl_statements:
         conn.execute(stmt)
+    conn.execute("ALTER TABLE user_links ADD COLUMN IF NOT EXISTS is_default BOOLEAN NOT NULL DEFAULT FALSE")
 
     if seed_admin:
         # Seed the local demo admin only for direct/local server startup.
@@ -381,8 +393,19 @@ class AppHandler(BaseHTTPRequestHandler):
             if not sess:
                 return self.send_json(401, {"error": "Yetkisiz erişim."})
             conn = get_db()
+            seeded = conn.execute(
+                "INSERT INTO teacher_link_settings (teacher_id, initialized_at) VALUES (?, ?) ON CONFLICT (teacher_id) DO NOTHING",
+                (sess["user_id"], datetime.now().isoformat()),
+            )
+            if seeded.rowcount == 1:
+                for title, url in DEFAULT_USEFUL_LINKS:
+                    conn.execute(
+                        "INSERT INTO user_links (teacher_id, title, url, created_at, is_default) VALUES (?, ?, ?, ?, TRUE) ON CONFLICT (teacher_id, url) DO NOTHING",
+                        (sess["user_id"], title, url, datetime.now().isoformat()),
+                    )
+            conn.commit()
             rows = [dict(r) for r in conn.execute(
-                "SELECT id, title, url, created_at FROM user_links WHERE teacher_id = ? ORDER BY id DESC",
+                "SELECT id, title, url, created_at, is_default FROM user_links WHERE teacher_id = ? ORDER BY is_default DESC, id DESC",
                 (sess["user_id"],),
             ).fetchall()]
             conn.close()
@@ -725,7 +748,7 @@ class AppHandler(BaseHTTPRequestHandler):
             b_path = os.path.join(BACKUP_DIR, b_name)
             conn = get_db()
             backup_data = {}
-            for tbl in ("users", "classes", "students", "events", "calendar_notes", "user_links", "token_logs", "ai_logs", "audit_logs"):
+            for tbl in ("users", "classes", "students", "events", "calendar_notes", "user_links", "teacher_link_settings", "token_logs", "ai_logs", "audit_logs"):
                 rows = conn.execute(f"SELECT * FROM {tbl}").fetchall()
                 backup_data[tbl] = [dict(r) for r in rows]
             conn.close()
@@ -743,6 +766,35 @@ class AppHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         data = self.read_json_body()
         conn = get_db()
+
+        if path.startswith("/api/links/"):
+            link_id = path.split("/")[-1]
+            title = (data.get("title") or "").strip()
+            url = (data.get("url") or "").strip()
+            parsed_url = urlparse(url)
+            if not link_id.isdigit():
+                conn.close()
+                return self.send_json(400, {"error": "Geçersiz bağlantı."})
+            if not title or len(title) > 120:
+                conn.close()
+                return self.send_json(400, {"error": "Bağlantı başlığı 1-120 karakter olmalıdır."})
+            if len(url) > 2048 or parsed_url.scheme not in ("http", "https") or not parsed_url.netloc:
+                conn.close()
+                return self.send_json(400, {"error": "Geçerli bir http veya https bağlantısı girin."})
+            try:
+                updated = conn.execute(
+                    "UPDATE user_links SET title = ?, url = ? WHERE id = ? AND teacher_id = ?",
+                    (title, url, link_id, sess["user_id"]),
+                )
+                if updated.rowcount == 0:
+                    conn.close()
+                    return self.send_json(404, {"error": "Bağlantı bulunamadı."})
+                conn.commit()
+            except psycopg.errors.UniqueViolation:
+                conn.close()
+                return self.send_json(400, {"error": "Bu bağlantı listenizde zaten var."})
+            conn.close()
+            return self.send_json(200, {"message": "Bağlantı güncellendi."})
 
         if path.startswith("/api/students/"):
             sid = path.split("/")[-1]

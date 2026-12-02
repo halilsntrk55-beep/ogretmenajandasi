@@ -10,6 +10,7 @@ const state = {
   events: [],
   editingEventId: null,
   usefulLinks: [],
+  editingUsefulLinkId: null,
 };
 
 function escapeHtml(str) {
@@ -499,36 +500,45 @@ document.getElementById("note-form").addEventListener("submit", async (e) => {
 });
 
 // Useful links
-const defaultUsefulLinks = [
-  { title: "GençTek Video 1", url: "https://www.youtube.com/watch?v=yMriF5DNfcs" },
-  { title: "GençTek Video 2", url: "https://www.youtube.com/watch?v=jDFVp-GaUKo" },
-  { title: "GençTek Video 3", url: "https://www.youtube.com/watch?v=UHVR12O-2J0" },
-  { title: "GençTek Video 4", url: "https://www.youtube.com/watch?v=rWnDCZ-NIEE" },
-];
-
 async function loadUsefulLinks() {
   const data = await api("/api/links");
   state.usefulLinks = data.links;
   const list = document.getElementById("useful-links-list");
-  const defaults = defaultUsefulLinks.map((link) => `
-    <article class="card useful-link-item">
-      <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.title)}</a>
-      <span class="text-secondary">Önerilen GençTek videosu</span>
-    </article>
-  `);
-  const teacherLinks = state.usefulLinks.map((link) => `
+  list.innerHTML = state.usefulLinks.map((link) => `
     <article class="card useful-link-item">
       <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.title)}</a>
       <span class="text-secondary">${escapeHtml(link.url)}</span>
+      <span class="text-secondary">${link.is_default ? "Önerilen GençTek videosu" : "Eklediğiniz bağlantı"}</span>
+      <button class="btn btn-secondary" type="button" onclick="editUsefulLink(${link.id})">Düzenle</button>
       <button class="btn btn-danger" type="button" onclick="deleteUsefulLink(${link.id})">Sil</button>
     </article>
-  `);
-  list.innerHTML = [...defaults, ...teacherLinks].join("");
+  `).join("");
 }
+
+window.editUsefulLink = (linkId) => {
+  const link = state.usefulLinks.find((item) => Number(item.id) === Number(linkId));
+  if (!link) return;
+  state.editingUsefulLinkId = link.id;
+  document.getElementById("useful-link-title").value = link.title;
+  document.getElementById("useful-link-url").value = link.url;
+  document.getElementById("useful-link-form-heading").textContent = "Faydalı Linki Düzenle";
+  document.getElementById("useful-link-submit-btn").textContent = "Değişiklikleri Kaydet";
+  document.getElementById("useful-link-cancel-edit-btn").classList.remove("hidden");
+  document.getElementById("useful-link-title").focus();
+};
+
+window.cancelUsefulLinkEdit = () => {
+  state.editingUsefulLinkId = null;
+  document.getElementById("useful-link-form").reset();
+  document.getElementById("useful-link-form-heading").textContent = "Yeni Faydalı Link";
+  document.getElementById("useful-link-submit-btn").textContent = "Link Ekle";
+  document.getElementById("useful-link-cancel-edit-btn").classList.add("hidden");
+};
 
 window.deleteUsefulLink = async (linkId) => {
   try {
     await api(`/api/links/${linkId}`, "DELETE");
+    if (Number(state.editingUsefulLinkId) === Number(linkId)) window.cancelUsefulLinkEdit();
     showAlert("Bağlantı silindi.", "success");
     await loadUsefulLinks();
   } catch (err) {
@@ -539,12 +549,14 @@ window.deleteUsefulLink = async (linkId) => {
 document.getElementById("useful-link-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    await api("/api/links", "POST", {
+    const editing = state.editingUsefulLinkId !== null;
+    const path = editing ? `/api/links/${state.editingUsefulLinkId}` : "/api/links";
+    await api(path, editing ? "PUT" : "POST", {
       title: document.getElementById("useful-link-title").value,
       url: document.getElementById("useful-link-url").value,
     });
-    e.target.reset();
-    showAlert("Bağlantı eklendi.", "success");
+    window.cancelUsefulLinkEdit();
+    showAlert(editing ? "Bağlantı güncellendi." : "Bağlantı eklendi.", "success");
     await loadUsefulLinks();
   } catch (err) {
     showAlert(err.message, "error");
