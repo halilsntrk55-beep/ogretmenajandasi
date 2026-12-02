@@ -293,13 +293,21 @@ document.getElementById("student-form").addEventListener("submit", async (e) => 
 const publicEvents2027 = [
   { title: "Yılbaşı", date: "2027-01-01" },
   { title: "Miraç Kandili", date: "2027-01-04" },
+  { title: "TÜBİTAK 2204-A son başvuru", date: "2027-01-04", url: "https://tubitak.gov.tr/tr/yarismalar/2204-lise-ogrencileri-arastirma-projeleri-yarismasi" },
   { title: "Berat Kandili", date: "2027-01-22" },
+  { title: "MEB 1. dönem karne günü", date: "2027-01-22", url: "https://www.meb.gov.tr/2026-2027-egitim-ogretim-yili-takvimi-aciklandi/haber/41057/tr" },
+  { title: "MEB yarıyıl tatili başlangıcı", date: "2027-01-25", url: "https://www.meb.gov.tr/2026-2027-egitim-ogretim-yili-takvimi-aciklandi/haber/41057/tr" },
+  { title: "MEB yarıyıl tatili bitişi", date: "2027-02-05", url: "https://www.meb.gov.tr/2026-2027-egitim-ogretim-yili-takvimi-aciklandi/haber/41057/tr" },
   { title: "Ramazan Başlangıcı", date: "2027-02-08" },
+  { title: "MEB 2. dönem başlangıcı", date: "2027-02-08", url: "https://www.meb.gov.tr/2026-2027-egitim-ogretim-yili-takvimi-aciklandi/haber/41057/tr" },
+  { title: "TÜBİTAK 2204-B son başvuru", date: "2027-02-10", url: "https://tubitak.gov.tr/tr/yarismalar/2204-b-ortaokul-ogrencileri-arastirma-projeleri-yarismasi" },
   { title: "Kadir Gecesi", date: "2027-03-05" },
+  { title: "MEB 2. dönem ara tatili başlangıcı", date: "2027-03-08", url: "https://www.meb.gov.tr/2026-2027-egitim-ogretim-yili-takvimi-aciklandi/haber/41057/tr" },
   { title: "Ramazan Bayramı Arifesi", date: "2027-03-08", time: "13:00" },
   { title: "Ramazan Bayramı (1. gün)", date: "2027-03-09" },
   { title: "Ramazan Bayramı (2. gün)", date: "2027-03-10" },
   { title: "Ramazan Bayramı (3. gün)", date: "2027-03-11" },
+  { title: "MEB 2. dönem ara tatili bitişi", date: "2027-03-12", url: "https://www.meb.gov.tr/2026-2027-egitim-ogretim-yili-takvimi-aciklandi/haber/41057/tr" },
   { title: "Ulusal Egemenlik ve Çocuk Bayramı", date: "2027-04-23" },
   { title: "Emek ve Dayanışma Günü", date: "2027-05-01" },
   { title: "Kurban Bayramı Arifesi", date: "2027-05-15", time: "13:00" },
@@ -310,6 +318,7 @@ const publicEvents2027 = [
   { title: "Atatürk’ü Anma, Gençlik ve Spor Bayramı", date: "2027-05-19" },
   { title: "Hicri Yılbaşı", date: "2027-06-06" },
   { title: "Aşure Günü", date: "2027-06-15" },
+  { title: "MEB eğitim-öğretim yılı sonu", date: "2027-06-25", url: "https://www.meb.gov.tr/2026-2027-egitim-ogretim-yili-takvimi-aciklandi/haber/41057/tr" },
   { title: "Demokrasi ve Millî Birlik Günü", date: "2027-07-15" },
   { title: "Mevlid Kandili", date: "2027-08-13" },
   { title: "Zafer Bayramı", date: "2027-08-30" },
@@ -356,8 +365,11 @@ function renderUpcomingEventTicker() {
       year: "numeric",
     });
     const label = event.type === "teacher" ? `Etkinlik: ${event.title}` : event.title;
+    const title = event.url
+      ? `<a href="${escapeHtml(event.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`
+      : escapeHtml(label);
     return `<div class="event-countdown-item">
-      <span class="event-countdown-name">${escapeHtml(label)}</span>
+      <span class="event-countdown-name">${title}</span>
       <span class="event-countdown-date">${eventDate}</span>
       <span class="event-countdown-time" data-event-target="${event.timestamp}"></span>
     </div>`;
