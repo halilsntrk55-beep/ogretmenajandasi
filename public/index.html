@@ -10,6 +10,14 @@
 </head>
 <body>
   <a href="#main-content" class="skip-link">Ana içeriğe geç</a>
+  <div class="page-side-decor page-side-decor-left" aria-hidden="true">
+    <span class="side-sparkle">✧</span><span class="side-orbit">· · ·</span><img src="/logo.svg" alt="">
+    <span class="side-sparkle">✦</span><span class="side-orbit">· · ·</span><span class="side-sparkle">✧</span>
+  </div>
+  <div class="page-side-decor page-side-decor-right" aria-hidden="true">
+    <span class="side-sparkle">✦</span><span class="side-orbit">· · ·</span><img src="/logo.svg" alt="">
+    <span class="side-sparkle">✧</span><span class="side-orbit">· · ·</span><span class="side-sparkle">✦</span>
+  </div>
 
   <header class="site-header">
     <div class="container header-inner">
@@ -72,19 +80,7 @@
 
     <!-- Teacher Dashboard -->
     <section id="teacher-view" class="hidden">
-      <div class="teacher-dashboard-heading">
-        <h1>Öğretmen Paneli</h1>
-        <div id="limit-banner" class="dashboard-metrics" aria-label="Kullanım bilgileri">
-          <div class="dashboard-stat">
-            <strong>Aylık Token Bakiyesi</strong>
-            <span id="token-status">1000 / 1000</span>
-          </div>
-          <div class="dashboard-stat">
-            <strong>Günlük AI Analiz Hakkı</strong>
-            <span id="ai-status">0 / 1</span>
-          </div>
-        </div>
-      </div>
+      <div class="teacher-dashboard-heading"><h1>Öğretmen Paneli</h1></div>
       <nav class="nav-links dashboard-tabs" aria-label="Öğretmen paneli menüsü">
         <button class="btn btn-primary tab-btn" data-tab="tab-classes" type="button">Sınıflar</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button">Etkinlikler</button>
@@ -93,7 +89,19 @@
         <button class="btn btn-secondary tab-btn" data-tab="tab-links" type="button">Faydalı Linkler</button>
       </nav>
       <div class="grid-12 dashboard-summary">
-        <aside id="event-countdown" class="card-white event-countdown-card col-12" aria-label="Yaklaşan etkinlik geri sayımı">
+        <div id="limit-banner" class="card-white dashboard-metrics col-8" aria-label="Kullanım bilgileri">
+          <div class="dashboard-stat">
+            <strong>Aylık Token Bakiyesi</strong>
+            <span id="token-status">1000 / 1000</span>
+            <p class="text-secondary">Yeni etkinlik oluşturma 5 Token tüketir.</p>
+          </div>
+          <div class="dashboard-stat">
+            <strong>Günlük AI Analiz Hakkı</strong>
+            <span id="ai-status">0 / 1</span>
+            <p class="text-secondary">Her gün otomatik olarak yenilenir.</p>
+          </div>
+        </div>
+        <aside id="event-countdown" class="card-white event-countdown-card col-4" aria-label="Yaklaşan etkinlik geri sayımı">
           <h2>Yaklaşan Etkinlikler</h2>
           <div class="event-countdown-viewport">
             <div id="event-countdown-track" class="event-countdown-track"></div>
