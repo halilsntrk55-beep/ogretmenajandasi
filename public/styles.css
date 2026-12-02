@@ -1,15 +1,15 @@
 :root {
-  --color-primary: #1F3A5F;
-  --color-primary-dark: #162B47;
-  --color-accent: #B8541A;
-  --color-text: #1A1A1A;
-  --color-text-secondary: #5B6470;
-  --color-bg: #FFFFFF;
-  --color-surface: #F4F6F8;
-  --color-divider: #D5DBE2;
-  --color-border: #8A94A0;
-  --color-success: #2E7D32;
-  --color-warning: #8A5A00;
+  --color-primary: #654D3E;
+  --color-primary-dark: #4D392D;
+  --color-accent: #8D9059;
+  --color-text: #342A25;
+  --color-text-secondary: #5D5148;
+  --color-bg: #F5EECD;
+  --color-surface: #C5C598;
+  --color-divider: #A9A77A;
+  --color-border: #8D9059;
+  --color-success: #596B3C;
+  --color-warning: #786B39;
   --color-error: #B3261E;
 
   --space-1: 8px;
@@ -300,7 +300,7 @@ th {
 .consent-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(26, 26, 26, 0.4);
+  background: rgba(52, 42, 37, 0.45);
   display: flex;
   align-items: flex-end;
   justify-content: center;
