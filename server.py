@@ -45,12 +45,10 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "")
 if DATABASE_URL.startswith("prisma+postgres://"):
     DATABASE_URL = DATABASE_URL.replace("prisma+postgres://", "postgres://", 1)
 
-# In-memory stores for CAPTCHA, Rate Limiting, Brute Force, Sessions, Admin 2FA
+# In-memory stores for CAPTCHA, Rate Limiting, and Brute Force
 CAPTCHAS = {}          # captcha_id -> {answer, expires_at}
 RATE_LIMITS = {}       # ip -> [timestamps]
 FAILED_LOGINS = {}     # key (ip/email) -> {count, locked_until}
-SESSIONS = {}          # token -> {user_id, role, email, name, expires_at, csrf_token}
-PENDING_2FA = {}       # challenge_id -> {user_id, role, email, name, code, expires_at}
 
 SESSION_TIMEOUT_SEC = 1800  # 30 minutes auto-logout
 
@@ -258,14 +256,6 @@ def send_email(target_email: str, subject: str, body: str):
         return True
     except Exception:
         return False
-
-
-def send_2fa_email(code: str):
-    return send_email(
-        "halilsenturk411@gmail.com",
-        "Öğretmen Ajandası - Yönetici 2FA Doğrulama Kodu",
-        f"Yönetici girişi için 2FA doğrulama kodunuz: {code}\nBu kod 5 dakika geçerlidir.",
-    )
 
 
 class AppHandler(BaseHTTPRequestHandler):
@@ -541,7 +531,13 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(429, {"error": "Çok fazla hatalı deneme. Hesap geçici olarak kilitlendi."})
 
             conn = get_db()
-            user = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+            user = conn.execute(
+                """SELECT * FROM users
+                   WHERE lower(email) = ? OR (role = 'admin' AND lower(name) = ?)
+                   ORDER BY CASE WHEN lower(email) = ? THEN 0 ELSE 1 END
+                   LIMIT 1""",
+                (email, email, email),
+            ).fetchone()
             conn.close()
 
             if not user or not verify_password(password, user["password_hash"]):
@@ -556,50 +552,35 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(403, {"error": "Bu panel yalnızca yöneticiler içindir."})
             if not is_admin_portal and user["role"] == "admin":
                 return self.send_json(403, {"error": "Yöneticiler gizli yönetici panelinden giriş yapmalıdır."})
-            if user["email_verified"] == 0:
+            if user["role"] != "admin" and user["email_verified"] == 0:
                 return self.send_json(403, {"error": "Lütfen önce e-posta adresinizi doğrulayın."})
-            if user["status"] != "approved":
+            if user["role"] != "admin" and user["status"] != "approved":
                 return self.send_json(403, {"error": f"Hesap durumunuz: {user['status']}. Yönetici onayı gereklidir."})
 
             FAILED_LOGINS.pop(lock_key, None)
 
             token = secrets.token_hex(24)
             csrf = secrets.token_hex(16)
-            SESSIONS[token] = {
-                "user_id": user["id"],
-                "role": user["role"],
-                "email": user["email"],
-                "name": user["name"],
-                "expires_at": time.time() + SESSION_TIMEOUT_SEC,
-                "csrf_token": csrf,
-            }
+            session_conn = get_db()
+            session_conn.execute(
+                """INSERT INTO sessions
+                   (token, user_id, role, email, name, csrf_token, expires_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (token, user["id"], user["role"], user["email"], user["name"], csrf,
+                 time.time() + SESSION_TIMEOUT_SEC),
+            )
+            session_conn.commit()
+            session_conn.close()
             log_audit(user["id"], email, "LOGIN_SUCCESS", f"Rol: {user['role']}", ip)
             return self.send_json(200, {"token": token, "csrf_token": csrf, "role": user["role"]})
 
-        if path == "/api/admin/verify-2fa":
-            cid_2fa = data.get("challenge_id", "")
-            code = str(data.get("code", "")).strip()
-            ch = PENDING_2FA.get(cid_2fa)
-            if not ch or time.time() > ch["expires_at"] or ch["code"] != code:
-                log_audit(None, ch["email"] if ch else "unknown", "ADMIN_2FA_FAILED", "Hatalı 2FA kodu", ip)
-                return self.send_json(401, {"error": "2FA doğrulama kodu geçersiz veya süresi doldu."})
-            PENDING_2FA.pop(cid_2fa, None)
-            token = secrets.token_hex(24)
-            csrf = secrets.token_hex(16)
-            SESSIONS[token] = {
-                "user_id": ch["user_id"],
-                "role": ch["role"],
-                "email": ch["email"],
-                "name": ch["name"],
-                "expires_at": time.time() + SESSION_TIMEOUT_SEC,
-                "csrf_token": csrf,
-            }
-            log_audit(ch["user_id"], ch["email"], "LOGIN_SUCCESS", "Yönetici 2FA ile giriş yaptı", ip)
-            return self.send_json(200, {"token": token, "csrf_token": csrf, "role": ch["role"]})
-
         if path == "/api/logout":
             auth = self.headers.get("Authorization", "").replace("Bearer ", "").strip()
-            sess = SESSIONS.pop(auth, None)
+            sess = self.get_session()
+            conn = get_db()
+            conn.execute("DELETE FROM sessions WHERE token = ?", (auth,))
+            conn.commit()
+            conn.close()
             if sess:
                 log_audit(sess["user_id"], sess["email"], "LOGOUT", "Oturum kapatıldı", ip)
             return self.send_json(200, {"message": "Çıkış yapıldı."})
