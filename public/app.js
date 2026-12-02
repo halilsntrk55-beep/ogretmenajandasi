@@ -4,7 +4,6 @@ const state = {
   user: null,
   loginCaptchaId: "",
   regCaptchaId: "",
-  pendingVerifyEmail: "",
   pending2faChallengeId: "",
   isAdminPortal: window.location.pathname === "/admin-giris" || new URLSearchParams(window.location.search).get("admin") === "1",
   classes: [],
@@ -158,29 +157,11 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
 document.getElementById("register-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    const email = document.getElementById("reg-email").value;
     const res = await api("/api/register", "POST", {
       name: document.getElementById("reg-name").value,
-      email,
+      email: document.getElementById("reg-email").value,
       password: document.getElementById("reg-password").value,
     });
-    state.pendingVerifyEmail = email;
-    document.getElementById("verify-form").classList.remove("hidden");
-    showAlert(res.message, "success");
-  } catch (err) {
-    showAlert(err.message, "error");
-  }
-});
-
-// Verify Email
-document.getElementById("verify-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  try {
-    const res = await api("/api/verify-email", "POST", {
-      email: state.pendingVerifyEmail,
-      code: document.getElementById("verify-code").value,
-    });
-    document.getElementById("verify-form").classList.add("hidden");
     showAlert(res.message, "success");
   } catch (err) {
     showAlert(err.message, "error");
@@ -593,7 +574,7 @@ async function loadAdminOverview() {
     <tr>
       <td>${escapeHtml(u.name)}</td>
       <td>${escapeHtml(u.email)}</td>
-      <td>${escapeHtml(u.status)} (E-posta: ${u.email_verified ? "Doğrulandı" : "Bekliyor"})</td>
+      <td>${escapeHtml(u.status)}</td>
       <td>${u.tokens_remaining} / ${u.tokens_monthly_limit}</td>
       <td style="display:flex; gap:8px; flex-wrap:wrap;">
         ${u.status !== "approved" || !u.email_verified ? `<button class="btn btn-primary" type="button" onclick="adminUserAction(${u.id}, 'approve')">Onayla</button>` : ""}

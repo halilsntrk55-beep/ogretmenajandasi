@@ -10,8 +10,6 @@ from datetime import datetime, date
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
 import mimetypes
-import smtplib
-from email.message import EmailMessage
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PUBLIC_DIR = os.path.join(BASE_DIR, "public")
@@ -247,25 +245,6 @@ def reset_user_limits_if_needed(conn, user):
     return tokens_remaining, ai_used_today
 
 
-def send_email(target_email: str, subject: str, body: str):
-    smtp_user = os.environ.get("SMTP_EMAIL", "")
-    smtp_pass = os.environ.get("SMTP_APP_PASSWORD", "")
-    if not smtp_user or not smtp_pass:
-        return False
-    try:
-        msg = EmailMessage()
-        msg["Subject"] = subject
-        msg["From"] = smtp_user
-        msg["To"] = target_email
-        msg.set_content(body)
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10) as server:
-            server.login(smtp_user, smtp_pass)
-            server.send_message(msg)
-        return True
-    except Exception:
-        return False
-
-
 class AppHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass  # Keep console clean
@@ -485,7 +464,6 @@ class AppHandler(BaseHTTPRequestHandler):
 
             safe_cert = ""
 
-            v_code = str(secrets.randbelow(900000) + 100000)
             now_str = datetime.now().isoformat()
             cur_month = datetime.now().strftime("%Y-%m")
             cur_date = date.today().isoformat()
@@ -496,49 +474,18 @@ class AppHandler(BaseHTTPRequestHandler):
                     """INSERT INTO users (name, email, password_hash, role, status, email_verified,
                        verification_code, certificate_path, tokens_remaining, tokens_monthly_limit,
                        token_reset_month, ai_used_today, ai_daily_limit, ai_reset_date, created_at)
-                       VALUES (?, ?, ?, 'teacher', 'pending', 0, ?, ?, 1000, 1000, ?, 0, 1, ?, ?)""",
-                    (name, email, hash_password(password), v_code, safe_cert, cur_month, cur_date, now_str),
+                       VALUES (?, ?, ?, 'teacher', 'pending', 1, NULL, ?, 1000, 1000, ?, 0, 1, ?, ?)""",
+                    (name, email, hash_password(password), safe_cert, cur_month, cur_date, now_str),
                 )
-                user_id = conn.execute(
-                    "SELECT id FROM users WHERE email = ?", (email,)
-                ).fetchone()["id"]
                 conn.commit()
             except psycopg.errors.UniqueViolation:
                 conn.close()
                 return self.send_json(400, {"error": "Bu e-posta adresi zaten kayıtlı."})
             conn.close()
-            if not send_email(
-                email,
-                "Öğretmen Ajandası - E-posta Doğrulama",
-                f"Merhaba {name},\n\nE-posta adresinizi doğrulamak için bu kodu kullanın: {v_code}\n",
-            ):
-                cleanup_conn = get_db()
-                cleanup_conn.execute(
-                    "DELETE FROM users WHERE id = ? AND email_verified = 0", (user_id,)
-                )
-                cleanup_conn.commit()
-                cleanup_conn.close()
-                return self.send_json(503, {
-                    "error": "Doğrulama e-postası gönderilemedi. Vercel'deki SMTP_EMAIL ve SMTP_APP_PASSWORD ayarlarını kontrol edin."
-                })
             log_audit(None, email, "REGISTER", "Yeni öğretmen kaydı oluşturuldu", ip)
             return self.send_json(201, {
-                "message": "Kayıt oluşturuldu. E-posta doğrulama kodunuzu girin.",
+                "message": "Kayıt oluşturuldu. Yönetici onayı bekleniyor.",
             })
-
-        if path == "/api/verify-email":
-            email = (data.get("email") or "").strip().lower()
-            code = (data.get("code") or "").strip()
-            conn = get_db()
-            user = conn.execute("SELECT id, verification_code FROM users WHERE email = ?", (email,)).fetchone()
-            if not user or user["verification_code"] != code:
-                conn.close()
-                return self.send_json(400, {"error": "Doğrulama kodu hatalı."})
-            conn.execute("UPDATE users SET email_verified = 1 WHERE id = ?", (user["id"],))
-            conn.commit()
-            conn.close()
-            log_audit(user["id"], email, "EMAIL_VERIFIED", "E-posta doğrulandı", ip)
-            return self.send_json(200, {"message": "E-posta doğrulandı. Yönetici onayı bekleniyor."})
 
         if path == "/api/login":
             email = (data.get("email") or "").strip().lower()
@@ -572,8 +519,6 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(403, {"error": "Bu panel yalnızca yöneticiler içindir."})
             if not is_admin_portal and user["role"] == "admin":
                 return self.send_json(403, {"error": "Yöneticiler gizli yönetici panelinden giriş yapmalıdır."})
-            if user["role"] != "admin" and user["email_verified"] == 0:
-                return self.send_json(403, {"error": "Lütfen önce e-posta adresinizi doğrulayın."})
             if user["role"] != "admin" and user["status"] != "approved":
                 return self.send_json(403, {"error": f"Hesap durumunuz: {user['status']}. Yönetici onayı gereklidir."})
 
