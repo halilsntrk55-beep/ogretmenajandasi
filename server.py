@@ -1,4 +1,5 @@
-import sqlite3
+import psycopg
+from psycopg.rows import dict_row
 import os
 import hashlib
 import secrets
@@ -7,11 +8,10 @@ import time
 import re
 from datetime import datetime, date
 from http.server import HTTPServer, BaseHTTPRequestHandler
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse
 import mimetypes
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, "ogretmen_ajandasi.db")
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 PUBLIC_DIR = os.path.join(BASE_DIR, "public")
 BACKUP_DIR = os.path.join(BASE_DIR, "backups")
@@ -19,6 +19,25 @@ BACKUP_DIR = os.path.join(BASE_DIR, "backups")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(PUBLIC_DIR, exist_ok=True)
 os.makedirs(BACKUP_DIR, exist_ok=True)
+
+
+def load_env():
+    env_path = os.path.join(BASE_DIR, ".env")
+    if os.path.isfile(env_path):
+        with open(env_path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                v = v.strip().strip('"').strip("'")
+                os.environ.setdefault(k.strip(), v)
+
+
+load_env()
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+if DATABASE_URL.startswith("prisma+postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("prisma+postgres://", "postgres://", 1)
 
 # In-memory stores for CAPTCHA, Rate Limiting, Brute Force, Sessions
 CAPTCHAS = {}          # captcha_id -> {answer, expires_at}
@@ -44,24 +63,36 @@ def verify_password(password: str, stored: str) -> bool:
         return False
 
 
+class PGConn:
+    def __init__(self, conn):
+        self._conn = conn
+
+    def execute(self, sql, params=None):
+        pg_sql = sql.replace("?", "%s")
+        return self._conn.execute(pg_sql, params or ())
+
+    def commit(self):
+        self._conn.commit()
+
+    def close(self):
+        self._conn.close()
+
+
 def get_db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+    conn = psycopg.connect(DATABASE_URL, row_factory=dict_row)
+    return PGConn(conn)
 
 
 def init_db():
     conn = get_db()
-    c = conn.cursor()
-    c.executescript("""
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ddl_statements = [
+        """CREATE TABLE IF NOT EXISTS users (
+            id SERIAL PRIMARY KEY,
             name TEXT NOT NULL,
             email TEXT UNIQUE NOT NULL,
             password_hash TEXT NOT NULL,
-            role TEXT NOT NULL DEFAULT 'teacher', -- 'admin' | 'teacher'
-            status TEXT NOT NULL DEFAULT 'pending', -- 'pending' | 'approved' | 'rejected'
+            role TEXT NOT NULL DEFAULT 'teacher',
+            status TEXT NOT NULL DEFAULT 'pending',
             email_verified INTEGER NOT NULL DEFAULT 0,
             verification_code TEXT,
             certificate_path TEXT,
@@ -72,89 +103,76 @@ def init_db():
             ai_daily_limit INTEGER NOT NULL DEFAULT 1,
             ai_reset_date TEXT NOT NULL,
             created_at TEXT NOT NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS classes (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            teacher_id INTEGER NOT NULL,
+        )""",
+        """CREATE TABLE IF NOT EXISTS classes (
+            id SERIAL PRIMARY KEY,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             name TEXT NOT NULL,
             grade TEXT,
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (teacher_id) REFERENCES users(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS students (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            teacher_id INTEGER NOT NULL,
-            class_id INTEGER NOT NULL,
+            created_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS students (
+            id SERIAL PRIMARY KEY,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
             name TEXT NOT NULL,
             student_number TEXT,
             notes TEXT,
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (teacher_id) REFERENCES users(id) ON DELETE CASCADE,
-            FOREIGN KEY (class_id) REFERENCES classes(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS events (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            teacher_id INTEGER NOT NULL,
-            class_id INTEGER,
+            created_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS events (
+            id SERIAL PRIMARY KEY,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            class_id INTEGER REFERENCES classes(id) ON DELETE SET NULL,
             title TEXT NOT NULL,
             description TEXT,
             event_date TEXT NOT NULL,
             event_time TEXT,
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (teacher_id) REFERENCES users(id) ON DELETE CASCADE,
-            FOREIGN KEY (class_id) REFERENCES classes(id) ON DELETE SET NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS calendar_notes (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            teacher_id INTEGER NOT NULL,
+            created_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS calendar_notes (
+            id SERIAL PRIMARY KEY,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             note_date TEXT NOT NULL,
             title TEXT NOT NULL,
             content TEXT NOT NULL,
             created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            FOREIGN KEY (teacher_id) REFERENCES users(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS token_logs (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
+            updated_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS token_logs (
+            id SERIAL PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             amount INTEGER NOT NULL,
             action TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS ai_logs (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
+            created_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS ai_logs (
+            id SERIAL PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             prompt_summary TEXT NOT NULL,
             response_text TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS audit_logs (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS audit_logs (
+            id SERIAL PRIMARY KEY,
             user_id INTEGER,
             actor_email TEXT,
             action TEXT NOT NULL,
             details TEXT,
             ip_address TEXT,
             created_at TEXT NOT NULL
-        );
-    """)
+        )"""
+    ]
+    for stmt in ddl_statements:
+        conn.execute(stmt)
 
     # Seed default admin if not exists
     now_str = datetime.now().isoformat()
     cur_month = datetime.now().strftime("%Y-%m")
     cur_date = date.today().isoformat()
-    admin = c.execute("SELECT id FROM users WHERE role = 'admin'").fetchone()
+    admin = conn.execute("SELECT id FROM users WHERE role = 'admin'").fetchone()
     if not admin:
-        c.execute(
+        conn.execute(
             """INSERT INTO users (name, email, password_hash, role, status, email_verified,
                tokens_remaining, tokens_monthly_limit, token_reset_month,
                ai_used_today, ai_daily_limit, ai_reset_date, created_at)
@@ -427,7 +445,7 @@ class AppHandler(BaseHTTPRequestHandler):
                     (name, email, hash_password(password), v_code, safe_cert, cur_month, cur_date, now_str),
                 )
                 conn.commit()
-            except sqlite3.IntegrityError:
+            except psycopg.errors.UniqueViolation:
                 conn.close()
                 return self.send_json(400, {"error": "Bu e-posta adresi zaten kayıtlı."})
             conn.close()
