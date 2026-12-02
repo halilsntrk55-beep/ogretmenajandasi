@@ -162,7 +162,7 @@ document.getElementById("register-form").addEventListener("submit", async (e) =>
     });
     state.pendingVerifyEmail = email;
     document.getElementById("verify-form").classList.remove("hidden");
-    showAlert(`${res.message} (Test Kodu: ${res.demo_verification_code})`, "success");
+    showAlert(res.message, "success");
   } catch (err) {
     showAlert(err.message, "error");
   }

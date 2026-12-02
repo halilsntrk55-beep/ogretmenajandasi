@@ -241,24 +241,31 @@ def reset_user_limits_if_needed(conn, user):
     return tokens_remaining, ai_used_today
 
 
-def send_2fa_email(code: str):
+def send_email(target_email: str, subject: str, body: str):
     smtp_user = os.environ.get("SMTP_EMAIL", "")
     smtp_pass = os.environ.get("SMTP_APP_PASSWORD", "")
-    target_email = "halilsenturk411@gmail.com"
     if not smtp_user or not smtp_pass:
         return False
     try:
         msg = EmailMessage()
-        msg["Subject"] = "Öğretmen Ajandası - Yönetici 2FA Doğrulama Kodu"
+        msg["Subject"] = subject
         msg["From"] = smtp_user
         msg["To"] = target_email
-        msg.set_content(f"Yönetici girişi için 2FA doğrulama kodunuz: {code}\nBu kod 5 dakika geçerlidir.")
+        msg.set_content(body)
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10) as server:
             server.login(smtp_user, smtp_pass)
             server.send_message(msg)
         return True
     except Exception:
         return False
+
+
+def send_2fa_email(code: str):
+    return send_email(
+        "halilsenturk411@gmail.com",
+        "Öğretmen Ajandası - Yönetici 2FA Doğrulama Kodu",
+        f"Yönetici girişi için 2FA doğrulama kodunuz: {code}\nBu kod 5 dakika geçerlidir.",
+    )
 
 
 class AppHandler(BaseHTTPRequestHandler):
@@ -482,15 +489,31 @@ class AppHandler(BaseHTTPRequestHandler):
                        VALUES (?, ?, ?, 'teacher', 'pending', 0, ?, ?, 1000, 1000, ?, 0, 1, ?, ?)""",
                     (name, email, hash_password(password), v_code, safe_cert, cur_month, cur_date, now_str),
                 )
+                user_id = conn.execute(
+                    "SELECT id FROM users WHERE email = ?", (email,)
+                ).fetchone()["id"]
                 conn.commit()
             except psycopg.errors.UniqueViolation:
                 conn.close()
                 return self.send_json(400, {"error": "Bu e-posta adresi zaten kayıtlı."})
             conn.close()
+            if not send_email(
+                email,
+                "Öğretmen Ajandası - E-posta Doğrulama",
+                f"Merhaba {name},\n\nE-posta adresinizi doğrulamak için bu kodu kullanın: {v_code}\n",
+            ):
+                cleanup_conn = get_db()
+                cleanup_conn.execute(
+                    "DELETE FROM users WHERE id = ? AND email_verified = 0", (user_id,)
+                )
+                cleanup_conn.commit()
+                cleanup_conn.close()
+                return self.send_json(503, {
+                    "error": "Doğrulama e-postası gönderilemedi. Vercel'deki SMTP_EMAIL ve SMTP_APP_PASSWORD ayarlarını kontrol edin."
+                })
             log_audit(None, email, "REGISTER", "Yeni öğretmen kaydı oluşturuldu", ip)
             return self.send_json(201, {
                 "message": "Kayıt oluşturuldu. E-posta doğrulama kodunuzu girin.",
-                "demo_verification_code": v_code,
             })
 
         if path == "/api/verify-email":
