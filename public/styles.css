@@ -398,6 +398,49 @@ main {
 .dashboard-summary {
   align-items: stretch;
 }
+.teacher-dashboard-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.teacher-dashboard-heading h1 {
+  margin: 0;
+}
+.dashboard-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.dashboard-stat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-divider);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+.dashboard-stat strong {
+  color: var(--color-primary);
+  font-size: 14px;
+}
+.dashboard-stat span {
+  color: var(--color-accent-dark);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dashboard-tabs {
+  margin-bottom: var(--space-2);
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  padding-bottom: 4px;
+}
+.dashboard-tabs .tab-btn {
+  flex: 0 0 auto;
+}
 .event-countdown-card {
   min-width: 0;
   overflow: hidden;
@@ -408,7 +451,7 @@ main {
   margin-bottom: var(--space-1);
 }
 .event-countdown-viewport {
-  height: 250px;
+  height: 140px;
   overflow: hidden;
 }
 .event-countdown-track {
