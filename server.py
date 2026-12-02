@@ -499,11 +499,8 @@ class AppHandler(BaseHTTPRequestHandler):
 
             conn = get_db()
             user = conn.execute(
-                """SELECT * FROM users
-                   WHERE lower(email) = ? OR (role = 'admin' AND lower(name) = ?)
-                   ORDER BY CASE WHEN lower(email) = ? THEN 0 ELSE 1 END
-                   LIMIT 1""",
-                (email, email, email),
+                "SELECT * FROM users WHERE lower(email) = ?",
+                (email,),
             ).fetchone()
             conn.close()
 
