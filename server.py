@@ -39,11 +39,12 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "")
 if DATABASE_URL.startswith("prisma+postgres://"):
     DATABASE_URL = DATABASE_URL.replace("prisma+postgres://", "postgres://", 1)
 
-# In-memory stores for CAPTCHA, Rate Limiting, Brute Force, Sessions
+# In-memory stores for CAPTCHA, Rate Limiting, Brute Force, Sessions, Admin 2FA
 CAPTCHAS = {}          # captcha_id -> {answer, expires_at}
 RATE_LIMITS = {}       # ip -> [timestamps]
 FAILED_LOGINS = {}     # key (ip/email) -> {count, locked_until}
 SESSIONS = {}          # token -> {user_id, role, email, name, expires_at, csrf_token}
+PENDING_2FA = {}       # challenge_id -> {user_id, role, email, name, code, expires_at}
 
 SESSION_TIMEOUT_SEC = 1800  # 30 minutes auto-logout
 
@@ -503,6 +504,26 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(403, {"error": f"Hesap durumunuz: {user['status']}. Yönetici onayı gereklidir."})
 
             FAILED_LOGINS.pop(lock_key, None)
+
+            if user["role"] == "admin":
+                code_2fa = str(secrets.randbelow(900000) + 100000)
+                cid_2fa = secrets.token_hex(16)
+                PENDING_2FA[cid_2fa] = {
+                    "user_id": user["id"],
+                    "role": user["role"],
+                    "email": user["email"],
+                    "name": user["name"],
+                    "code": code_2fa,
+                    "expires_at": time.time() + 300,
+                }
+                log_audit(user["id"], email, "ADMIN_2FA_SENT", "Yönetici 2FA doğrulaması başlatıldı", ip)
+                return self.send_json(200, {
+                    "requires_2fa": True,
+                    "challenge_id": cid_2fa,
+                    "demo_2fa_code": code_2fa,
+                    "message": "Yönetici girişi için 2FA doğrulama kodunu girin.",
+                })
+
             token = secrets.token_hex(24)
             csrf = secrets.token_hex(16)
             SESSIONS[token] = {
@@ -515,6 +536,27 @@ class AppHandler(BaseHTTPRequestHandler):
             }
             log_audit(user["id"], email, "LOGIN_SUCCESS", f"Rol: {user['role']}", ip)
             return self.send_json(200, {"token": token, "csrf_token": csrf, "role": user["role"]})
+
+        if path == "/api/admin/verify-2fa":
+            cid_2fa = data.get("challenge_id", "")
+            code = str(data.get("code", "")).strip()
+            ch = PENDING_2FA.get(cid_2fa)
+            if not ch or time.time() > ch["expires_at"] or ch["code"] != code:
+                log_audit(None, ch["email"] if ch else "unknown", "ADMIN_2FA_FAILED", "Hatalı 2FA kodu", ip)
+                return self.send_json(401, {"error": "2FA doğrulama kodu geçersiz veya süresi doldu."})
+            PENDING_2FA.pop(cid_2fa, None)
+            token = secrets.token_hex(24)
+            csrf = secrets.token_hex(16)
+            SESSIONS[token] = {
+                "user_id": ch["user_id"],
+                "role": ch["role"],
+                "email": ch["email"],
+                "name": ch["name"],
+                "expires_at": time.time() + SESSION_TIMEOUT_SEC,
+                "csrf_token": csrf,
+            }
+            log_audit(ch["user_id"], ch["email"], "LOGIN_SUCCESS", "Yönetici 2FA ile giriş yaptı", ip)
+            return self.send_json(200, {"token": token, "csrf_token": csrf, "role": ch["role"]})
 
         if path == "/api/logout":
             auth = self.headers.get("Authorization", "").replace("Bearer ", "").strip()
@@ -557,6 +599,7 @@ class AppHandler(BaseHTTPRequestHandler):
             )
             conn.commit()
             conn.close()
+            log_audit(sess["user_id"], sess["email"], "STUDENT_CREATE", f"Öğrenci: {name} (Sınıf ID: {class_id})", ip)
             return self.send_json(201, {"message": "Öğrenci eklendi."})
 
         if path == "/api/events":
@@ -670,11 +713,17 @@ class AppHandler(BaseHTTPRequestHandler):
         if path == "/api/admin/backup":
             if sess["role"] != "admin":
                 return self.send_json(403, {"error": "Yönetici yetkisi gerekli."})
-            b_name = f"backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db"
+            b_name = f"backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
             b_path = os.path.join(BACKUP_DIR, b_name)
-            with open(DB_PATH, "rb") as src, open(b_path, "wb") as dst:
-                dst.write(src.read())
-            log_audit(sess["user_id"], sess["email"], "DB_BACKUP", f"Yedek: {b_name}", ip)
+            conn = get_db()
+            backup_data = {}
+            for tbl in ("users", "classes", "students", "events", "calendar_notes", "token_logs", "ai_logs", "audit_logs"):
+                rows = conn.execute(f"SELECT * FROM {tbl}").fetchall()
+                backup_data[tbl] = [dict(r) for r in rows]
+            conn.close()
+            with open(b_path, "w", encoding="utf-8") as dst:
+                json.dump(backup_data, dst, ensure_ascii=False, indent=2)
+            log_audit(sess["user_id"], sess["email"], "DB_BACKUP", f"PostgreSQL Yedeği: {b_name}", ip)
             return self.send_json(200, {"message": f"Veritabanı yedeği alındı: {b_name}"})
 
         self.send_json(404, {"error": "Bilinmeyen uç nokta."})

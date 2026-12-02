@@ -5,6 +5,7 @@ const state = {
   loginCaptchaId: "",
   regCaptchaId: "",
   pendingVerifyEmail: "",
+  pending2faChallengeId: "",
   isAdminPortal: window.location.pathname === "/admin-giris",
   classes: [],
 };
@@ -135,6 +136,12 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
       captcha_answer: document.getElementById("login-captcha").value,
       admin_portal: state.isAdminPortal,
     });
+    if (res.requires_2fa) {
+      state.pending2faChallengeId = res.challenge_id;
+      document.getElementById("admin-2fa-form").classList.remove("hidden");
+      showAlert(`${res.message} (Test 2FA Kodu: ${res.demo_2fa_code})`, "warning");
+      return;
+    }
     state.token = res.token;
     state.csrf = res.csrf_token;
     localStorage.setItem("oa_token", res.token);
@@ -144,6 +151,26 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
   } catch (err) {
     showAlert(err.message, "error");
     loadCaptchas();
+  }
+});
+
+// Admin 2FA Verify
+document.getElementById("admin-2fa-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    const res = await api("/api/admin/verify-2fa", "POST", {
+      challenge_id: state.pending2faChallengeId,
+      code: document.getElementById("admin-2fa-code").value,
+    });
+    document.getElementById("admin-2fa-form").classList.add("hidden");
+    state.token = res.token;
+    state.csrf = res.csrf_token;
+    localStorage.setItem("oa_token", res.token);
+    localStorage.setItem("oa_csrf", res.csrf_token);
+    showAlert("Yönetici 2FA doğrulaması başarılı.", "success");
+    checkAuth();
+  } catch (err) {
+    showAlert(err.message, "error");
   }
 });
 
