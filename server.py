@@ -713,7 +713,10 @@ class AppHandler(BaseHTTPRequestHandler):
             action = data.get("action")
             conn = get_db()
             if action == "approve":
-                conn.execute("UPDATE users SET status = 'approved' WHERE id = ? AND role = 'teacher'", (target_id,))
+                conn.execute(
+                    "UPDATE users SET status = 'approved', email_verified = 1 WHERE id = ? AND role = 'teacher'",
+                    (target_id,),
+                )
             elif action == "passive":
                 conn.execute("UPDATE users SET status = 'passive' WHERE id = ? AND role = 'teacher'", (target_id,))
             elif action == "reject":
