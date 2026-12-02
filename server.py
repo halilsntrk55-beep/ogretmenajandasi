@@ -12,12 +12,16 @@ from urllib.parse import urlparse
 import mimetypes
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 PUBLIC_DIR = os.path.join(BASE_DIR, "public")
-BACKUP_DIR = os.path.join(BASE_DIR, "backups")
+if os.environ.get("VERCEL") == "1":
+    # Vercel's deployed application directory is read-only; only /tmp is writable.
+    RUNTIME_DIR = os.path.join("/tmp", "ogretmenajandasi")
+else:
+    RUNTIME_DIR = BASE_DIR
+UPLOAD_DIR = os.path.join(RUNTIME_DIR, "uploads")
+BACKUP_DIR = os.path.join(RUNTIME_DIR, "backups")
 
 os.makedirs(UPLOAD_DIR, exist_ok=True)
-os.makedirs(PUBLIC_DIR, exist_ok=True)
 os.makedirs(BACKUP_DIR, exist_ok=True)
 
 
