@@ -84,7 +84,7 @@ def get_db():
     return PGConn(conn)
 
 
-def init_db():
+def init_db(seed_admin=True):
     conn = get_db()
     ddl_statements = [
         """CREATE TABLE IF NOT EXISTS users (
@@ -167,19 +167,20 @@ def init_db():
     for stmt in ddl_statements:
         conn.execute(stmt)
 
-    # Seed default admin if not exists
-    now_str = datetime.now().isoformat()
-    cur_month = datetime.now().strftime("%Y-%m")
-    cur_date = date.today().isoformat()
-    admin = conn.execute("SELECT id FROM users WHERE role = 'admin'").fetchone()
-    if not admin:
-        conn.execute(
-            """INSERT INTO users (name, email, password_hash, role, status, email_verified,
-               tokens_remaining, tokens_monthly_limit, token_reset_month,
-               ai_used_today, ai_daily_limit, ai_reset_date, created_at)
-               VALUES (?, ?, ?, 'admin', 'approved', 1, 999999, 999999, ?, 0, 999, ?, ?)""",
-            ("Sistem Yöneticisi", "admin@ogretmenajandasi.local", hash_password("Admin123!"), cur_month, cur_date, now_str),
-        )
+    if seed_admin:
+        # Seed the local demo admin only for direct/local server startup.
+        now_str = datetime.now().isoformat()
+        cur_month = datetime.now().strftime("%Y-%m")
+        cur_date = date.today().isoformat()
+        admin = conn.execute("SELECT id FROM users WHERE role = 'admin'").fetchone()
+        if not admin:
+            conn.execute(
+                """INSERT INTO users (name, email, password_hash, role, status, email_verified,
+                   tokens_remaining, tokens_monthly_limit, token_reset_month,
+                   ai_used_today, ai_daily_limit, ai_reset_date, created_at)
+                   VALUES (?, ?, ?, 'admin', 'approved', 1, 999999, 999999, ?, 0, 999, ?, ?)""",
+                ("Sistem Yöneticisi", "admin@ogretmenajandasi.local", hash_password("Admin123!"), cur_month, cur_date, now_str),
+            )
     conn.commit()
     conn.close()
 
