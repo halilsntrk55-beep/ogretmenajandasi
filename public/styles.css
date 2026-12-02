@@ -46,6 +46,7 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  background: var(--color-surface);
 }
 
 /* Skip to content link */
@@ -132,7 +133,7 @@ a {
 /* Header & Navigation */
 .site-header {
   border-bottom: 1px solid var(--color-divider);
-  background: var(--color-bg);
+  background: var(--color-surface);
   padding: var(--space-2) 0;
 }
 
@@ -376,6 +377,15 @@ th {
 main {
   flex: 1;
   padding: var(--space-4) 0;
+  background: var(--color-bg);
+  box-shadow: 0 0 32px rgba(101, 77, 62, 0.1);
+}
+
+@media (min-width: 1152px) {
+  main {
+    margin: var(--space-3) auto;
+    border-radius: 16px;
+  }
 }
 .site-footer {
   border-top: 1px solid var(--color-divider);
