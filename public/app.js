@@ -508,7 +508,7 @@ async function loadUsefulLinks() {
     <article class="card useful-link-item">
       <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.title)}</a>
       <span class="text-secondary">${escapeHtml(link.url)}</span>
-      <span class="text-secondary">${link.is_default ? "Önerilen GençTek videosu" : "Eklediğiniz bağlantı"}</span>
+      ${link.is_default ? "" : '<span class="text-secondary">Eklediğiniz bağlantı</span>'}
       <button class="btn btn-secondary" type="button" onclick="editUsefulLink(${link.id})">Düzenle</button>
       <button class="btn btn-danger" type="button" onclick="deleteUsefulLink(${link.id})">Sil</button>
     </article>
