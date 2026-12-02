@@ -10,6 +10,7 @@ const state = {
   classes: [],
   events: [],
   editingEventId: null,
+  usefulLinks: [],
 };
 
 function escapeHtml(str) {
@@ -104,6 +105,7 @@ async function checkAuth() {
       loadClasses();
       loadEvents();
       loadNotes();
+      loadUsefulLinks();
     }
   } catch (e) {
     localStorage.removeItem("oa_token");
@@ -501,6 +503,59 @@ document.getElementById("note-form").addEventListener("submit", async (e) => {
   });
   e.target.reset();
   loadNotes();
+});
+
+// Useful links
+const defaultUsefulLinks = [
+  { title: "GençTek Video 1", url: "https://www.youtube.com/watch?v=yMriF5DNfcs" },
+  { title: "GençTek Video 2", url: "https://www.youtube.com/watch?v=jDFVp-GaUKo" },
+  { title: "GençTek Video 3", url: "https://www.youtube.com/watch?v=UHVR12O-2J0" },
+  { title: "GençTek Video 4", url: "https://www.youtube.com/watch?v=rWnDCZ-NIEE" },
+];
+
+async function loadUsefulLinks() {
+  const data = await api("/api/links");
+  state.usefulLinks = data.links;
+  const list = document.getElementById("useful-links-list");
+  const defaults = defaultUsefulLinks.map((link) => `
+    <article class="card useful-link-item">
+      <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.title)}</a>
+      <span class="text-secondary">Önerilen GençTek videosu</span>
+    </article>
+  `);
+  const teacherLinks = state.usefulLinks.map((link) => `
+    <article class="card useful-link-item">
+      <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.title)}</a>
+      <span class="text-secondary">${escapeHtml(link.url)}</span>
+      <button class="btn btn-danger" type="button" onclick="deleteUsefulLink(${link.id})">Sil</button>
+    </article>
+  `);
+  list.innerHTML = [...defaults, ...teacherLinks].join("");
+}
+
+window.deleteUsefulLink = async (linkId) => {
+  try {
+    await api(`/api/links/${linkId}`, "DELETE");
+    showAlert("Bağlantı silindi.", "success");
+    await loadUsefulLinks();
+  } catch (err) {
+    showAlert(err.message, "error");
+  }
+};
+
+document.getElementById("useful-link-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await api("/api/links", "POST", {
+      title: document.getElementById("useful-link-title").value,
+      url: document.getElementById("useful-link-url").value,
+    });
+    e.target.reset();
+    showAlert("Bağlantı eklendi.", "success");
+    await loadUsefulLinks();
+  } catch (err) {
+    showAlert(err.message, "error");
+  }
 });
 
 // AI Analyze

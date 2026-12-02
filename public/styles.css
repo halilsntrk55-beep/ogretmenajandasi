@@ -406,6 +406,21 @@ main {
 .event-countdown-source a {
   color: var(--color-primary);
 }
+.useful-link-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.useful-link-item a {
+  color: var(--color-primary);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.useful-link-item .text-secondary {
+  flex: 1 1 100%;
+  overflow-wrap: anywhere;
+}
 @keyframes event-countdown-scroll {
   to { transform: translateY(-50%); }
 }

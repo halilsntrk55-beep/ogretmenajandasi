@@ -175,6 +175,14 @@ def init_db(seed_admin=True):
             name TEXT NOT NULL,
             csrf_token TEXT NOT NULL,
             expires_at DOUBLE PRECISION NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS user_links (
+            id SERIAL PRIMARY KEY,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            url TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE (teacher_id, url)
         )"""
     ]
     for stmt in ddl_statements:
@@ -389,6 +397,18 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.close()
             return self.send_json(200, {"notes": rows})
 
+        if path == "/api/links":
+            sess = self.get_session()
+            if not sess:
+                return self.send_json(401, {"error": "Yetkisiz erişim."})
+            conn = get_db()
+            rows = [dict(r) for r in conn.execute(
+                "SELECT id, title, url, created_at FROM user_links WHERE teacher_id = ? ORDER BY id DESC",
+                (sess["user_id"],),
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {"links": rows})
+
         if path == "/api/admin/overview":
             sess = self.get_session()
             if not sess or sess["role"] != "admin":
@@ -592,6 +612,27 @@ class AppHandler(BaseHTTPRequestHandler):
         if not self.verify_csrf(sess):
             return self.send_json(403, {"error": "CSRF doğrulaması başarısız."})
 
+        if path == "/api/links":
+            title = (data.get("title") or "").strip()
+            url = (data.get("url") or "").strip()
+            parsed_url = urlparse(url)
+            if not title or len(title) > 120:
+                return self.send_json(400, {"error": "Bağlantı başlığı 1-120 karakter olmalıdır."})
+            if len(url) > 2048 or parsed_url.scheme not in ("http", "https") or not parsed_url.netloc:
+                return self.send_json(400, {"error": "Geçerli bir http veya https bağlantısı girin."})
+            conn = get_db()
+            try:
+                conn.execute(
+                    "INSERT INTO user_links (teacher_id, title, url, created_at) VALUES (?, ?, ?, ?)",
+                    (sess["user_id"], title, url, datetime.now().isoformat()),
+                )
+                conn.commit()
+            except psycopg.errors.UniqueViolation:
+                conn.close()
+                return self.send_json(400, {"error": "Bu bağlantı listenizde zaten var."})
+            conn.close()
+            return self.send_json(201, {"message": "Bağlantı eklendi."})
+
         if path == "/api/classes":
             name = (data.get("name") or "").strip()
             grade = (data.get("grade") or "").strip()
@@ -742,7 +783,7 @@ class AppHandler(BaseHTTPRequestHandler):
             b_path = os.path.join(BACKUP_DIR, b_name)
             conn = get_db()
             backup_data = {}
-            for tbl in ("users", "classes", "students", "events", "calendar_notes", "token_logs", "ai_logs", "audit_logs"):
+            for tbl in ("users", "classes", "students", "events", "calendar_notes", "user_links", "token_logs", "ai_logs", "audit_logs"):
                 rows = conn.execute(f"SELECT * FROM {tbl}").fetchall()
                 backup_data[tbl] = [dict(r) for r in rows]
             conn.close()
@@ -839,6 +880,9 @@ class AppHandler(BaseHTTPRequestHandler):
         elif path.startswith("/api/events/"):
             eid = path.split("/")[-1]
             conn.execute("DELETE FROM events WHERE id = ? AND teacher_id = ?", (eid, sess["user_id"]))
+        elif path.startswith("/api/links/"):
+            link_id = path.split("/")[-1]
+            conn.execute("DELETE FROM user_links WHERE id = ? AND teacher_id = ?", (link_id, sess["user_id"]))
         elif path.startswith("/api/notes/"):
             nid = path.split("/")[-1]
             conn.execute("DELETE FROM calendar_notes WHERE id = ? AND teacher_id = ?", (nid, sess["user_id"]))

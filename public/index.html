@@ -111,6 +111,7 @@
         <button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button">Etkinlikler</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-notes" type="button">Takvim &amp; Notlar</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-ai" type="button">AI Analiz</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-links" type="button">Faydalı Linkler</button>
       </div>
 
       <!-- Classes Tab -->
@@ -230,6 +231,28 @@
         <div class="col-6 card-white">
           <h2>Analiz Sonucu</h2>
           <pre id="ai-result" style="white-space: pre-wrap; font-family: inherit;"></pre>
+        </div>
+      </div>
+
+      <!-- Useful Links Tab -->
+      <div id="tab-links" class="tab-panel grid-12 hidden">
+        <div class="col-4 card">
+          <h2>Yeni Faydalı Link</h2>
+          <form id="useful-link-form">
+            <div class="form-group">
+              <label class="form-label" for="useful-link-title">Bağlantı adı</label>
+              <input class="form-control" type="text" id="useful-link-title" maxlength="120" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="useful-link-url">Bağlantı adresi</label>
+              <input class="form-control" type="url" id="useful-link-url" placeholder="https://" required>
+            </div>
+            <button class="btn btn-primary" type="submit">Link Ekle</button>
+          </form>
+        </div>
+        <div class="col-8 card-white">
+          <h2>Faydalı Linkler</h2>
+          <div id="useful-links-list"></div>
         </div>
       </div>
     </section>
