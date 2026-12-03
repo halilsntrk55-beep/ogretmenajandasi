@@ -1,7 +1,6 @@
 import psycopg
 from psycopg.rows import dict_row
 import os
-import sys
 import hashlib
 import secrets
 import json
@@ -341,8 +340,9 @@ def clear_login_limit(bucket_key):
 
 
 class GeminiAPIError(Exception):
-    def __init__(self, status_code=None):
+    def __init__(self, status_code=None, provider_message=""):
         self.status_code = status_code
+        self.provider_message = provider_message
 
 
 def generate_gemini_analysis(topic, api_key):
@@ -371,28 +371,24 @@ def generate_gemini_analysis(topic, api_key):
         with urlopen(request, timeout=30) as response:
             data = json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
-        err_body = ""
+        provider_message = ""
         try:
-            err_body = exc.read().decode("utf-8", errors="replace")[:500]
+            error_data = json.loads(exc.read().decode("utf-8", errors="replace"))
+            provider_message = ((error_data.get("error") or {}).get("message") or "")[:240]
         except Exception:
             pass
-        print(f"[GeminiAPIError] HTTP {exc.code} for model={model}: {err_body}", file=sys.stderr)
-        raise GeminiAPIError(exc.code) from None
-    except (URLError, TimeoutError) as exc:
-        print(f"[GeminiAPIError] Network/timeout for model={model}: {exc}", file=sys.stderr)
+        raise GeminiAPIError(exc.code, provider_message) from None
+    except (URLError, TimeoutError):
         raise GeminiAPIError() from None
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        print(f"[GeminiAPIError] Invalid JSON response for model={model}: {exc}", file=sys.stderr)
+    except (UnicodeDecodeError, json.JSONDecodeError):
         raise GeminiAPIError() from None
 
     candidates = data.get("candidates") or []
     if not candidates:
-        print(f"[GeminiAPIError] Empty candidates for model={model}: {str(data)[:500]}", file=sys.stderr)
         raise GeminiAPIError()
     parts = (candidates[0].get("content") or {}).get("parts") or []
     analysis = "\n".join(part.get("text", "") for part in parts if part.get("text")).strip()
     if not analysis:
-        print(f"[GeminiAPIError] Empty analysis text for model={model}: {str(candidates[0])[:500]}", file=sys.stderr)
         raise GeminiAPIError()
     return analysis
 
@@ -922,7 +918,17 @@ class AppHandler(BaseHTTPRequestHandler):
                     return self.send_json(503, {"error": "Gemini kullanım sınırına ulaştı. Bir süre sonra tekrar deneyin."})
                 if exc.status_code in (401, 403):
                     return self.send_json(503, {"error": "Gemini API anahtarı veya proje erişimi geçersiz."})
-                return self.send_json(502, {"error": "AI servisine ulaşılamadı. Lütfen tekrar deneyin."})
+                if exc.status_code == 400:
+                    detail = f" Gemini yanıtı: {exc.provider_message}" if exc.provider_message else ""
+                    return self.send_json(502, {"error": f"Gemini isteği reddetti (400). Vercel'deki Gemini API anahtarını ve model ayarını kontrol edin.{detail}"})
+                if exc.status_code == 404:
+                    detail = f" Gemini yanıtı: {exc.provider_message}" if exc.provider_message else ""
+                    return self.send_json(502, {"error": f"Gemini model veya API adresi bulunamadı (404).{detail}"})
+                if exc.status_code and exc.status_code >= 500:
+                    return self.send_json(503, {"error": f"Gemini geçici olarak yanıt vermiyor (HTTP {exc.status_code}). Biraz sonra tekrar deneyin."})
+                if exc.status_code is None:
+                    return self.send_json(504, {"error": "Gemini'ye bağlanılamadı veya istek zaman aşımına uğradı. Biraz sonra tekrar deneyin."})
+                return self.send_json(502, {"error": f"Gemini isteği tamamlanamadı (HTTP {exc.status_code}). Lütfen Vercel Gemini ayarlarını kontrol edin."})
             except Exception:
                 release_ai_reservation(sess["user_id"])
                 return self.send_json(502, {"error": "AI analizi tamamlanamadı. Lütfen tekrar deneyin."})

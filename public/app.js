@@ -582,16 +582,26 @@ document.getElementById("useful-link-form").addEventListener("submit", async (e)
 // AI Analyze
 document.getElementById("ai-form").addEventListener("submit", async (e) => {
   e.preventDefault();
+  const button = document.getElementById("ai-submit-btn");
+  const result = document.getElementById("ai-result");
+  button.disabled = true;
+  button.textContent = "Analiz hazırlanıyor…";
+  result.classList.remove("ai-result-error");
+  result.textContent = "Gemini yanıtı bekleniyor…";
   try {
     const res = await api("/api/ai-analyze", "POST", {
       topic: document.getElementById("ai-topic").value,
     });
-    document.getElementById("ai-result").textContent = res.analysis;
+    result.textContent = res.analysis;
     state.user.tokens_remaining = res.tokens_remaining;
     updateLimitBanner();
     showAlert(`Analiz tamamlandı. ${res.token_cost} token kullanıldı.`, "success");
   } catch (err) {
-    showAlert(err.message, "error");
+    result.classList.add("ai-result-error");
+    result.textContent = err.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = "Analiz Oluştur";
   }
 });
 

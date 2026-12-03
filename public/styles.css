@@ -521,6 +521,7 @@ main {
 .ai-token-balance strong { color: var(--color-primary); }
 .ai-token-balance span { color: var(--color-accent-dark); font-size: 20px; font-weight: 700; }
 .ai-token-balance p { margin: 5px 0 0; }
+#ai-result.ai-result-error { color: var(--color-error); }
 .teacher-dashboard-heading {
   display: flex;
   align-items: center;
