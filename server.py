@@ -905,7 +905,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 "own_points": own["points"] if own else 0,
             })
 
-        if path == "/api/search":
+        if path in ("/api/search", "/api/search/teachers", "/api/search/topics"):
             sess = self.get_session()
             if not sess or sess["role"] != "teacher":
                 return self.send_json(401, {"error": "Arama için öğretmen girişi gerekli."})
@@ -922,7 +922,7 @@ class AppHandler(BaseHTTPRequestHandler):
                      AND (lower(u.name) LIKE ? OR lower(COALESCE(u.username, '')) LIKE ? OR lower(COALESCE(u.specialty, '')) LIKE ?)
                    ORDER BY u.name ASC LIMIT 8""",
                 (sess["user_id"], sess["user_id"], pattern, pattern, pattern),
-            ).fetchall()]
+            ).fetchall()] if path != "/api/search/topics" else []
             topics = [dict(row) for row in conn.execute(
                 """SELECT t.id, t.teacher_id, t.title, t.category, t.created_at,
                           u.name AS author_name,
@@ -932,7 +932,7 @@ class AppHandler(BaseHTTPRequestHandler):
                      AND (lower(t.title) LIKE ? OR lower(t.content) LIKE ? OR lower(t.tags) LIKE ?)
                    ORDER BY t.id DESC LIMIT 8""",
                 (pattern, pattern, pattern),
-            ).fetchall()]
+            ).fetchall()] if path != "/api/search/teachers" else []
             conn.close()
             return self.send_json(200, {"teachers": teachers, "topics": topics})
 

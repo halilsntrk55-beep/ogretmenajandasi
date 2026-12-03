@@ -283,11 +283,11 @@ function renderSiteSearchResults(query, serverResults = { teachers: [], topics: 
   const notes = state.notes.filter((item) => `${item.title} ${item.content}`.toLocaleLowerCase("tr-TR").includes(term)).slice(0, 4);
   const sections = [];
   const group = (title, content) => content && sections.push(`<section class="site-search-group"><h3>${title}</h3>${content}</section>`);
-  group("Öğretmen içerikleri", guides.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('guide','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.category)} · ${escapeHtml(item.summary)}</small></span></button>`).join(""));
+  group("Öğretmenler", (serverResults.teachers || []).map((teacher) => `<div class="site-search-item site-search-teacher-row"><button class="site-search-teacher-profile" type="button" onclick="openTeacherProfile(${teacher.id})"><span class="site-search-item-copy"><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.specialty || "Öğretmen")} · Profili aç</small></span></button><button class="btn ${teacher.is_following ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleSearchTeacherFollow(${teacher.id}, ${Boolean(teacher.is_following)})">${teacher.is_following ? "Takibi Bırak" : "Takip Et"}</button></div>`).join(""));
   group("Öğretmenler Odası paylaşımları", (serverResults.topics || []).map((item) => `<button class="site-search-item" type="button" onclick="openForumTab(${item.id})"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.author_name)} · ${escapeHtml(item.category || "Paylaşım")}</small></span></button>`).join(""));
+  group("Öğretmen içerikleri", guides.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('guide','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.category)} · ${escapeHtml(item.summary)}</small></span></button>`).join(""));
   group("Etkinlikleriniz", events.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('event','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.event_date)}</small></span></button>`).join(""));
   group("Takvim notlarınız", notes.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('note','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.note_date)}</small></span></button>`).join(""));
-  group("Öğretmenler", (serverResults.teachers || []).map((teacher) => `<div class="site-search-item site-search-teacher-row"><button class="site-search-teacher-profile" type="button" onclick="openTeacherProfile(${teacher.id})"><span class="site-search-item-copy"><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.specialty || "Öğretmen")} · Profili aç</small></span></button><button class="btn ${teacher.is_following ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleSearchTeacherFollow(${teacher.id}, ${Boolean(teacher.is_following)})">${teacher.is_following ? "Takibi Bırak" : "Takip Et"}</button></div>`).join(""));
   if (!sections.length) {
     resultBox.innerHTML = `<p class="site-search-empty">“${escapeHtml(query)}” için sonuç bulunamadı.${state.user ? "" : " Öğretmen ve paylaşım aramak için giriş yapın."}</p>`;
   } else {
@@ -301,16 +301,23 @@ async function performSiteSearch() {
   const resultBox = document.getElementById("site-search-results");
   if (!query) { resultBox.classList.add("hidden"); return; }
   const requestId = ++state.siteSearchSeq;
-  resultBox.innerHTML = "<p class='site-search-empty'>Aranıyor…</p>";
+  resultBox.innerHTML = "<p class='site-search-empty'>Öğretmenler aranıyor…</p>";
   resultBox.classList.remove("hidden");
   let serverResults = { teachers: [], topics: [] };
   if (state.user && query.length >= 2) {
     try {
-      serverResults = await api(`/api/search?q=${encodeURIComponent(query)}`);
+      const teacherResults = await api(`/api/search/teachers?q=${encodeURIComponent(query)}`);
+      serverResults.teachers = teacherResults.teachers || [];
+      if (requestId !== state.siteSearchSeq) return;
+      renderSiteSearchResults(query, serverResults);
     } catch (error) {
       if (requestId === state.siteSearchSeq) resultBox.innerHTML = `<p class="site-search-empty">${escapeHtml(error.message)}</p>`;
       return;
     }
+    try {
+      const topicResults = await api(`/api/search/topics?q=${encodeURIComponent(query)}`);
+      serverResults.topics = topicResults.topics || [];
+    } catch (_) {}
   }
   if (requestId === state.siteSearchSeq) renderSiteSearchResults(query, serverResults);
 }
@@ -479,7 +486,7 @@ window.showSearchTeacherEvents = async (teacherId) => {
 
 document.getElementById("site-search-input").addEventListener("input", () => {
   clearTimeout(state.siteSearchTimer);
-  state.siteSearchTimer = setTimeout(performSiteSearch, 250);
+  state.siteSearchTimer = setTimeout(performSiteSearch, 150);
 });
 document.getElementById("site-search-form").addEventListener("submit", (event) => {
   event.preventDefault();
