@@ -358,7 +358,7 @@ def generate_gemini_analysis(topic, api_key):
             ]
         },
         "contents": [{"role": "user", "parts": [{"text": topic}]}],
-        "generationConfig": {"temperature": 0.5, "maxOutputTokens": 1000},
+        "generationConfig": {"temperature": 1.0, "maxOutputTokens": 1000},
     }
     request = Request(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -592,7 +592,6 @@ class AppHandler(BaseHTTPRequestHandler):
             ).fetchall()]
             audit_logs = [dict(r) for r in conn.execute("SELECT * FROM audit_logs ORDER BY id DESC LIMIT 50").fetchall()]
             token_logs = [dict(r) for r in conn.execute("SELECT t.*, u.email FROM token_logs t JOIN users u ON t.user_id = u.id ORDER BY t.id DESC LIMIT 50").fetchall()]
-            ai_logs = [dict(r) for r in conn.execute("SELECT a.*, u.email FROM ai_logs a JOIN users u ON a.user_id = u.id ORDER BY a.id DESC LIMIT 30").fetchall()]
             all_classes = [dict(r) for r in conn.execute("SELECT c.*, u.name as teacher_name FROM classes c JOIN users u ON c.teacher_id = u.id ORDER BY c.id DESC LIMIT 50").fetchall()]
             all_events = [dict(r) for r in conn.execute("SELECT e.*, u.name as teacher_name FROM events e JOIN users u ON e.teacher_id = u.id ORDER BY e.event_date DESC LIMIT 50").fetchall()]
             conn.close()
@@ -600,7 +599,6 @@ class AppHandler(BaseHTTPRequestHandler):
                 "users": users,
                 "audit_logs": audit_logs,
                 "token_logs": token_logs,
-                "ai_logs": ai_logs,
                 "all_classes": all_classes,
                 "all_events": all_events,
             })
@@ -919,12 +917,6 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(502, {"error": "AI analizi tamamlanamadı. Lütfen tekrar deneyin."})
 
             conn = get_db()
-            conn.execute("UPDATE users SET ai_used_today = ai_used_today + 1 WHERE id = ?", (sess["user_id"],))
-            conn.execute(
-                "INSERT INTO ai_logs (user_id, prompt_summary, response_text, created_at) VALUES (?, ?, ?, ?)",
-                (sess["user_id"], topic[:100], analysis, datetime.now().isoformat()),
-            )
-            conn.commit()
             balance = conn.execute("SELECT tokens_remaining FROM users WHERE id = ?", (sess["user_id"],)).fetchone()["tokens_remaining"]
             conn.close()
             return self.send_json(200, {"analysis": analysis, "tokens_remaining": balance, "token_cost": AI_ANALYSIS_COST})
