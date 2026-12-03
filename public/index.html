@@ -98,6 +98,7 @@
         <button class="btn btn-secondary tab-btn" data-tab="tab-notes" type="button">Takvim &amp; Notlar</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-ai" type="button">AI Analiz</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-links" type="button">Faydalı Linkler</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-forum" type="button">Forum</button>
       </nav>
       <div class="grid-12 dashboard-summary">
         <div class="card-white teacher-leaderboard col-8" aria-label="Ayın öğretmenleri">
@@ -158,6 +159,47 @@
           <h2>Sınıflar ve Öğrenciler</h2>
           <div id="classes-list"></div>
         </div>
+      <!-- Home Forum & Community Blocks -->
+      <div class="col-12 card-white" id="home-forum-card">
+        <div class="forum-header-row">
+          <h2>Öğretmen Topluluğu &amp; Günün Özeti</h2>
+          <button class="btn btn-secondary btn-sm" type="button" onclick="openForumTab()">Foruma Git</button>
+        </div>
+        <div class="home-blocks-grid">
+          <div class="home-block">
+            <h3>🕒 Son Açılan 10 Konu</h3>
+            <div id="home-recent-topics" class="home-block-list"></div>
+          </div>
+          <div class="home-block">
+            <h3>👁️ En Çok Okunan Konular</h3>
+            <div id="home-most-viewed" class="home-block-list"></div>
+          </div>
+          <div class="home-block">
+            <h3>💬 En Son Yorum Yapılanlar</h3>
+            <div id="home-latest-replied" class="home-block-list"></div>
+          </div>
+          <div class="home-block">
+            <h3>🔥 Haftanın Popüler İçeriği</h3>
+            <div id="home-weekly-popular" class="home-block-list"></div>
+          </div>
+          <div class="home-block">
+            <h3>🏆 Aktif Öğretmenler</h3>
+            <div id="home-active-teachers" class="home-block-list"></div>
+          </div>
+          <div class="home-block">
+            <h3>📅 Yaklaşan Etkinlikler</h3>
+            <div id="home-upcoming-events" class="home-block-list"></div>
+          </div>
+          <div class="home-block home-block-ai">
+            <h3>🤖 Günün Yapay Zekâ İpucu</h3>
+            <p id="home-ai-tip" class="home-ai-tip-text"></p>
+          </div>
+          <div class="home-block">
+            <h3>📝 Yeni Eklenen Materyaller</h3>
+            <div id="home-materials" class="home-block-list"></div>
+          </div>
+        </div>
+      </div>
       </div>
 
       <!-- Events Tab -->
@@ -249,7 +291,11 @@
             <span class="ai-spinner" aria-hidden="true"></span>
             <span>AI analiziniz hazırlanıyor, lütfen bekleyin...</span>
           </div>
-          <pre id="ai-result" aria-live="polite" role="status" style="white-space: pre-wrap; font-family: inherit;">Analiziniz burada size gösterilir.</pre>
+          <pre id="ai-result" class="ai-result-box" aria-live="polite" role="status">Analiziniz burada size gösterilir.</pre>
+          <div id="ai-history-section" class="ai-history-section hidden">
+            <h3>Son Analizler</h3>
+            <div id="ai-history-list" class="ai-history-list"></div>
+          </div>
         </div>
       </div>
 
@@ -273,6 +319,61 @@
         <div class="col-8 card-white">
           <h2>Faydalı Linkler</h2>
           <div id="useful-links-list"></div>
+        </div>
+      </div>
+
+      <!-- Forum Tab -->
+      <div id="tab-forum" class="tab-panel grid-12 hidden">
+        <div class="col-4 card">
+          <h2>Yeni Forum Konusu</h2>
+          <form id="forum-topic-form">
+            <div class="form-group">
+              <label class="form-label" for="forum-topic-category">Kategori</label>
+              <select class="form-control" id="forum-topic-category" required>
+                <option value="Ders ve Etkinlik Paylaşımı">📚 Ders ve Etkinlik Paylaşımı</option>
+                <option value="Yapay Zekâ ve Teknoloji">🤖 Yapay Zekâ ve Teknoloji</option>
+                <option value="Öğretmenler Odası">👩‍🏫 Öğretmenler Odası</option>
+                <option value="Materyal Bankası">📝 Materyal Bankası</option>
+                <option value="Sınıf Yönetimi">🏫 Sınıf Yönetimi</option>
+                <option value="Branş Grupları">🎯 Branş Grupları</option>
+                <option value="Duyurular">📢 Duyurular</option>
+                <option value="Öneri ve Geliştirme Alanı">💡 Öneri ve Geliştirme Alanı</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="forum-topic-title">Konu Başlığı</label>
+              <input class="form-control" type="text" id="forum-topic-title" maxlength="150" required placeholder="Örn: 5. Sınıf Matematik Etkinlik Önerileri">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="forum-topic-tags">Etiketler (isteğe bağlı)</label>
+              <input class="form-control" type="text" id="forum-topic-tags" maxlength="120" placeholder="#yapayzeka #matematik #sınıfyönetimi">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="forum-topic-content">İçerik</label>
+              <textarea class="form-control" id="forum-topic-content" maxlength="3000" required placeholder="Meslektaşlarınızla paylaşmak istediğiniz konuyu yazın..."></textarea>
+            </div>
+            <button class="btn btn-primary" type="submit">Konuyu Yayınla</button>
+          </form>
+        </div>
+        <div class="col-8 card-white">
+          <div id="forum-topics-view">
+            <h2>Öğretmen Forumu</h2>
+            <div id="forum-category-filters" class="forum-category-filters"></div>
+            <div id="forum-topics-list" class="forum-list"></div>
+          </div>
+          <div id="forum-detail-view" class="hidden">
+            <button class="btn btn-secondary btn-sm" type="button" onclick="backToForumList()">&larr; Konulara Dön</button>
+            <div id="forum-topic-detail" class="forum-topic-detail"></div>
+            <h3>Yanıtlar</h3>
+            <div id="forum-replies-list" class="forum-replies-list"></div>
+            <form id="forum-reply-form" class="forum-reply-form">
+              <div class="form-group">
+                <label class="form-label" for="forum-reply-content">Yanıtınız</label>
+                <textarea class="form-control" id="forum-reply-content" maxlength="2000" required placeholder="Yanıtınızı yazın..."></textarea>
+              </div>
+              <button class="btn btn-primary" type="submit">Yanıt Gönder</button>
+            </form>
+          </div>
         </div>
       </div>
     </section>

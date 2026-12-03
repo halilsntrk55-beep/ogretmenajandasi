@@ -118,6 +118,7 @@ async function checkAuth() {
       loadEvents();
       loadNotes();
       loadUsefulLinks();
+      loadForumTopics();
       loadLeaderboard();
     }
   } catch (e) {
@@ -595,7 +596,104 @@ document.getElementById("useful-link-form").addEventListener("submit", async (e)
 });
 
 // AI Analyze
+const AI_HISTORY_KEY = "ogretmen_ai_history";
+
+function loadAiHistory() {
+  try {
+    return JSON.parse(localStorage.getItem(AI_HISTORY_KEY) || "[]");
+  } catch {
+    return [];
+  }
+}
+
+function saveAiHistoryItem(topic, analysis) {
+  const history = loadAiHistory();
+  history.unshift({
+    id: Date.now(),
+    topic: topic.trim(),
+    analysis,
+    createdAt: new Date().toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" }),
+  });
+  localStorage.setItem(AI_HISTORY_KEY, JSON.stringify(history.slice(0, 10)));
+  renderAiHistory();
+}
+
+function renderAiHistory() {
+  const section = document.getElementById("ai-history-section");
+  const list = document.getElementById("ai-history-list");
+  if (!section || !list) return;
+  const history = loadAiHistory();
+  if (!history.length) {
+    section.classList.add("hidden");
+    list.innerHTML = "";
+    return;
+  }
+  section.classList.remove("hidden");
+  list.innerHTML = history.map((item) => `
+    <button type="button" class="ai-history-item" data-id="${item.id}">
+      <span class="ai-history-topic">${escapeHtml(item.topic)}</span>
+      <span class="ai-history-date">${escapeHtml(item.createdAt)}</span>
+    </button>
+  `).join("");
+  list.querySelectorAll(".ai-history-item").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const found = loadAiHistory().find((h) => String(h.id) === btn.dataset.id);
+      if (!found) return;
+      document.getElementById("ai-topic").value = found.topic;
+      document.getElementById("ai-result").textContent = found.analysis;
+      document.getElementById("ai-copy-btn").classList.remove("hidden");
+    });
+  });
+}
+
+document.getElementById("ai-copy-btn").addEventListener("click", async () => {
+  const text = document.getElementById("ai-result").textContent;
+  if (!text) return;
+  const btn = document.getElementById("ai-copy-btn");
+  try {
+    await navigator.clipboard.writeText(text);
+    const prev = btn.textContent;
+    btn.textContent = "Kopyalandı!";
+    setTimeout(() => { btn.textContent = prev; }, 1800);
+  } catch {
+    showAlert("Kopyalama başarısız oldu.", "error");
+  }
+});
+
 document.getElementById("ai-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const submitBtn = document.getElementById("ai-submit-btn");
+  const loadingEl = document.getElementById("ai-loading");
+  const resultEl = document.getElementById("ai-result");
+  const copyBtn = document.getElementById("ai-copy-btn");
+  const topic = document.getElementById("ai-topic").value;
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Analiz Oluşturuluyor...";
+  loadingEl.classList.remove("hidden");
+  copyBtn.classList.add("hidden");
+
+  try {
+    const res = await api("/api/ai-analyze", "POST", { topic });
+    resultEl.textContent = res.analysis;
+    copyBtn.classList.remove("hidden");
+    saveAiHistoryItem(topic, res.analysis);
+    state.user.tokens_remaining = res.tokens_remaining;
+    updateLimitBanner();
+    showAlert(`Analiz tamamlandı. ${res.token_cost} token kullanıldı.`, "success");
+  } catch (err) {
+    showAlert(err.message, "error");
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Analiz Oluştur";
+    loadingEl.classList.add("hidden");
+  }
+});
+
+renderAiHistory();
+
+/* Old AI Analyze */
+if (false) document.getElementById("ai-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const button = document.getElementById("ai-submit-btn");
   const result = document.getElementById("ai-result");
@@ -666,3 +764,276 @@ document.getElementById("admin-backup-btn").addEventListener("click", async () =
 initConsentModal();
 setInterval(updateEventCountdowns, 1000);
 checkAuth();
+
+// Forum
+let activeForumTopicId = null;
+let activeForumCategory = "";
+let activeForumTag = "";
+
+const FORUM_CATEGORIES = [
+  { key: "", label: "Tümü" },
+  { key: "Ders ve Etkinlik Paylaşımı", label: "📚 Ders ve Etkinlik" },
+  { key: "Yapay Zekâ ve Teknoloji", label: "🤖 Yapay Zekâ" },
+  { key: "Öğretmenler Odası", label: "👩‍🏫 Öğretmenler Odası" },
+  { key: "Materyal Bankası", label: "📝 Materyal Bankası" },
+  { key: "Sınıf Yönetimi", label: "🏫 Sınıf Yönetimi" },
+  { key: "Branş Grupları", label: "🎯 Branş Grupları" },
+  { key: "Duyurular", label: "📢 Duyurular" },
+  { key: "Öneri ve Geliştirme Alanı", label: "💡 Öneri & Geliştirme" },
+];
+
+const DAILY_AI_TIPS = [
+  "Ders planı hazırlarken yapay zekâya sınıf düzeyini, süreyi ve kazanımı net verin; 3 farklı etkinlik alternatifi isteyin.",
+  "Öğrenciler için farklılaştırılmış çalışma kâğıtları üretirken 'kolay, orta, ileri düzey' olarak 3 kademe talep edin.",
+  "Veli bilgilendirme metinlerini yapay zekâ ile yapıcı ve empatik bir tonda taslaklayıp kendi üslubunuza göre düzenleyin.",
+  "Sınıf içi tartışma soruları oluştururken Bloom taksonomisinin analiz ve değerlendirme basamaklarını vurgulayın.",
+  "Rubrik hazırlarken ölçütleri 4 düzeyli (Başlangıç, Gelişmekte, Yeterli, İleri) tablo halinde istemeyi deneyin.",
+];
+
+function formatForumDate(iso) {
+  if (!iso) return "";
+  try {
+    return new Date(iso).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
+  } catch {
+    return iso;
+  }
+}
+
+function renderForumCategoryFilters() {
+  const container = document.getElementById("forum-category-filters");
+  if (!container) return;
+  container.innerHTML = FORUM_CATEGORIES.map((c) => `
+    <button type="button" class="forum-filter-pill ${activeForumCategory === c.key ? "active" : ""}" onclick="setForumCategory('${c.key}')">
+      ${escapeHtml(c.label)}
+    </button>
+  `).join("") + (activeForumTag ? `<button type="button" class="forum-filter-pill active" onclick="setForumTag('')">#${escapeHtml(activeForumTag)} &times;</button>` : "");
+}
+
+function setForumCategory(cat) {
+  activeForumCategory = cat;
+  renderForumCategoryFilters();
+  loadForumTopics();
+}
+
+function setForumTag(tag) {
+  activeForumTag = tag.replace(/^#/, "");
+  renderForumCategoryFilters();
+  loadForumTopics();
+}
+
+function renderHomeTopicList(elId, items, emptyText) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  if (!items || !items.length) {
+    el.innerHTML = `<p class="text-secondary" style="font-size:0.85rem;">${escapeHtml(emptyText)}</p>`;
+    return;
+  }
+  el.innerHTML = items.map((t) => `
+    <button type="button" class="home-block-item" onclick="openForumTab(${t.id})">
+      <span class="home-block-item-title">${escapeHtml(t.title)}</span>
+      <span class="home-block-item-meta">${escapeHtml(t.category || "")} &middot; ${t.views || 0} okunma &middot; ${t.reply_count || 0} yanıt</span>
+    </button>
+  `).join("");
+}
+
+async function loadForumHome() {
+  const tipEl = document.getElementById("home-ai-tip");
+  if (tipEl) {
+    const dayIndex = Math.floor(Date.now() / 86400000) % DAILY_AI_TIPS.length;
+    tipEl.textContent = DAILY_AI_TIPS[dayIndex];
+  }
+  try {
+    const data = await api("/api/forum/home");
+    renderHomeTopicList("home-recent-topics", data.recent_topics, "Henüz konu açılmamış.");
+    renderHomeTopicList("home-most-viewed", data.most_viewed, "Henüz okunan konu yok.");
+    renderHomeTopicList("home-latest-replied", data.latest_replied, "Henüz yanıtlanan konu yok.");
+    renderHomeTopicList("home-weekly-popular", data.weekly_popular, "Henüz popüler içerik yok.");
+    renderHomeTopicList("home-materials", data.materials, "Henüz materyal paylaşılmamış.");
+
+    const teachersEl = document.getElementById("home-active-teachers");
+    if (teachersEl) {
+      const teachers = data.active_teachers || [];
+      teachersEl.innerHTML = teachers.length
+        ? teachers.map((u, idx) => `
+            <div class="home-block-static-item">
+              <span><strong>${idx + 1}. ${escapeHtml(u.name)}</strong></span>
+              <span class="home-block-item-meta">${u.topic_count} konu &middot; ${u.reply_count} yanıt</span>
+            </div>
+          `).join("")
+        : `<p class="text-secondary" style="font-size:0.85rem;">Henüz veri yok.</p>`;
+    }
+
+    const eventsEl = document.getElementById("home-upcoming-events");
+    if (eventsEl) {
+      const evs = data.upcoming_events || [];
+      eventsEl.innerHTML = evs.length
+        ? evs.map((ev) => `
+            <div class="home-block-static-item">
+              <span>${escapeHtml(ev.title)}</span>
+              <span class="home-block-item-meta">${escapeHtml(ev.event_date)}</span>
+            </div>
+          `).join("")
+        : `<p class="text-secondary" style="font-size:0.85rem;">Yaklaşan etkinlik yok.</p>`;
+    }
+  } catch {
+    // Ignore silently
+  }
+}
+
+async function loadForumTopics() {
+  renderForumCategoryFilters();
+  loadForumHome();
+  try {
+    const params = new URLSearchParams();
+    if (activeForumCategory) params.set("category", activeForumCategory);
+    if (activeForumTag) params.set("tag", activeForumTag);
+    const qs = params.toString() ? `?${params.toString()}` : "";
+    const data = await api(`/api/forum/topics${qs}`);
+    const topics = data.topics || [];
+    const el = document.getElementById("forum-topics-list");
+    if (!el) return;
+    if (!topics.length) {
+      el.innerHTML = `<p class="text-secondary">Bu filtrede henüz konu yok. İlk konuyu siz açabilirsiniz.</p>`;
+      return;
+    }
+    el.innerHTML = topics.map((t) => `
+      <button type="button" class="forum-topic-card" onclick="openForumTab(${t.id})">
+        <div class="forum-topic-card-main">
+          <div class="forum-topic-badges">
+            <span class="forum-cat-badge">${escapeHtml(t.category || "Öğretmenler Odası")}</span>
+            ${(t.tags || "").split(/\s+/).filter(Boolean).slice(0, 3).map((tg) => `<span class="forum-tag-badge">${escapeHtml(tg.startsWith("#") ? tg : "#" + tg)}</span>`).join("")}
+          </div>
+          <strong class="forum-topic-title">${escapeHtml(t.title)}</strong>
+          <span class="forum-topic-meta">${escapeHtml(t.author_name)} &middot; ${escapeHtml(formatForumDate(t.created_at))} &middot; 👁️ ${t.views || 0} &middot; ❤️ ${t.likes_count || 0}</span>
+        </div>
+        <span class="forum-reply-badge">${t.reply_count} yanıt</span>
+      </button>
+    `).join("");
+  } catch {
+    // Ignore silently on initial load if unauthenticated
+  }
+}
+
+function openForumTab(topicId = null) {
+  const forumBtn = document.querySelector('.tab-btn[data-tab="tab-forum"]');
+  if (forumBtn) forumBtn.click();
+  if (topicId) {
+    openForumTopic(topicId);
+  } else {
+    backToForumList();
+  }
+}
+
+function backToForumList() {
+  activeForumTopicId = null;
+  document.getElementById("forum-detail-view")?.classList.add("hidden");
+  document.getElementById("forum-topics-view")?.classList.remove("hidden");
+}
+
+async function toggleTopicLike(topicId) {
+  try {
+    await api("/api/forum/topics/like", "POST", { topic_id: topicId });
+    await openForumTopic(topicId);
+    loadForumTopics();
+  } catch (err) {
+    showAlert(err.message, "error");
+  }
+}
+
+async function toggleReplyHelpful(replyId) {
+  try {
+    await api("/api/forum/replies/helpful", "POST", { reply_id: replyId });
+    if (activeForumTopicId) await openForumTopic(activeForumTopicId);
+  } catch (err) {
+    showAlert(err.message, "error");
+  }
+}
+
+async function openForumTopic(topicId) {
+  try {
+    const data = await api(`/api/forum/replies?topic_id=${topicId}`);
+    activeForumTopicId = topicId;
+    document.getElementById("forum-topics-view").classList.add("hidden");
+    document.getElementById("forum-detail-view").classList.remove("hidden");
+
+    const t = data.topic;
+    const isOwner = state.user && (state.user.id === t.teacher_id || state.user.role === "admin");
+    document.getElementById("forum-topic-detail").innerHTML = `
+      <div class="forum-topic-badges" style="margin-top:12px;">
+        <span class="forum-cat-badge">${escapeHtml(t.category || "Öğretmenler Odası")}</span>
+        ${(t.tags || "").split(/\s+/).filter(Boolean).map((tg) => `<span class="forum-tag-badge">${escapeHtml(tg.startsWith("#") ? tg : "#" + tg)}</span>`).join("")}
+      </div>
+      <h2 style="margin-top:8px;">${escapeHtml(t.title)}</h2>
+      <p class="forum-topic-meta">${escapeHtml(t.author_name)} &middot; ${escapeHtml(formatForumDate(t.created_at))} &middot; 👁️ ${t.views || 0} okunma</p>
+      <p class="forum-topic-body">${escapeHtml(t.content)}</p>
+      <div style="margin-top:12px;">
+        <button type="button" class="btn ${t.liked_by_me ? "btn-primary" : "btn-secondary"} btn-sm" onclick="toggleTopicLike(${t.id})">
+          ❤️ Beğen (${t.likes_count || 0})
+        </button>
+      </div>
+    `;
+
+    const repliesEl = document.getElementById("forum-replies-list");
+    const replies = data.replies || [];
+    if (!replies.length) {
+      repliesEl.innerHTML = `<p class="text-secondary">Henüz yanıt yok. İlk yanıtı siz yazın.</p>`;
+    } else {
+      repliesEl.innerHTML = replies.map((r) => `
+        <div class="forum-reply-item ${r.is_helpful ? "forum-reply-helpful" : ""}">
+          <div class="forum-reply-header">
+            <div class="forum-topic-meta">
+              <strong>${escapeHtml(r.author_name)}</strong> &middot; ${escapeHtml(formatForumDate(r.created_at))}
+              ${r.is_helpful ? `<span class="forum-helpful-badge">✅ Faydalı Yanıt</span>` : ""}
+            </div>
+            ${isOwner ? `<button type="button" class="btn btn-secondary btn-sm" onclick="toggleReplyHelpful(${r.id})">${r.is_helpful ? "İşareti Kaldır" : "Faydalı İşaretle"}</button>` : ""}
+          </div>
+          <p class="forum-reply-body">${escapeHtml(r.content)}</p>
+        </div>
+      `).join("");
+    }
+  } catch (err) {
+    showAlert(err.message, "error");
+  }
+}
+
+document.getElementById("forum-topic-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const categoryEl = document.getElementById("forum-topic-category");
+  const titleEl = document.getElementById("forum-topic-title");
+  const tagsEl = document.getElementById("forum-topic-tags");
+  const contentEl = document.getElementById("forum-topic-content");
+  try {
+    const res = await api("/api/forum/topics", "POST", {
+      category: categoryEl ? categoryEl.value : "Öğretmenler Odası",
+      title: titleEl.value,
+      tags: tagsEl ? tagsEl.value : "",
+      content: contentEl.value,
+    });
+    titleEl.value = "";
+    if (tagsEl) tagsEl.value = "";
+    contentEl.value = "";
+    showAlert("Forum konusu yayınlandı.", "success");
+    await loadForumTopics();
+    if (res.id) await openForumTopic(res.id);
+  } catch (err) {
+    showAlert(err.message, "error");
+  }
+});
+
+document.getElementById("forum-reply-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!activeForumTopicId) return;
+  const contentEl = document.getElementById("forum-reply-content");
+  try {
+    await api("/api/forum/replies", "POST", {
+      topic_id: activeForumTopicId,
+      content: contentEl.value,
+    });
+    contentEl.value = "";
+    showAlert("Yanıtınız eklendi.", "success");
+    await openForumTopic(activeForumTopicId);
+    await loadForumTopics();
+  } catch (err) {
+    showAlert(err.message, "error");
+  }
+});

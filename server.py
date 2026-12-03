@@ -8,7 +8,7 @@ import time
 import re
 from datetime import datetime, date
 from http.server import HTTPServer, BaseHTTPRequestHandler
-from urllib.parse import urlparse
+from urllib.parse import urlparse, parse_qs
 import mimetypes
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -159,6 +159,35 @@ def init_db(seed_admin=True):
             prompt_summary TEXT NOT NULL,
             response_text TEXT NOT NULL,
             created_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS forum_topics (
+            id SERIAL PRIMARY KEY,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            content TEXT NOT NULL,
+            category TEXT NOT NULL DEFAULT 'Öğretmenler Odası',
+            tags TEXT NOT NULL DEFAULT '',
+            views INTEGER NOT NULL DEFAULT 0,
+            likes_count INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        )""",
+        "ALTER TABLE forum_topics ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'Öğretmenler Odası'",
+        "ALTER TABLE forum_topics ADD COLUMN IF NOT EXISTS tags TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE forum_topics ADD COLUMN IF NOT EXISTS views INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE forum_topics ADD COLUMN IF NOT EXISTS likes_count INTEGER NOT NULL DEFAULT 0",
+        """CREATE TABLE IF NOT EXISTS forum_replies (
+            id SERIAL PRIMARY KEY,
+            topic_id INTEGER NOT NULL REFERENCES forum_topics(id) ON DELETE CASCADE,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            content TEXT NOT NULL,
+            is_helpful BOOLEAN NOT NULL DEFAULT FALSE,
+            created_at TEXT NOT NULL
+        )""",
+        "ALTER TABLE forum_replies ADD COLUMN IF NOT EXISTS is_helpful BOOLEAN NOT NULL DEFAULT FALSE",
+        """CREATE TABLE IF NOT EXISTS forum_topic_likes (
+            topic_id INTEGER NOT NULL REFERENCES forum_topics(id) ON DELETE CASCADE,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            PRIMARY KEY (topic_id, user_id)
         )""",
         """CREATE TABLE IF NOT EXISTS audit_logs (
             id SERIAL PRIMARY KEY,
@@ -520,6 +549,136 @@ class AppHandler(BaseHTTPRequestHandler):
                 "own_points": own["points"] if own else 0,
             })
 
+        if path == "/api/forum/topics":
+            sess = self.get_session()
+            if not sess:
+                return self.send_json(401, {"error": "Yetkisiz erişim."})
+            qs = parse_qs(parsed.query)
+            category = (qs.get("category", [None])[0] or "").strip()
+            tag = (qs.get("tag", [None])[0] or "").strip().lower()
+            conn = get_db()
+            where_clauses = []
+            params = []
+            if category:
+                where_clauses.append("t.category = ?")
+                params.append(category)
+            if tag:
+                where_clauses.append("LOWER(t.tags) LIKE ?")
+                params.append(f"%{tag}%")
+            where_sql = ("WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
+            rows = [dict(r) for r in conn.execute(
+                f"""SELECT t.id, t.teacher_id, t.title, t.content, t.category, t.tags,
+                           t.views, t.likes_count, t.created_at,
+                           u.name AS author_name,
+                           (SELECT COUNT(*) FROM forum_replies r WHERE r.topic_id = t.id) AS reply_count
+                    FROM forum_topics t
+                    JOIN users u ON u.id = t.teacher_id
+                    {where_sql}
+                    ORDER BY t.id DESC
+                    LIMIT 50""",
+                tuple(params),
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {"topics": rows})
+
+        if path == "/api/forum/home":
+            sess = self.get_session()
+            if not sess:
+                return self.send_json(401, {"error": "Yetkisiz erişim."})
+            conn = get_db()
+            base_select = """
+                SELECT t.id, t.title, t.category, t.tags, t.views, t.likes_count, t.created_at,
+                       u.name AS author_name,
+                       (SELECT COUNT(*) FROM forum_replies r WHERE r.topic_id = t.id) AS reply_count
+                FROM forum_topics t
+                JOIN users u ON u.id = t.teacher_id
+            """
+            recent_topics = [dict(r) for r in conn.execute(base_select + " ORDER BY t.id DESC LIMIT 10").fetchall()]
+            most_viewed = [dict(r) for r in conn.execute(base_select + " ORDER BY t.views DESC, t.id DESC LIMIT 5").fetchall()]
+            latest_replied = [dict(r) for r in conn.execute(
+                """SELECT t.id, t.title, t.category, t.views, t.likes_count, t.created_at,
+                          u.name AS author_name,
+                          COUNT(r.id) AS reply_count,
+                          MAX(r.created_at) AS last_reply_at
+                   FROM forum_topics t
+                   JOIN users u ON u.id = t.teacher_id
+                   JOIN forum_replies r ON r.topic_id = t.id
+                   GROUP BY t.id, u.name
+                   ORDER BY last_reply_at DESC
+                   LIMIT 5"""
+            ).fetchall()]
+            weekly_popular = [dict(r) for r in conn.execute(
+                base_select + " ORDER BY (t.likes_count * 3 + t.views + (SELECT COUNT(*) FROM forum_replies r WHERE r.topic_id = t.id) * 2) DESC LIMIT 5"
+            ).fetchall()]
+            materials = [dict(r) for r in conn.execute(
+                base_select + " WHERE t.category = 'Materyal Bankası' ORDER BY t.id DESC LIMIT 5"
+            ).fetchall()]
+            active_teachers = [dict(r) for r in conn.execute(
+                """SELECT u.id, u.name,
+                          (SELECT COUNT(*) FROM forum_topics t WHERE t.teacher_id = u.id) AS topic_count,
+                          (SELECT COUNT(*) FROM forum_replies r WHERE r.teacher_id = u.id) AS reply_count
+                   FROM users u
+                   WHERE u.role = 'teacher' AND u.status = 'approved'
+                   ORDER BY (
+                     (SELECT COUNT(*) FROM forum_topics t WHERE t.teacher_id = u.id) * 2 +
+                     (SELECT COUNT(*) FROM forum_replies r WHERE r.teacher_id = u.id)
+                   ) DESC, u.name ASC
+                   LIMIT 5"""
+            ).fetchall()]
+            today_str = date.today().isoformat()
+            upcoming_events = [dict(r) for r in conn.execute(
+                "SELECT id, title, event_date FROM events WHERE teacher_id = ? AND event_date >= ? ORDER BY event_date ASC LIMIT 5",
+                (sess["user_id"], today_str),
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {
+                "recent_topics": recent_topics,
+                "most_viewed": most_viewed,
+                "latest_replied": latest_replied,
+                "weekly_popular": weekly_popular,
+                "materials": materials,
+                "active_teachers": active_teachers,
+                "upcoming_events": upcoming_events,
+            })
+
+        if path == "/api/forum/replies":
+            sess = self.get_session()
+            if not sess:
+                return self.send_json(401, {"error": "Yetkisiz erişim."})
+            topic_id = parse_qs(parsed.query).get("topic_id", [None])[0]
+            if not topic_id or not str(topic_id).isdigit():
+                return self.send_json(400, {"error": "Geçerli bir konu ID girin."})
+            conn = get_db()
+            conn.execute("UPDATE forum_topics SET views = views + 1 WHERE id = ?", (int(topic_id),))
+            conn.commit()
+            topic = conn.execute(
+                """SELECT t.id, t.teacher_id, t.title, t.content, t.category, t.tags,
+                          t.views, t.likes_count, t.created_at, u.name AS author_name
+                   FROM forum_topics t
+                   JOIN users u ON u.id = t.teacher_id
+                   WHERE t.id = ?""",
+                (int(topic_id),),
+            ).fetchone()
+            if not topic:
+                conn.close()
+                return self.send_json(404, {"error": "Konu bulunamadı."})
+            liked = conn.execute(
+                "SELECT 1 FROM forum_topic_likes WHERE topic_id = ? AND user_id = ?",
+                (int(topic_id), sess["user_id"]),
+            ).fetchone() is not None
+            replies = [dict(r) for r in conn.execute(
+                """SELECT r.id, r.topic_id, r.teacher_id, r.content, r.is_helpful, r.created_at, u.name AS author_name
+                   FROM forum_replies r
+                   JOIN users u ON u.id = r.teacher_id
+                   WHERE r.topic_id = ?
+                   ORDER BY r.is_helpful DESC, r.id ASC""",
+                (int(topic_id),),
+            ).fetchall()]
+            conn.close()
+            topic_dict = dict(topic)
+            topic_dict["liked_by_me"] = liked
+            return self.send_json(200, {"topic": topic_dict, "replies": replies})
+
         if path == "/api/events":
             sess = self.get_session()
             if not sess:
@@ -798,6 +957,136 @@ class AppHandler(BaseHTTPRequestHandler):
             log_audit(sess["user_id"], sess["email"], "STUDENT_CREATE", f"Öğrenci: {name} (Sınıf ID: {class_id})", ip)
             return self.send_json(201, {"message": "Öğrenci eklendi."})
 
+        if path == "/api/forum/topics":
+            sess = self.get_session()
+            if not sess:
+                return self.send_json(401, {"error": "Yetkisiz erişim."})
+            qs = parse_qs(parsed.query)
+            category = (qs.get("category", [None])[0] or "").strip()
+            tag = (qs.get("tag", [None])[0] or "").strip().lower()
+            conn = get_db()
+            where_clauses = []
+            params = []
+            if category:
+                where_clauses.append("t.category = ?")
+                params.append(category)
+            if tag:
+                where_clauses.append("LOWER(t.tags) LIKE ?")
+                params.append(f"%{tag}%")
+            where_sql = ("WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
+            rows = [dict(r) for r in conn.execute(
+                f"""SELECT t.id, t.teacher_id, t.title, t.content, t.category, t.tags,
+                           t.views, t.likes_count, t.created_at,
+                           u.name AS author_name,
+                           (SELECT COUNT(*) FROM forum_replies r WHERE r.topic_id = t.id) AS reply_count
+                    FROM forum_topics t
+                    JOIN users u ON u.id = t.teacher_id
+                    {where_sql}
+                    ORDER BY t.id DESC
+                    LIMIT 50""",
+                tuple(params),
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {"topics": rows})
+
+        if path == "/api/forum/home":
+            sess = self.get_session()
+            if not sess:
+                return self.send_json(401, {"error": "Yetkisiz erişim."})
+            conn = get_db()
+            base_select = """
+                SELECT t.id, t.title, t.category, t.tags, t.views, t.likes_count, t.created_at,
+                       u.name AS author_name,
+                       (SELECT COUNT(*) FROM forum_replies r WHERE r.topic_id = t.id) AS reply_count
+                FROM forum_topics t
+                JOIN users u ON u.id = t.teacher_id
+            """
+            recent_topics = [dict(r) for r in conn.execute(base_select + " ORDER BY t.id DESC LIMIT 10").fetchall()]
+            most_viewed = [dict(r) for r in conn.execute(base_select + " ORDER BY t.views DESC, t.id DESC LIMIT 5").fetchall()]
+            latest_replied = [dict(r) for r in conn.execute(
+                """SELECT t.id, t.title, t.category, t.views, t.likes_count, t.created_at,
+                          u.name AS author_name,
+                          COUNT(r.id) AS reply_count,
+                          MAX(r.created_at) AS last_reply_at
+                   FROM forum_topics t
+                   JOIN users u ON u.id = t.teacher_id
+                   JOIN forum_replies r ON r.topic_id = t.id
+                   GROUP BY t.id, u.name
+                   ORDER BY last_reply_at DESC
+                   LIMIT 5"""
+            ).fetchall()]
+            weekly_popular = [dict(r) for r in conn.execute(
+                base_select + " ORDER BY (t.likes_count * 3 + t.views + (SELECT COUNT(*) FROM forum_replies r WHERE r.topic_id = t.id) * 2) DESC LIMIT 5"
+            ).fetchall()]
+            materials = [dict(r) for r in conn.execute(
+                base_select + " WHERE t.category = 'Materyal Bankası' ORDER BY t.id DESC LIMIT 5"
+            ).fetchall()]
+            active_teachers = [dict(r) for r in conn.execute(
+                """SELECT u.id, u.name,
+                          (SELECT COUNT(*) FROM forum_topics t WHERE t.teacher_id = u.id) AS topic_count,
+                          (SELECT COUNT(*) FROM forum_replies r WHERE r.teacher_id = u.id) AS reply_count
+                   FROM users u
+                   WHERE u.role = 'teacher' AND u.status = 'approved'
+                   ORDER BY (
+                     (SELECT COUNT(*) FROM forum_topics t WHERE t.teacher_id = u.id) * 2 +
+                     (SELECT COUNT(*) FROM forum_replies r WHERE r.teacher_id = u.id)
+                   ) DESC, u.name ASC
+                   LIMIT 5"""
+            ).fetchall()]
+            today_str = date.today().isoformat()
+            upcoming_events = [dict(r) for r in conn.execute(
+                "SELECT id, title, event_date FROM events WHERE teacher_id = ? AND event_date >= ? ORDER BY event_date ASC LIMIT 5",
+                (sess["user_id"], today_str),
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {
+                "recent_topics": recent_topics,
+                "most_viewed": most_viewed,
+                "latest_replied": latest_replied,
+                "weekly_popular": weekly_popular,
+                "materials": materials,
+                "active_teachers": active_teachers,
+                "upcoming_events": upcoming_events,
+            })
+
+        if path == "/api/forum/replies":
+            sess = self.get_session()
+            if not sess:
+                return self.send_json(401, {"error": "Yetkisiz erişim."})
+            topic_id = parse_qs(parsed.query).get("topic_id", [None])[0]
+            if not topic_id or not str(topic_id).isdigit():
+                return self.send_json(400, {"error": "Geçerli bir konu ID girin."})
+            conn = get_db()
+            conn.execute("UPDATE forum_topics SET views = views + 1 WHERE id = ?", (int(topic_id),))
+            conn.commit()
+            topic = conn.execute(
+                """SELECT t.id, t.teacher_id, t.title, t.content, t.category, t.tags,
+                          t.views, t.likes_count, t.created_at, u.name AS author_name
+                   FROM forum_topics t
+                   JOIN users u ON u.id = t.teacher_id
+                   WHERE t.id = ?""",
+                (int(topic_id),),
+            ).fetchone()
+            if not topic:
+                conn.close()
+                return self.send_json(404, {"error": "Konu bulunamadı."})
+            liked = conn.execute(
+                "SELECT 1 FROM forum_topic_likes WHERE topic_id = ? AND user_id = ?",
+                (int(topic_id), sess["user_id"]),
+            ).fetchone() is not None
+            replies = [dict(r) for r in conn.execute(
+                """SELECT r.id, r.topic_id, r.teacher_id, r.content, r.is_helpful, r.created_at, u.name AS author_name
+                   FROM forum_replies r
+                   JOIN users u ON u.id = r.teacher_id
+                   WHERE r.topic_id = ?
+                   ORDER BY r.is_helpful DESC, r.id ASC""",
+                (int(topic_id),),
+            ).fetchall()]
+            conn.close()
+            topic_dict = dict(topic)
+            topic_dict["liked_by_me"] = liked
+            return self.send_json(200, {"topic": topic_dict, "replies": replies})
+
         if path == "/api/events":
             title = (data.get("title") or "").strip()
             event_date = (data.get("event_date") or "").strip()
@@ -857,6 +1146,96 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.commit()
             conn.close()
             return self.send_json(201, {"message": "Not eklendi."})
+
+        if path == "/api/forum/topics":
+            title = (data.get("title") or "").strip()
+            content = (data.get("content") or "").strip()
+            category = (data.get("category") or "Öğretmenler Odası").strip()
+            tags = (data.get("tags") or "").strip()[:120]
+            if not title or not content:
+                return self.send_json(400, {"error": "Konu başlığı ve içeriği zorunludur."})
+            if len(title) > 150:
+                return self.send_json(400, {"error": "Başlık en fazla 150 karakter olabilir."})
+            if len(content) > 3000:
+                return self.send_json(400, {"error": "İçerik en fazla 3000 karakter olabilir."})
+            now_str = datetime.now().isoformat()
+            conn = get_db()
+            row = conn.execute(
+                "INSERT INTO forum_topics (teacher_id, title, content, category, tags, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+                (sess["user_id"], title, content, category, tags, now_str),
+            ).fetchone()
+            conn.commit()
+            conn.close()
+            return self.send_json(201, {"id": row["id"], "message": "Konu açıldı."})
+
+        if path == "/api/forum/topics/like":
+            topic_id = data.get("topic_id")
+            if not topic_id or not str(topic_id).isdigit():
+                return self.send_json(400, {"error": "Geçerli bir konu ID girin."})
+            conn = get_db()
+            existing = conn.execute(
+                "SELECT 1 FROM forum_topic_likes WHERE topic_id = ? AND user_id = ?",
+                (int(topic_id), sess["user_id"]),
+            ).fetchone()
+            if existing:
+                conn.execute("DELETE FROM forum_topic_likes WHERE topic_id = ? AND user_id = ?", (int(topic_id), sess["user_id"]))
+                conn.execute("UPDATE forum_topics SET likes_count = GREATEST(0, likes_count - 1) WHERE id = ?", (int(topic_id),))
+                liked = False
+            else:
+                conn.execute("INSERT INTO forum_topic_likes (topic_id, user_id) VALUES (?, ?)", (int(topic_id), sess["user_id"]))
+                conn.execute("UPDATE forum_topics SET likes_count = likes_count + 1 WHERE id = ?", (int(topic_id),))
+                liked = True
+            row = conn.execute("SELECT likes_count FROM forum_topics WHERE id = ?", (int(topic_id),)).fetchone()
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"liked": liked, "likes_count": row["likes_count"] if row else 0})
+
+        if path == "/api/forum/replies/helpful":
+            reply_id = data.get("reply_id")
+            if not reply_id or not str(reply_id).isdigit():
+                return self.send_json(400, {"error": "Geçerli bir yanıt ID girin."})
+            conn = get_db()
+            row = conn.execute(
+                """SELECT r.id, r.is_helpful, t.teacher_id AS topic_author_id
+                   FROM forum_replies r
+                   JOIN forum_topics t ON t.id = r.topic_id
+                   WHERE r.id = ?""",
+                (int(reply_id),),
+            ).fetchone()
+            if not row:
+                conn.close()
+                return self.send_json(404, {"error": "Yanıt bulunamadı."})
+            if row["topic_author_id"] != sess["user_id"] and sess["role"] != "admin":
+                conn.close()
+                return self.send_json(403, {"error": "Sadece konu sahibi faydalı yanıt işaretleyebilir."})
+            new_val = not bool(row["is_helpful"])
+            conn.execute("UPDATE forum_replies SET is_helpful = ? WHERE id = ?", (new_val, int(reply_id)))
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"is_helpful": new_val})
+
+        if path == "/api/forum/replies":
+            topic_id = data.get("topic_id")
+            content = (data.get("content") or "").strip()
+            if not topic_id or not str(topic_id).isdigit():
+                return self.send_json(400, {"error": "Geçerli bir konu ID girin."})
+            if not content:
+                return self.send_json(400, {"error": "Yanıt içeriği zorunludur."})
+            if len(content) > 2000:
+                return self.send_json(400, {"error": "Yanıt en fazla 2000 karakter olabilir."})
+            conn = get_db()
+            exists = conn.execute("SELECT id FROM forum_topics WHERE id = ?", (int(topic_id),)).fetchone()
+            if not exists:
+                conn.close()
+                return self.send_json(404, {"error": "Konu bulunamadı."})
+            now_str = datetime.now().isoformat()
+            conn.execute(
+                "INSERT INTO forum_replies (topic_id, teacher_id, content, created_at) VALUES (?, ?, ?, ?)",
+                (int(topic_id), sess["user_id"], content, now_str),
+            )
+            conn.commit()
+            conn.close()
+            return self.send_json(201, {"message": "Yanıt eklendi."})
 
         if path == "/api/ai-analyze":
             topic = (data.get("topic") or "").strip()
