@@ -1065,6 +1065,8 @@ main {
   .profile-photo { width: 104px; height: 104px; flex-basis: 104px; }
 }
 .event-countdown-card {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   overflow: hidden;
   background: var(--color-surface);
@@ -1095,16 +1097,15 @@ main {
   .notes-calendar-day-detail .btn { width: 100%; }
 }
 .event-countdown-viewport {
-  height: 250px;
-  overflow: hidden;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  overflow-y: auto;
 }
 .event-countdown-track {
   display: flex;
   flex-direction: column;
-  animation: event-countdown-scroll 120s linear infinite;
-}
-.event-countdown-track:hover {
-  animation-play-state: paused;
+  animation: none;
 }
 .event-countdown-track.is-empty {
   animation: none;
