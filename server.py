@@ -895,7 +895,7 @@ class AppHandler(BaseHTTPRequestHandler):
             month = datetime.now().strftime("%Y-%m")
             conn = get_db()
             rows = conn.execute(
-                """SELECT u.id, u.name,
+                """SELECT u.id, u.name, u.specialty, u.institution,
                           CASE WHEN length(u.profile_image) <= 280000 THEN u.profile_image ELSE '' END AS profile_image,
                           COALESCE(p.points, 0) AS points,
                           EXISTS(SELECT 1 FROM teacher_follows f WHERE f.follower_id = ? AND f.followed_id = u.id) AS is_following,

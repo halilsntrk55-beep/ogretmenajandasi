@@ -87,6 +87,22 @@ button:active {
   row-gap: 5px;
 }
 
+.leaderboard-teacher-info {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+
+.leaderboard-teacher-info small {
+  max-width: 100%;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
 .leaderboard-name {
   overflow: visible;
   overflow-wrap: anywhere;

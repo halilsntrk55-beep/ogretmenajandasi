@@ -738,12 +738,13 @@ async function loadLeaderboard() {
         : friendshipStatus === "pending_received"
           ? `<button class="btn btn-primary btn-sm" type="button" onclick="toggleTeacherFriend(${teacher.id},'accept')">İsteği Kabul Et</button>`
           : `<button class="btn btn-primary btn-sm" type="button" onclick="toggleTeacherFriend(${teacher.id},'add')">Arkadaş Ekle</button>`;
+    const teacherDetails = [teacher.specialty, teacher.institution].filter((value) => String(value || "").trim()).map(escapeHtml).join(" · ") || "Branş ve görev yeri eklenmemiş";
     return `
       <li class="${isMe ? "is-current-teacher" : ""}">
         <div class="teacher-leaderboard-row">
           <span class="leaderboard-rank">${teacher.rank}.</span>
           ${teacherAvatarMarkup(teacher, "leaderboard-avatar")}
-          <button class="leaderboard-name leaderboard-profile-link" type="button" title="${escapeHtml(teacher.name)} profilini aç" onclick="openTeacherProfile(${teacher.id})">${escapeHtml(teacher.name)}${isMe ? " (Siz)" : ""}</button>
+          <div class="leaderboard-teacher-info"><button class="leaderboard-name leaderboard-profile-link" type="button" title="${escapeHtml(teacher.name)} profilini aç" onclick="openTeacherProfile(${teacher.id})">${escapeHtml(teacher.name)}${isMe ? " (Siz)" : ""}</button><small>${teacherDetails}</small></div>
           <strong>${teacher.points} puan</strong>
           <div class="leaderboard-actions">
             ${isMe ? "" : `<button class="btn ${isFollowing ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleTeacherFollow(${teacher.id}, ${isFollowing})">${isFollowing ? "Takibi Bırak" : "Takip Et"}</button>${friendshipButton}<button class="btn btn-secondary btn-sm" type="button" onclick="openTeacherMessage(${teacher.id})">Mesaj Gönder</button>${isFollowing ? `<button class="btn btn-secondary btn-sm" type="button" onclick="showTeacherEvents(${teacher.id})">Etkinlikler</button>` : ""}`}
