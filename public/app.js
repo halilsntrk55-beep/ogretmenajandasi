@@ -216,7 +216,9 @@ async function checkAuth() {
     document.getElementById("nav-login-btn").classList.add("hidden");
     document.getElementById("nav-register-btn").classList.add("hidden");
     const navUserName = document.getElementById("nav-user-name");
-    navUserName.textContent = me.username || me.name || me.email;
+    const displayName = me.name || me.username || me.email;
+    const subParts = [me.specialty, me.institution].filter(Boolean);
+    navUserName.innerHTML = `<span class="nav-user-fullname">${escapeHtml(displayName)}</span>${subParts.length ? `<span class="nav-user-meta">${escapeHtml(subParts.join(" · "))}</span>` : ""}`;
     navUserName.classList.remove("hidden");
     document.getElementById("nav-moderator-badge").classList.toggle("hidden", me.role !== "moderator");
     document.getElementById("site-search-form").classList.toggle("hidden", me.role !== "teacher");
