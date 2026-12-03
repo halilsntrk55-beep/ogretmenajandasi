@@ -59,11 +59,23 @@ async function api(path, method = "GET", body = null) {
 }
 
 async function loadCaptchas() {
-  // Sade Güvenlik Protokolü gereği CAPTCHA kullanılmamaktadır.
+  const question = document.getElementById("login-captcha-question");
+  if (!question) return;
+  state.loginCaptchaId = "";
+  document.getElementById("login-captcha-answer").value = "";
+  document.getElementById("login-human-check").checked = false;
+  question.textContent = "Doğrulama sorusu yükleniyor…";
+  try {
+    const challenge = await api("/api/captcha");
+    state.loginCaptchaId = challenge.captcha_id;
+    question.textContent = `İnsan olduğunuzu doğrulayın: ${challenge.question}`;
+  } catch (_) {
+    question.textContent = "Doğrulama sorusu yüklenemedi. Sayfayı yenileyin.";
+  }
 }
 
 function initConsentModal() {
-  if (localStorage.getItem("oa_consent") === "1") return;
+  if (localStorage.getItem("oa_consent") === "2") return;
   const backdrop = document.getElementById("consent-backdrop");
   const check = document.getElementById("consent-check");
   const btn = document.getElementById("consent-accept-btn");
@@ -72,7 +84,7 @@ function initConsentModal() {
     btn.disabled = !check.checked;
   });
   btn.addEventListener("click", () => {
-    localStorage.setItem("oa_consent", "1");
+    localStorage.setItem("oa_consent", "2");
     backdrop.classList.add("hidden");
   });
 }
@@ -160,6 +172,9 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
       email: document.getElementById("login-email").value,
       password: document.getElementById("login-password").value,
       admin_portal: state.isAdminPortal,
+      human_confirmed: document.getElementById("login-human-check").checked,
+      captcha_id: state.loginCaptchaId,
+      captcha_answer: document.getElementById("login-captcha-answer").value,
     });
     state.token = res.token;
     state.csrf = res.csrf_token;

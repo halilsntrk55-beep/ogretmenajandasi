@@ -49,9 +49,6 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "")
 if DATABASE_URL.startswith("prisma+postgres://"):
     DATABASE_URL = DATABASE_URL.replace("prisma+postgres://", "postgres://", 1)
 
-# In-memory CAPTCHA store; request throttling and login lockouts are persisted in Postgres.
-CAPTCHAS = {}          # captcha_id -> {answer, expires_at}
-
 SESSION_TIMEOUT_SEC = 1800  # 30 minutes auto-logout
 MONTHLY_TOKEN_GRANT = 1000
 AI_ANALYSIS_COST = 450
@@ -187,6 +184,11 @@ def init_db(seed_admin=True):
             attempt_count INTEGER NOT NULL DEFAULT 0,
             blocked_until DOUBLE PRECISION NOT NULL DEFAULT 0,
             updated_at DOUBLE PRECISION NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS login_captchas (
+            challenge_id TEXT PRIMARY KEY,
+            answer_hash TEXT NOT NULL,
+            expires_at DOUBLE PRECISION NOT NULL
         )""",
         """CREATE TABLE IF NOT EXISTS user_links (
             id SERIAL PRIMARY KEY,
@@ -447,7 +449,16 @@ class AppHandler(BaseHTTPRequestHandler):
             a = secrets.randbelow(9) + 1
             b = secrets.randbelow(9) + 1
             cid = secrets.token_hex(12)
-            CAPTCHAS[cid] = {"answer": str(a + b), "expires_at": time.time() + 300}
+            expires_at = time.time() + 300
+            answer_hash = hashlib.sha256(f"{cid}:{a + b}".encode("utf-8")).hexdigest()
+            conn = get_db()
+            conn.execute("DELETE FROM login_captchas WHERE expires_at <= ?", (time.time(),))
+            conn.execute(
+                "INSERT INTO login_captchas (challenge_id, answer_hash, expires_at) VALUES (?, ?, ?)",
+                (cid, answer_hash, expires_at),
+            )
+            conn.commit()
+            conn.close()
             return self.send_json(200, {"captcha_id": cid, "question": f"{a} + {b} = ?"})
 
         if path == "/api/me":
@@ -612,14 +623,6 @@ class AppHandler(BaseHTTPRequestHandler):
         except Exception:
             return self.send_json(400, {"error": "Geçersiz JSON verisi."})
 
-        def verify_captcha():
-            cid = data.get("captcha_id", "")
-            ans = str(data.get("captcha_answer", "")).strip()
-            cap = CAPTCHAS.pop(cid, None)
-            if not cap or time.time() > cap["expires_at"] or cap["answer"] != ans:
-                return False
-            return True
-
         if path == "/api/register":
             name = (data.get("name") or "").strip()
             email = (data.get("email") or "").strip().lower()
@@ -659,6 +662,20 @@ class AppHandler(BaseHTTPRequestHandler):
             email = (data.get("email") or "").strip().lower()
             password = data.get("password") or ""
             is_admin_portal = bool(data.get("admin_portal", False))
+            captcha_id = str(data.get("captcha_id") or "")
+            captcha_answer = str(data.get("captcha_answer") or "").strip()
+            if data.get("human_confirmed") is not True or not captcha_id or not captcha_answer:
+                return self.send_json(400, {"error": "Önce insan doğrulamasını tamamlayın."})
+            expected_hash = hashlib.sha256(f"{captcha_id}:{captcha_answer}".encode("utf-8")).hexdigest()
+            captcha_conn = get_db()
+            valid_captcha = captcha_conn.execute(
+                "DELETE FROM login_captchas WHERE challenge_id = ? AND answer_hash = ? AND expires_at > ? RETURNING challenge_id",
+                (captcha_id, expected_hash, time.time()),
+            ).fetchone()
+            captcha_conn.commit()
+            captcha_conn.close()
+            if not valid_captcha:
+                return self.send_json(400, {"error": "İnsan doğrulaması yanlış veya süresi dolmuş. Soruyu yenileyip tekrar deneyin."})
 
             lock_key = hashlib.sha256(f"{ip}:{email}".encode("utf-8")).hexdigest()
             login_bucket = f"login:{lock_key}"

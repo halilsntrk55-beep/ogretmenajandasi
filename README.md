@@ -5,6 +5,7 @@
 ## Özellikler
 
 - E-posta ve şifreyle öğretmen kaydı ve giriş
+- Girişte “Ben robot değilim” kutusu ve sunucuda doğrulanan kısa toplama sorusu
 - Yönetici onayından sonra öğretmen hesabına erişim
 - Sınıf, öğrenci, etkinlik ve takvim notlarını yönetme
 - Faydalı bağlantıları ekleme ve düzenleme
@@ -41,7 +42,7 @@ Tablolar ilk başlatmada oluşturulur. Yerel veritabanı kayıtlarını sıfırl
 
 ## Kullanım
 
-Öğretmen kayıt formundan e-posta ve parola ile başvurun. Yönetici onayından sonra giriş yapıp sınıf, öğrenci, etkinlik ve not kayıtlarınızı oluşturabilirsiniz. Her öğretmene ayda 1000 uygulama tokeni tanımlanır; her hızlı analiz 450 token düşürür. Kullanılmayan tokenler sonraki aya aktarılmaz. Analiz metni uygulama içinde basit konu eşleştirmeleriyle anında öneriye dönüştürülür; harici AI servisine gönderilmez ve yönetici paneline kaydedilmez. Yeni etkinlik eklemek token harcatmaz ve o ayın öğretmen puanına 5 puan ekler; etkinliği düzenlemek veya silmek puanı değiştirmez.
+Öğretmen kayıt formundan e-posta ve parola ile başvurun. Yönetici onayından sonra giriş yapıp sınıf, öğrenci, etkinlik ve not kayıtlarınızı oluşturabilirsiniz. Girişte “Ben robot değilim” kutusunu işaretleyip sunucuda doğrulanan basit toplama sorusunu yanıtlayın. Her öğretmene ayda 1000 uygulama tokeni tanımlanır; her hızlı analiz 450 token düşürür. Kullanılmayan tokenler sonraki aya aktarılmaz. Analiz metni uygulama içinde basit konu eşleştirmeleriyle anında öneriye dönüştürülür; harici AI servisine gönderilmez ve yönetici paneline kaydedilmez. Yeni etkinlik eklemek token harcatmaz ve o ayın öğretmen puanına 5 puan ekler; etkinliği düzenlemek veya silmek puanı değiştirmez.
 
 ## Vercel dağıtımı
 

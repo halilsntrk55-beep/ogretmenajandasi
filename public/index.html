@@ -52,6 +52,17 @@
             <label class="form-label" for="login-password">Şifre</label>
             <input class="form-control" type="password" id="login-password" required>
           </div>
+          <div class="human-check-card">
+            <label class="checkbox-row human-check-confirm">
+              <input type="checkbox" id="login-human-check" required>
+              <span>Ben robot değilim, insanım</span>
+            </label>
+            <div class="human-check-question">
+              <label class="form-label" id="login-captcha-question" for="login-captcha-answer">Basit doğrulama sorusu yükleniyor…</label>
+              <input class="form-control" type="number" id="login-captcha-answer" inputmode="numeric" min="2" max="18" required autocomplete="off" aria-describedby="login-captcha-help">
+              <small id="login-captcha-help" class="text-secondary">Giriş için kısa toplama sorusunu yanıtlayın.</small>
+            </div>
+          </div>
           <button class="btn btn-primary" type="submit">Giriş Yap</button>
         </form>
       </div>
@@ -303,17 +314,26 @@
     </div>
   </footer>
 
-  <!-- Cookie / Privacy Consent Modal -->
+  <!-- KVKK Notice Confirmation -->
   <div id="consent-backdrop" class="consent-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="consent-title">
     <div class="consent-modal">
-      <h2 id="consent-title">Gizlilik ve Çerez Tercihleri</h2>
-      <p>Oturum güvenliği için zorunlu yerel depolama kullanılır; üçüncü taraf izleme veya harici yazı tipi hizmeti yoktur. Hızlı ders analizine girdiğiniz metin bu uygulamada işlenir, harici bir AI servisine gönderilmez ve yönetici paneline kaydedilmez.</p>
+      <h2 id="consent-title">KVKK Aydınlatma Metni</h2>
+      <div class="privacy-notice-content">
+        <p><strong>Veri sorumlusu (örnek):</strong> Öğretmen Ajandası Yönetimi. <strong>Başvuru e-postası (örnek):</strong> privacy@example.com. Bu örnek bilgiler, yayından önce site sahibinin gerçek kimlik ve iletişim bilgileriyle değiştirilmelidir.</p>
+        <h3>İşlenen veriler ve amaçları</h3>
+        <p>Hesap bilgileri (ad soyad, e-posta ve geri döndürülemez biçimde özetlenmiş parola), hesabın oluşturulması, giriş ve yönetici onayının yürütülmesi için kullanılır. Oturum, IP ve güvenlik kayıtları hesabı korumak, hatalı girişleri sınırlamak ve kötüye kullanımı önlemek için işlenir. Öğretmenin eklediği sınıf, öğrenci, etkinlik, takvim ve not bilgileri ajanda özelliklerini sunmak; etkinlik ve puan kayıtları ise aylık öğretmen sıralamasını göstermek için saklanır. Öğrenci alanlarına yalnızca hizmet için gerekli bilgileri girin; özel nitelikli veya gereksiz kişisel verileri eklemeyin.</p>
+        <h3>Hukuki sebep, toplama yöntemi ve alıcılar</h3>
+        <p>Bilgiler, kayıt ve kullanım formları ile uygulamanın otomatik güvenlik kayıtları üzerinden elektronik ortamda alınır. Hesap ve ajanda hizmeti için sözleşmenin kurulması veya ifası (KVKK m. 5/2-c); güvenlik ve kötüye kullanımı önleme kayıtları için, temel hak ve özgürlüklere zarar vermemek kaydıyla meşru menfaat (m. 5/2-f) hukuki sebebine dayanılır. Veriler uygulamanın barındırılması ve veritabanı hizmeti için Vercel ile PostgreSQL/Prisma altyapı sağlayıcılarına aktarılabilir. Sağlayıcıların veri merkezi konumları Türkiye dışında olabilir; yurt dışı aktarımına ilişkin uygulanabilir tedbirlerin site yönetimince belirlenmesi gerekir. Hızlı analiz girdiğiniz metni uygulama içinde işler; harici AI servisine göndermez.</p>
+        <h3>Saklama ve haklarınız</h3>
+        <p>Veriler, hesap ve hizmet sürdüğü müddetçe; güvenlik kayıtları ise güvenlik ihtiyacı için gerekli süre boyunca tutulur. İşleme sebebi sona erdiğinde ve zorunlu saklama süresi kalmadığında silinir, yok edilir veya anonimleştirilir. KVKK m. 11 kapsamında verilerinizin işlenip işlenmediğini ve aktarıldığı kişileri öğrenme; bilgi isteme; düzeltme, silme veya yok etme ve bu işlemlerin aktarım yapılanlara bildirilmesini talep etme; aleyhinize sonuç doğuran münhasıran otomatik analizlere itiraz etme ve zararın giderilmesini isteme haklarınız bulunur. Başvurular veri sorumlusuna ilgili mevzuattaki usul ve kanallardan iletilir; cevabın yetersiz kalması veya süresinde verilmemesi hâlinde Kurula şikâyet hakkınız saklıdır. Hakların açıklaması için <a href="https://www.kvkk.gov.tr/Icerik/2036/Ilgili-Kisinin-Haklari" target="_blank" rel="noopener noreferrer">KVKK Kurumunun resmî sayfasını</a> inceleyebilirsiniz.</p>
+        <p class="privacy-notice-note">Aşağıdaki işaretleme yalnızca aydınlatma metnini okuduğunuzu ve bilgilendirildiğinizi belirtir; tek başına açık rıza değildir.</p>
+      </div>
       <label class="checkbox-row">
         <input type="checkbox" id="consent-check">
-        <span>Aydınlatma metnini okudum; oturum depolaması ve AI analiz verilerinin işlenmesi hakkında bilgilendirildim.</span>
+        <span>KVKK Aydınlatma Metni’ni okudum ve bilgilendirildim.</span>
       </label>
       <div style="margin-top: 16px;">
-        <button id="consent-accept-btn" class="btn btn-primary" type="button" disabled>Kaydet ve Devam Et</button>
+        <button id="consent-accept-btn" class="btn btn-primary" type="button" disabled>Okudum, Anladım ve Devam Et</button>
       </div>
     </div>
   </div>
