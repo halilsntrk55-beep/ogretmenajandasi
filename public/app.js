@@ -75,7 +75,7 @@ async function loadCaptchas() {
 }
 
 function initConsentModal() {
-  if (localStorage.getItem("oa_consent") === "2") return;
+  if (localStorage.getItem("oa_consent") === "3") return;
   const backdrop = document.getElementById("consent-backdrop");
   const check = document.getElementById("consent-check");
   const btn = document.getElementById("consent-accept-btn");
@@ -84,7 +84,7 @@ function initConsentModal() {
     btn.disabled = !check.checked;
   });
   btn.addEventListener("click", () => {
-    localStorage.setItem("oa_consent", "2");
+    localStorage.setItem("oa_consent", "3");
     backdrop.classList.add("hidden");
   });
 }

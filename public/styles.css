@@ -424,6 +424,7 @@ th {
   color: var(--color-primary);
   font-size: 16px;
 }
+.privacy-notice-content strong { color: var(--color-text); }
 .privacy-notice-content p { margin: 0 0 var(--space-1); }
 .privacy-notice-note {
   padding: 10px 12px;

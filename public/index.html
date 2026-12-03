@@ -241,7 +241,14 @@
           </form>
         </div>
         <div class="col-6 card-white">
-          <h2>Analiz Sonucu</h2>
+          <div class="ai-result-header">
+            <h2>Analiz Sonucu</h2>
+            <button class="btn btn-secondary btn-sm hidden" id="ai-copy-btn" type="button">Kopyala</button>
+          </div>
+          <div id="ai-loading" class="ai-loading hidden" aria-live="polite">
+            <span class="ai-spinner" aria-hidden="true"></span>
+            <span>AI analiziniz hazırlanıyor, lütfen bekleyin...</span>
+          </div>
           <pre id="ai-result" aria-live="polite" role="status" style="white-space: pre-wrap; font-family: inherit;">Analiziniz burada size gösterilir.</pre>
         </div>
       </div>
@@ -319,9 +326,9 @@
     <div class="consent-modal">
       <h2 id="consent-title">KVKK Aydınlatma Metni</h2>
       <div class="privacy-notice-content">
-        <p><strong>Veri sorumlusu (örnek):</strong> Öğretmen Ajandası Yönetimi. <strong>Başvuru e-postası (örnek):</strong> privacy@example.com. Bu örnek bilgiler, yayından önce site sahibinin gerçek kimlik ve iletişim bilgileriyle değiştirilmelidir.</p>
+        <p><strong>Veri sorumlusu:</strong> <strong>Öğretmen Ajandası Yönetimi</strong>. <strong>Başvuru e-postası:</strong> <strong>ogretmenajandasi@admin</strong>.</p>
         <h3>İşlenen veriler ve amaçları</h3>
-        <p>Hesap bilgileri (ad soyad, e-posta ve geri döndürülemez biçimde özetlenmiş parola), hesabın oluşturulması, giriş ve yönetici onayının yürütülmesi için kullanılır. Oturum, IP ve güvenlik kayıtları hesabı korumak, hatalı girişleri sınırlamak ve kötüye kullanımı önlemek için işlenir. Öğretmenin eklediği sınıf, öğrenci, etkinlik, takvim ve not bilgileri ajanda özelliklerini sunmak; etkinlik ve puan kayıtları ise aylık öğretmen sıralamasını göstermek için saklanır. Öğrenci alanlarına yalnızca hizmet için gerekli bilgileri girin; özel nitelikli veya gereksiz kişisel verileri eklemeyin.</p>
+        <p><strong>Hesap bilgileri (ad soyad, e-posta ve geri döndürülemez biçimde özetlenmiş parola)</strong>, hesabın oluşturulması, giriş ve yönetici onayının yürütülmesi için kullanılır. Oturum, IP ve güvenlik kayıtları hesabı korumak, hatalı girişleri sınırlamak ve kötüye kullanımı önlemek için işlenir. Öğretmenin eklediği sınıf, öğrenci, etkinlik, takvim ve not bilgileri ajanda özelliklerini sunmak; etkinlik ve puan kayıtları ise aylık öğretmen sıralamasını göstermek için saklanır. Öğrenci alanlarına yalnızca hizmet için gerekli bilgileri girin; özel nitelikli veya gereksiz kişisel verileri eklemeyin.</p>
         <h3>Hukuki sebep, toplama yöntemi ve alıcılar</h3>
         <p>Bilgiler, kayıt ve kullanım formları ile uygulamanın otomatik güvenlik kayıtları üzerinden elektronik ortamda alınır. Hesap ve ajanda hizmeti için sözleşmenin kurulması veya ifası (KVKK m. 5/2-c); güvenlik ve kötüye kullanımı önleme kayıtları için, temel hak ve özgürlüklere zarar vermemek kaydıyla meşru menfaat (m. 5/2-f) hukuki sebebine dayanılır. Veriler uygulamanın barındırılması ve veritabanı hizmeti için Vercel ile PostgreSQL/Prisma altyapı sağlayıcılarına aktarılabilir. Sağlayıcıların veri merkezi konumları Türkiye dışında olabilir; yurt dışı aktarımına ilişkin uygulanabilir tedbirlerin site yönetimince belirlenmesi gerekir. Hızlı analiz girdiğiniz metni uygulama içinde işler; harici AI servisine göndermez.</p>
         <h3>Saklama ve haklarınız</h3>
