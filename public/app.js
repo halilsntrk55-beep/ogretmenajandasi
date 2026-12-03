@@ -218,7 +218,11 @@ async function checkAuth() {
     const navUserName = document.getElementById("nav-user-name");
     const displayName = me.name || me.username || me.email;
     const subParts = [me.specialty, me.institution].filter(Boolean);
-    navUserName.innerHTML = `<span class="nav-user-fullname">${escapeHtml(displayName)}</span>${subParts.length ? `<span class="nav-user-meta">${escapeHtml(subParts.join(" · "))}</span>` : ""}`;
+    const initials = displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
+    const avatarHtml = me.profile_image
+      ? `<img class="nav-user-avatar" src="${escapeHtml(me.profile_image)}" alt="${escapeHtml(displayName)}">`
+      : `<span class="nav-user-avatar nav-user-avatar-fallback" aria-hidden="true">${escapeHtml(initials)}</span>`;
+    navUserName.innerHTML = `${avatarHtml}<span class="nav-user-text"><span class="nav-user-fullname">${escapeHtml(displayName)}</span>${subParts.length ? `<span class="nav-user-meta">${escapeHtml(subParts.join(" · "))}</span>` : ""}</span>`;
     navUserName.classList.remove("hidden");
     document.getElementById("nav-moderator-badge").classList.toggle("hidden", me.role !== "moderator");
     document.getElementById("site-search-form").classList.toggle("hidden", me.role !== "teacher");
