@@ -207,11 +207,11 @@
         </div>
 
         <div class="col-8 card-white">
-          <h2>Sınıflar ve Öğrenciler</h2>
+          <div class="section-heading-row"><h2>Sınıflar ve Öğrenciler</h2><button class="btn btn-secondary btn-sm" type="button" onclick="printTeacherPanel('tab-classes')">PDF / Yazdır</button></div>
           <div id="classes-list"></div>
         </div>
         <section class="col-12 card-white class-tracking-card">
-          <h2>Yoklama ve Ödev Takibi</h2>
+          <div class="section-heading-row"><h2>Yoklama ve Ödev Takibi</h2><button class="btn btn-secondary btn-sm" type="button" onclick="printTeacherPanel('tab-classes')">PDF / Yazdır</button></div>
           <div class="tracking-controls">
             <div class="form-group"><label class="form-label" for="tracking-class">Sınıf</label><select id="tracking-class" class="form-control"></select></div>
             <div class="form-group"><label class="form-label" for="tracking-date">Yoklama tarihi</label><input id="tracking-date" class="form-control" type="date"></div>
@@ -231,7 +231,7 @@
 
       <div id="tab-schedule" class="tab-panel hidden">
         <div class="card-white schedule-card">
-          <div class="header-inner"><div><h2>Haftalık Ders Programı</h2><p class="text-secondary">Dersleri, boş saatleri ve nöbetlerinizi Pazartesi–Cuma görünümünde düzenleyin.</p></div><button id="schedule-save-btn" class="btn btn-primary" type="button">Programı Kaydet</button></div>
+          <div class="header-inner"><div><h2>Haftalık Ders Programı</h2><p class="text-secondary">Dersleri, boş saatleri ve nöbetlerinizi Pazartesi–Cuma görünümünde düzenleyin.</p></div><div class="schedule-actions"><button class="btn btn-secondary btn-sm" type="button" onclick="printTeacherPanel('tab-schedule')">PDF / Yazdır</button><button id="schedule-save-btn" class="btn btn-primary" type="button">Programı Kaydet</button></div></div>
           <div class="table-wrap schedule-table-wrap"><table class="schedule-table"><thead><tr><th>Ders Saati</th><th>Pazartesi</th><th>Salı</th><th>Çarşamba</th><th>Perşembe</th><th>Cuma</th></tr></thead><tbody id="schedule-grid"></tbody></table></div>
         </div>
       </div>
@@ -281,6 +281,7 @@
               <strong id="notes-calendar-month"></strong>
               <button id="notes-calendar-next" class="btn btn-secondary" type="button" aria-label="Sonraki ay">›</button>
               <button id="notes-calendar-today" class="btn btn-secondary" type="button">Bugün</button>
+              <button class="btn btn-secondary btn-sm" type="button" onclick="printTeacherPanel('tab-notes')">PDF / Yazdır</button>
             </div>
           </div>
           <div class="notes-calendar-weekdays" aria-hidden="true"><span>Pzt</span><span>Sal</span><span>Çar</span><span>Per</span><span>Cum</span><span>Cmt</span><span>Paz</span></div>
@@ -335,6 +336,7 @@
         <div class="col-6 card-white">
           <div class="ai-result-header">
             <h2>Analiz Sonucu</h2>
+            <button class="btn btn-secondary btn-sm" type="button" onclick="printTeacherPanel('tab-ai')">PDF / Yazdır</button>
             <button class="btn btn-secondary btn-sm hidden" id="ai-copy-btn" type="button">Kopyala</button>
           </div>
           <div id="ai-loading" class="ai-loading hidden" aria-live="polite">

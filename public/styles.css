@@ -777,6 +777,9 @@ main {
 .teacher-dashboard-heading h1 {
   margin: 0;
 }
+.section-heading-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.section-heading-row h2 { margin: 0; }
+.schedule-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .dashboard-metrics {
   display: flex;
   align-items: stretch;
@@ -968,6 +971,8 @@ main {
   body.print-report-mode .print-only { display: inline !important; }
   body.print-report-mode .print-report-active .card,
   body.print-report-mode .print-report-active .card-white { background: #fff !important; color: #222 !important; box-shadow: none !important; break-inside: avoid; }
+  body.print-report-mode .print-report-active .table-wrap { overflow: visible !important; }
+  body.print-report-mode .print-report-active .schedule-table { min-width: 0 !important; width: 100% !important; }
   body.print-report-mode .print-report-active h1,
   body.print-report-mode .print-report-active h2,
   body.print-report-mode .print-report-active h3,

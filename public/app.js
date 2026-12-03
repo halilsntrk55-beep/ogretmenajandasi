@@ -882,6 +882,15 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
   });
 });
 
+window.printTeacherPanel = (panelId) => {
+  const panel = document.getElementById(panelId);
+  if (!panel || !panel.classList.contains("tab-panel")) return;
+  document.querySelectorAll(".print-report-active").forEach((item) => item.classList.remove("print-report-active"));
+  panel.classList.add("print-report-active");
+  document.body.classList.add("print-report-mode");
+  window.print();
+};
+
 window.addEventListener("afterprint", () => {
   document.body.classList.remove("print-report-mode");
   document.querySelectorAll(".print-report-active").forEach((panel) => panel.classList.remove("print-report-active"));
