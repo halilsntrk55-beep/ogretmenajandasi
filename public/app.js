@@ -82,6 +82,13 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+function teacherAvatarMarkup(teacher, extraClass = "") {
+  const className = `teacher-avatar ${extraClass}`.trim();
+  if (teacher.profile_image) return `<img class="${className}" src="${escapeHtml(teacher.profile_image)}" alt="" aria-hidden="true" loading="lazy" decoding="async">`;
+  const initial = escapeHtml((teacher.name || "Ö").trim().slice(0, 1).toLocaleUpperCase("tr-TR"));
+  return `<span class="${className} teacher-avatar-placeholder" aria-hidden="true">${initial}</span>`;
+}
+
 function showAlert(msg, type = "success") {
   const el = document.getElementById("global-alert");
   el.textContent = msg;
@@ -286,7 +293,7 @@ function renderSiteSearchResults(query, serverResults = { teachers: [], topics: 
   const notes = state.notes.filter((item) => `${item.title} ${item.content}`.toLocaleLowerCase("tr-TR").includes(term)).slice(0, 4);
   const sections = [];
   const group = (title, content) => content && sections.push(`<section class="site-search-group"><h3>${title}</h3>${content}</section>`);
-  group("Öğretmenler", (serverResults.teachers || []).map((teacher) => `<div class="site-search-item site-search-teacher-row"><button class="site-search-teacher-profile" type="button" onclick="openTeacherProfile(${teacher.id})"><span class="site-search-item-copy"><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.specialty || "Öğretmen")} · Profili aç</small></span></button><button class="btn ${teacher.is_following ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleSearchTeacherFollow(${teacher.id}, ${Boolean(teacher.is_following)})">${teacher.is_following ? "Takibi Bırak" : "Takip Et"}</button></div>`).join(""));
+  group("Öğretmenler", (serverResults.teachers || []).map((teacher) => `<div class="site-search-item site-search-teacher-row"><button class="site-search-teacher-profile" type="button" onclick="openTeacherProfile(${teacher.id})">${teacherAvatarMarkup(teacher)}<span class="site-search-item-copy"><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.specialty || "Öğretmen")} · Profili aç</small></span></button><button class="btn ${teacher.is_following ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleSearchTeacherFollow(${teacher.id}, ${Boolean(teacher.is_following)})">${teacher.is_following ? "Takibi Bırak" : "Takip Et"}</button></div>`).join(""));
   group("Öğretmenler Odası paylaşımları", (serverResults.topics || []).map((item) => `<button class="site-search-item" type="button" onclick="openForumTab(${item.id})"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.author_name)} · ${escapeHtml(item.category || "Paylaşım")}</small></span></button>`).join(""));
   group("Öğretmen içerikleri", guides.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('guide','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.category)} · ${escapeHtml(item.summary)}</small></span></button>`).join(""));
   group("Etkinlikleriniz", events.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('event','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.event_date)}</small></span></button>`).join(""));
@@ -553,13 +560,13 @@ document.getElementById("profile-photo-input").addEventListener("change", async 
   }
   try {
     const image = await createImageBitmap(file);
-    const scale = Math.min(1, 512 / Math.max(image.width, image.height));
+    const scale = Math.min(1, 256 / Math.max(image.width, image.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(image.width * scale));
     canvas.height = Math.max(1, Math.round(image.height * scale));
     canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
     image.close();
-    state.profileImageData = canvas.toDataURL("image/webp", 0.82);
+    state.profileImageData = canvas.toDataURL("image/webp", 0.76);
     if (state.profileImageData.length > 1_400_000) throw new Error("Fotoğraf küçültülemedi. Daha küçük bir görsel seçin.");
     setProfilePhotoPreview(state.profileImageData);
   } catch (error) {
@@ -645,6 +652,7 @@ async function loadLeaderboard() {
       <li class="${isMe ? "is-current-teacher" : ""}">
         <div class="teacher-leaderboard-row">
           <span class="leaderboard-rank">${teacher.rank}.</span>
+          ${teacherAvatarMarkup(teacher, "leaderboard-avatar")}
           <button class="leaderboard-name leaderboard-profile-link" type="button" title="${escapeHtml(teacher.name)} profilini aç" onclick="openTeacherProfile(${teacher.id})">${escapeHtml(teacher.name)}${isMe ? " (Siz)" : ""}</button>
           <strong>${teacher.points} puan</strong>
           <div class="leaderboard-actions">

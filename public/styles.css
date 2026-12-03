@@ -416,7 +416,7 @@ a {
 .site-search-item-copy small { margin-top: 2px; color: var(--color-text-secondary); font-size: 12px; }
 .site-search-item .btn { flex: 0 0 auto; }
 .site-search-teacher-row { cursor: auto; }
-.site-search-teacher-profile { display: block; flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.site-search-teacher-profile { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
 .site-search-teacher-profile:hover strong, .site-search-teacher-profile:focus-visible strong { text-decoration: underline; }
 .site-search-empty { margin: 6px; color: var(--color-text-secondary); font-size: 13px; }
 
@@ -733,9 +733,12 @@ main {
 .teacher-leaderboard-list li.is-current-teacher {
   outline: 2px solid var(--color-accent-soft);
 }
-.teacher-leaderboard-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
+.teacher-leaderboard-row { display: grid; grid-template-columns: 32px 34px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
 .leaderboard-rank { color: var(--color-accent-dark); font-weight: 700; }
 .leaderboard-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.teacher-avatar { display: inline-grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; overflow: hidden; border: 1px solid var(--color-divider); border-radius: 50%; object-fit: cover; }
+.teacher-avatar-placeholder { background: var(--color-surface); color: var(--color-primary); font-size: 15px; font-weight: 700; }
+.leaderboard-avatar { width: 32px; height: 32px; flex-basis: 32px; }
 .leaderboard-profile-link { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .leaderboard-profile-link:hover, .leaderboard-profile-link:focus-visible { text-decoration: underline; }
 .teacher-leaderboard-row > strong { color: var(--color-primary); font-size: 13px; white-space: nowrap; }
@@ -1039,8 +1042,9 @@ main {
 }
 @media (max-width: 700px) {
   .leaderboard-heading { align-items: flex-start; }
-  .teacher-leaderboard-row { grid-template-columns: 25px minmax(0, 1fr) auto; gap: 6px; }
-  .leaderboard-actions { grid-column: 2 / -1; justify-self: end; }
+  .teacher-leaderboard-row { grid-template-columns: 25px 30px minmax(0, 1fr) auto; gap: 6px; }
+  .leaderboard-avatar { width: 28px; height: 28px; flex-basis: 28px; }
+  .leaderboard-actions { grid-column: 3 / -1; justify-self: end; }
   .teacher-events-list { margin-left: 30px; }
 }
 @media (max-width: 600px) {
