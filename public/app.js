@@ -1324,7 +1324,7 @@ function renderUpcomingEventTicker() {
       <span class="event-countdown-time" data-event-target="${event.timestamp}"></span>
     </div>`;
   }).join("");
-  track.innerHTML = items;
+  track.innerHTML = items + items;
   updateEventCountdowns();
 }
 

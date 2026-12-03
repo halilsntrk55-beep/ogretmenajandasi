@@ -692,8 +692,14 @@ main {
   align-items: stretch;
 }
 .teacher-leaderboard {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   background: var(--color-surface);
+}
+.dashboard-summary > .teacher-leaderboard,
+.dashboard-summary > .event-countdown-card {
+  height: min(72vh, 600px);
 }
 .leaderboard-heading {
   display: flex;
@@ -719,9 +725,12 @@ main {
 .teacher-leaderboard-list {
   display: grid;
   grid-template-columns: 1fr;
+  flex: 1 1 auto;
+  min-height: 0;
   gap: 6px;
   padding: 0;
   margin: var(--space-2) 0 0;
+  overflow-y: auto;
   list-style: none;
 }
 .teacher-leaderboard-list li {
@@ -1100,12 +1109,15 @@ main {
   flex: 1 1 auto;
   min-height: 0;
   height: auto;
-  overflow-y: auto;
+  overflow: hidden;
 }
 .event-countdown-track {
   display: flex;
   flex-direction: column;
-  animation: none;
+  animation: event-countdown-scroll 120s linear infinite;
+}
+.event-countdown-track:hover {
+  animation-play-state: paused;
 }
 .event-countdown-track.is-empty {
   animation: none;
