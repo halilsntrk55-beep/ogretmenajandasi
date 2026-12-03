@@ -2368,21 +2368,45 @@ class AppHandler(BaseHTTPRequestHandler):
             topic_id = data.get("topic_id")
             if not topic_id or not str(topic_id).isdigit():
                 return self.send_json(400, {"error": "Geçerli bir konu ID girin."})
-            conn = get_db()
-            existing = conn.execute(
-                "SELECT 1 FROM forum_topic_likes WHERE topic_id = ? AND user_id = ?",
-                (int(topic_id), sess["user_id"]),
-            ).fetchone()
-            if existing:
-                conn.execute("DELETE FROM forum_topic_likes WHERE topic_id = ? AND user_id = ?", (int(topic_id), sess["user_id"]))
-                conn.execute("UPDATE forum_topics SET likes_count = GREATEST(0, likes_count - 1) WHERE id = ?", (int(topic_id),))
-                liked = False
-            else:
-                conn.execute("INSERT INTO forum_topic_likes (topic_id, user_id) VALUES (?, ?)", (int(topic_id), sess["user_id"]))
-                conn.execute("UPDATE forum_topics SET likes_count = likes_count + 1 WHERE id = ?", (int(topic_id),))
-                liked = True
-            row = conn.execute("SELECT likes_count FROM forum_topics WHERE id = ?", (int(topic_id),)).fetchone()
-            conn.commit()
+            conn = None
+            try:
+                conn = get_db()
+                topic = conn.execute(
+                    "SELECT id FROM forum_topics WHERE id = ? FOR UPDATE",
+                    (int(topic_id),),
+                ).fetchone()
+                if not topic:
+                    conn.close()
+                    return self.send_json(404, {"error": "Konu bulunamadı."})
+                existing = conn.execute(
+                    "SELECT 1 FROM forum_topic_likes WHERE topic_id = ? AND user_id = ?",
+                    (int(topic_id), sess["user_id"]),
+                ).fetchone()
+                if existing:
+                    conn.execute("DELETE FROM forum_topic_likes WHERE topic_id = ? AND user_id = ?", (int(topic_id), sess["user_id"]))
+                    conn.execute("UPDATE forum_topics SET likes_count = GREATEST(0, likes_count - 1) WHERE id = ?", (int(topic_id),))
+                    liked = False
+                else:
+                    conn.execute("INSERT INTO forum_topic_likes (topic_id, user_id) VALUES (?, ?)", (int(topic_id), sess["user_id"]))
+                    conn.execute("UPDATE forum_topics SET likes_count = likes_count + 1 WHERE id = ?", (int(topic_id),))
+                    liked = True
+                row = conn.execute("SELECT likes_count FROM forum_topics WHERE id = ?", (int(topic_id),)).fetchone()
+                conn.commit()
+            except Exception as error:
+                if conn is not None:
+                    try:
+                        conn.rollback()
+                        conn.close()
+                    except Exception:
+                        pass
+                diagnostic = getattr(error, "diag", None)
+                print(
+                    "Forum topic like failed: "
+                    f"type={type(error).__name__} "
+                    f"sqlstate={getattr(error, 'sqlstate', None)} "
+                    f"constraint={getattr(diagnostic, 'constraint_name', None)}"
+                )
+                return self.send_json(500, {"error": "Beğeni kaydedilemedi. Lütfen tekrar deneyin."})
             conn.close()
             return self.send_json(200, {"liked": liked, "likes_count": row["likes_count"] if row else 0})
 
@@ -2411,8 +2435,10 @@ class AppHandler(BaseHTTPRequestHandler):
             return self.send_json(200, {"is_helpful": new_val})
 
         if path == "/api/forum/replies":
+            if not isinstance(data, dict):
+                return self.send_json(400, {"error": "Yanıt bilgileri geçersiz."})
             topic_id = data.get("topic_id")
-            content = (data.get("content") or "").strip()
+            content = str(data.get("content") or "").strip()
             if not topic_id or not str(topic_id).isdigit():
                 return self.send_json(400, {"error": "Geçerli bir konu ID girin."})
             if not content:

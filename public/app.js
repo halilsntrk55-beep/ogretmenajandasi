@@ -2491,9 +2491,16 @@ function backToForumList() {
 
 async function toggleTopicLike(topicId) {
   try {
-    await api("/api/forum/topics/like", "POST", { topic_id: topicId });
-    await openForumTopic(topicId);
+    const result = await api("/api/forum/topics/like", "POST", { topic_id: topicId });
+    const button = document.querySelector("#forum-topic-detail .forum-topic-like-button");
+    if (button) {
+      button.classList.toggle("btn-primary", result.liked);
+      button.classList.toggle("btn-secondary", !result.liked);
+      button.setAttribute("aria-pressed", String(result.liked));
+      button.textContent = `❤️ Beğen (${result.likes_count || 0})`;
+    }
     loadForumTopics();
+    showAlert(result.liked ? "Beğeniniz kaydedildi." : "Beğeniniz kaldırıldı.", "success");
   } catch (err) {
     showAlert(err.message, "error");
   }
@@ -2526,7 +2533,7 @@ async function openForumTopic(topicId) {
       <p class="forum-topic-meta">${escapeHtml(t.author_name)} &middot; ${escapeHtml(formatForumDate(t.created_at))} &middot; 👁️ ${t.views || 0} okunma</p>
       <p class="forum-topic-body">${escapeHtml(t.content)}</p>
       <div style="margin-top:12px;">
-        <button type="button" class="btn ${t.liked_by_me ? "btn-primary" : "btn-secondary"} btn-sm" onclick="toggleTopicLike(${t.id})">
+        <button type="button" class="forum-topic-like-button btn ${t.liked_by_me ? "btn-primary" : "btn-secondary"} btn-sm" aria-pressed="${Boolean(t.liked_by_me)}" onclick="toggleTopicLike(${t.id})">
           ❤️ Beğen (${t.likes_count || 0})
         </button>
       </div>
@@ -2583,15 +2590,32 @@ document.getElementById("forum-reply-form")?.addEventListener("submit", async (e
   e.preventDefault();
   if (!activeForumTopicId) return;
   const contentEl = document.getElementById("forum-reply-content");
+  const submittedContent = contentEl.value.trim();
   try {
     await api("/api/forum/replies", "POST", {
       topic_id: activeForumTopicId,
-      content: contentEl.value,
+      content: submittedContent,
     });
     contentEl.value = "";
+    const repliesEl = document.getElementById("forum-replies-list");
+    if (!repliesEl.querySelector(".forum-reply-item")) repliesEl.replaceChildren();
+    const reply = document.createElement("div");
+    reply.className = "forum-reply-item";
+    const header = document.createElement("div");
+    header.className = "forum-reply-header";
+    const authorLine = document.createElement("div");
+    authorLine.className = "forum-topic-meta";
+    const author = document.createElement("strong");
+    author.textContent = state.user?.name || state.user?.username || state.user?.email || "Öğretmen";
+    authorLine.append(author, document.createTextNode(` · ${new Date().toLocaleString("tr-TR")}`));
+    header.append(authorLine);
+    const body = document.createElement("p");
+    body.className = "forum-reply-body";
+    body.textContent = submittedContent;
+    reply.append(header, body);
+    repliesEl.append(reply);
     showAlert("Yanıtınız eklendi.", "success");
-    await openForumTopic(activeForumTopicId);
-    await loadForumTopics();
+    loadForumTopics();
   } catch (err) {
     showAlert(err.message, "error");
   }

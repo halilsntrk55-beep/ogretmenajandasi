@@ -32,7 +32,10 @@
 
   <header class="site-header">
     <div class="container header-inner">
-      <a href="/" class="brand"><img src="/logo.svg" alt="" aria-hidden="true"> <span>Öğretmen Ajandası</span></a>
+      <div class="brand-wrap">
+        <a href="/" class="brand"><img src="/logo.svg" alt="" aria-hidden="true"> <span>Öğretmen Ajandası</span></a>
+        <div class="brand-shortcuts"><button class="btn btn-primary tab-btn suggestion-menu-shortcut" data-tab="tab-suggestions" type="button">💡 Öneri / İstek</button><button class="btn btn-secondary tab-btn suggestion-menu-shortcut" data-tab="tab-contacts" type="button">İletişim</button></div>
+      </div>
       <form id="site-search-form" class="site-search" role="search">
         <label class="site-search-label" for="site-search-input">İçerik ve öğretmen ara</label>
         <div class="site-search-input-row"><input id="site-search-input" class="form-control" type="search" placeholder="İçerik veya öğretmen ara…" autocomplete="off"><button class="btn btn-primary" type="submit">Ara</button></div>
@@ -154,7 +157,6 @@
         <span id="message-notification-text">Mesajınız var.</span>
         <button class="btn btn-primary btn-sm" type="button" onclick="openTeacherMessages()">Mesajları Gör</button>
       </div>
-      <div class="teacher-dashboard-heading header-inner"><div class="dashboard-heading-shortcuts"><button class="btn btn-primary tab-btn suggestion-menu-shortcut" data-tab="tab-suggestions" type="button">💡 Öneri / İstek</button><button class="btn btn-secondary tab-btn suggestion-menu-shortcut" data-tab="tab-contacts" type="button">İletişim</button></div></div>
       <nav class="nav-links dashboard-tabs" aria-label="Öğretmen paneli menüsü">
         <button class="btn btn-secondary tab-btn" data-tab="tab-profile" type="button">Profilim</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-ai-contents" type="button">AI İçeriklerim</button>
