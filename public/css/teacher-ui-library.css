@@ -81,6 +81,35 @@ button:active {
   gap: 10px;
 }
 
+/* Sıralama satırlarında öğretmen adının düğmeler yüzünden kesilmesini önle. */
+.teacher-leaderboard-row {
+  grid-template-columns: 32px 34px minmax(0, 1fr) auto;
+  row-gap: 5px;
+}
+
+.leaderboard-name {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.leaderboard-actions {
+  grid-column: 2 / -1;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.leaderboard-actions:empty {
+  display: none;
+}
+
+.leaderboard-actions .btn {
+  min-height: 32px;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
 .panel-btn,
 .dashboard-tabs .tab-btn {
   min-height: 48px;
