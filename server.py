@@ -9,8 +9,6 @@ import re
 from datetime import datetime, date
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 import mimetypes
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -339,74 +337,45 @@ def clear_login_limit(bucket_key):
         conn.close()
 
 
-class GeminiAPIError(Exception):
-    def __init__(self, status_code=None, provider_message=""):
-        self.status_code = status_code
-        self.provider_message = provider_message
+def generate_quick_analysis(topic):
+    normalized = topic.casefold()
+    if any(word in normalized for word in ("matematik", "kesir", "sayı", "işlem", "geometri")):
+        suggestions = [
+            "Konuyu kısa bir günlük yaşam örneğiyle başlatın ve öğrencilerden tahmin alın.",
+            "Öğrencileri küçük gruplara ayırıp farklı zorlukta 2-3 uygulama sorusu verin.",
+            "Ders sonunda bir çıkış sorusuyla kimlerin ek desteğe ihtiyacı olduğunu belirleyin.",
+        ]
+    elif any(word in normalized for word in ("türkçe", "okuma", "okuduğunu", "yazma", "kelime")):
+        suggestions = [
+            "Kısa ve seviyeye uygun bir metin seçip okuma öncesinde merak uyandıran bir soru sorun.",
+            "İkili çalışmada öğrencilerden ana fikri ve metinden bir kanıtı paylaşmalarını isteyin.",
+            "Ders sonunda öğrencilere öğrendiklerini bir cümleyle yazdırıp hızlıca gözden geçirin.",
+        ]
+    elif any(word in normalized for word in ("fen", "bilim", "deney", "doğa", "çevre")):
+        suggestions = [
+            "Derse gözlem veya günlük hayattan bir problemle başlayıp öğrencilerden tahmin alın.",
+            "Güvenli ve basit bir etkinlikte gruplara gözlemci, yazıcı ve sunucu rolleri verin.",
+            "Tahminlerle gözlemleri karşılaştırıp öğrencilerden bir sonuç cümlesi kurmalarını isteyin.",
+        ]
+    elif any(word in normalized for word in ("katılım", "motivasyon", "dikkat", "davranış", "sınıf yönetimi")):
+        suggestions = [
+            "Ders hedefini görünür ve kısa tutup başlangıçta iki etkinlik seçeneği sunun.",
+            "Çalışmayı 8-10 dakikalık parçalara bölerek her bölümde kısa bir kontrol yapın.",
+            "Katılımı somut geri bildirimle destekleyin ve bir sonraki adımı öğrenciyle birlikte belirleyin.",
+        ]
+    else:
+        suggestions = [
+            "Hedefi ders başında öğrencilerle paylaşın ve konuyu bildikleri bir örnekle ilişkilendirin.",
+            "Kısa anlatımın ardından ikili ya da küçük grup uygulaması yaptırın.",
+            "Ders sonunda tek soruluk bir değerlendirmeyle sonraki dersin tekrar ihtiyacını belirleyin.",
+        ]
 
-
-def generate_gemini_analysis(topic, api_key):
-    model = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
-    payload = {
-        "systemInstruction": {
-            "parts": [{
-                "text": (
-                    "Türkçe yanıt veren bir öğretmen asistanısın. Öğretmenin sınıf veya ders "
-                    "konusuna göre uygulanabilir, kapsayıcı ve yaş düzeyine uygun öneriler ver. "
-                    "Tanı koyma; öğrenciler hakkında kesin yargılardan kaçın. Yanıtı kısa başlıklar "
-                    "ve maddelerle düzenle."
-                )}
-            ]
-        },
-        "contents": [{"role": "user", "parts": [{"text": topic}]}],
-        "generationConfig": {"temperature": 1.0, "maxOutputTokens": 1000},
-    }
-    request = Request(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-        method="POST",
-    )
-    try:
-        with urlopen(request, timeout=30) as response:
-            data = json.loads(response.read().decode("utf-8"))
-    except HTTPError as exc:
-        provider_message = ""
-        try:
-            error_data = json.loads(exc.read().decode("utf-8", errors="replace"))
-            provider_message = ((error_data.get("error") or {}).get("message") or "")[:240]
-        except Exception:
-            pass
-        raise GeminiAPIError(exc.code, provider_message) from None
-    except (URLError, TimeoutError):
-        raise GeminiAPIError() from None
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        raise GeminiAPIError() from None
-
-    candidates = data.get("candidates") or []
-    if not candidates:
-        raise GeminiAPIError()
-    parts = (candidates[0].get("content") or {}).get("parts") or []
-    analysis = "\n".join(part.get("text", "") for part in parts if part.get("text")).strip()
-    if not analysis:
-        raise GeminiAPIError()
-    return analysis
-
-
-def release_ai_reservation(user_id):
-    conn = get_db()
-    try:
-        conn.execute(
-            "UPDATE users SET tokens_remaining = LEAST(tokens_monthly_limit, tokens_remaining + ?) WHERE id = ?",
-            (AI_ANALYSIS_COST, user_id),
-        )
-        conn.execute(
-            "INSERT INTO token_logs (user_id, amount, action, created_at) VALUES (?, ?, 'AI_ANALYSIS_REFUND', ?)",
-            (user_id, AI_ANALYSIS_COST, datetime.now().isoformat()),
-        )
-        conn.commit()
-    finally:
-        conn.close()
+    return "\n".join([
+        f"Konu: {topic[:240]}",
+        "",
+        "Hızlı öğretmen önerisi",
+        *(f"{index}. {suggestion}" for index, suggestion in enumerate(suggestions, 1)),
+    ])
 
 
 class AppHandler(BaseHTTPRequestHandler):
@@ -878,14 +847,6 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"error": "Analiz konusu girin."})
             if len(topic) > 3000:
                 return self.send_json(400, {"error": "Analiz konusu en fazla 3000 karakter olabilir."})
-            api_key = (
-                os.environ.get("GEMINI_API_KEY")
-                or os.environ.get("Gemini_API_Key")
-                or os.environ.get("GOOGLE_API_KEY")
-            )
-            if not api_key:
-                return self.send_json(503, {"error": "AI servisi yapılandırılmamış. Vercel Gemini API anahtarını kontrol edin."})
-
             conn = get_db()
             user = conn.execute("SELECT * FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
             reset_user_limits_if_needed(conn, user)
@@ -910,33 +871,17 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.commit()
             conn.close()
 
-            try:
-                analysis = generate_gemini_analysis(topic, api_key)
-            except GeminiAPIError as exc:
-                release_ai_reservation(sess["user_id"])
-                if exc.status_code == 429:
-                    return self.send_json(503, {"error": "Gemini kullanım sınırına ulaştı. Bir süre sonra tekrar deneyin."})
-                if exc.status_code in (401, 403):
-                    return self.send_json(503, {"error": "Gemini API anahtarı veya proje erişimi geçersiz."})
-                if exc.status_code == 400:
-                    detail = f" Gemini yanıtı: {exc.provider_message}" if exc.provider_message else ""
-                    return self.send_json(502, {"error": f"Gemini isteği reddetti (400). Vercel'deki Gemini API anahtarını ve model ayarını kontrol edin.{detail}"})
-                if exc.status_code == 404:
-                    detail = f" Gemini yanıtı: {exc.provider_message}" if exc.provider_message else ""
-                    return self.send_json(502, {"error": f"Gemini model veya API adresi bulunamadı (404).{detail}"})
-                if exc.status_code and exc.status_code >= 500:
-                    return self.send_json(503, {"error": f"Gemini geçici olarak yanıt vermiyor (HTTP {exc.status_code}). Biraz sonra tekrar deneyin."})
-                if exc.status_code is None:
-                    return self.send_json(504, {"error": "Gemini'ye bağlanılamadı veya istek zaman aşımına uğradı. Biraz sonra tekrar deneyin."})
-                return self.send_json(502, {"error": f"Gemini isteği tamamlanamadı (HTTP {exc.status_code}). Lütfen Vercel Gemini ayarlarını kontrol edin."})
-            except Exception:
-                release_ai_reservation(sess["user_id"])
-                return self.send_json(502, {"error": "AI analizi tamamlanamadı. Lütfen tekrar deneyin."})
+            analysis = generate_quick_analysis(topic)
 
             conn = get_db()
             balance = conn.execute("SELECT tokens_remaining FROM users WHERE id = ?", (sess["user_id"],)).fetchone()["tokens_remaining"]
             conn.close()
-            return self.send_json(200, {"analysis": analysis, "tokens_remaining": balance, "token_cost": AI_ANALYSIS_COST})
+            return self.send_json(200, {
+                "analysis": analysis,
+                "tokens_remaining": balance,
+                "token_cost": AI_ANALYSIS_COST,
+                "instant": True,
+            })
 
         if path == "/api/admin/user-action":
             if sess["role"] != "admin":

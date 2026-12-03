@@ -213,7 +213,7 @@
       <!-- AI Tab -->
       <div id="tab-ai" class="tab-panel grid-12 hidden">
         <div class="col-6 card">
-          <h2>AI Ders &amp; Sınıf Analizi</h2>
+          <h2>Hızlı Ders &amp; Sınıf Analizi</h2>
           <div class="ai-token-balance" aria-live="polite">
             <div><strong>AI Token Bakiyesi</strong><span id="token-status">1000 / 1000</span></div>
             <p class="text-secondary">Aylık 1000 token. Her analiz 450 token kullanır.</p>
@@ -224,7 +224,7 @@
             <div class="form-group">
               <label class="form-label" for="ai-topic">Analiz Konusu</label>
               <textarea class="form-control" id="ai-topic" required placeholder="Örn: 5-A sınıfı matematik dersi katılım artırma"></textarea>
-              <p class="text-secondary">Analiz isteğiniz Google Gemini'ye gönderilir; sonuç bu ekranda size gösterilir. Öğrenci adı veya kişisel bilgi girmeyin.</p>
+              <p class="text-secondary">Konuya göre kısa öneri anında hazırlanır ve yalnızca size gösterilir. Girdiğiniz metin harici bir AI servisine gönderilmez.</p>
             </div>
             <button class="btn btn-primary" id="ai-submit-btn" type="submit">Analiz Oluştur</button>
           </form>
@@ -307,7 +307,7 @@
   <div id="consent-backdrop" class="consent-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="consent-title">
     <div class="consent-modal">
       <h2 id="consent-title">Gizlilik ve Çerez Tercihleri</h2>
-      <p>Oturum güvenliği için zorunlu yerel depolama kullanılır; üçüncü taraf izleme veya harici yazı tipi hizmeti yoktur. Yapay zekâ analizinde yazdığınız konu Google Gemini'ye gönderilir ve analiz sonucu yalnızca bu oturumda size gösterilir. Öğrenci adı veya kişisel bilgi girmeyin.</p>
+      <p>Oturum güvenliği için zorunlu yerel depolama kullanılır; üçüncü taraf izleme veya harici yazı tipi hizmeti yoktur. Hızlı ders analizine girdiğiniz metin bu uygulamada işlenir, harici bir AI servisine gönderilmez ve yönetici paneline kaydedilmez.</p>
       <label class="checkbox-row">
         <input type="checkbox" id="consent-check">
         <span>Aydınlatma metnini okudum; oturum depolaması ve AI analiz verilerinin işlenmesi hakkında bilgilendirildim.</span>

@@ -1,6 +1,6 @@
 # Öğretmen Ajandası
 
-Öğretmenlerin sınıflarını, öğrencilerini, etkinliklerini ve takvim notlarını tek bir yerden yönetmesi için hazırlanmış Türkçe web uygulaması. Uygulama ayrıca faydalı bağlantılar, yaklaşan etkinlikler ve Gemini destekli ders/sınıf analizi sunar.
+Öğretmenlerin sınıflarını, öğrencilerini, etkinliklerini ve takvim notlarını tek bir yerden yönetmesi için hazırlanmış Türkçe web uygulaması. Uygulama ayrıca faydalı bağlantılar, yaklaşan etkinlikler, hızlı ders önerileri ve aylık öğretmen puan tablosu sunar.
 
 ## Özellikler
 
@@ -8,7 +8,7 @@
 - Yönetici onayından sonra öğretmen hesabına erişim
 - Sınıf, öğrenci, etkinlik ve takvim notlarını yönetme
 - Faydalı bağlantıları ekleme ve düzenleme
-- Aylık 1000 token bakiyesiyle Gemini destekli AI analizi (analiz başına 450 token)
+- Aylık 1000 token bakiyesiyle anında ders önerisi (analiz başına 450 uygulama tokeni)
 - Her yeni etkinlikte kazanılan 5 öğretmen puanı ve aylık öğretmen sıralaması
 - Yönetici panelinden kullanıcıları ve kullanım kayıtlarını yönetme
 
@@ -27,10 +27,7 @@ Gereksinimler: Python 3.10 veya üzeri ve PostgreSQL.
 
    ```dotenv
    DATABASE_URL=postgresql://kullanici:sifre@localhost:5432/ogretmenajandasi
-   GEMINI_API_KEY=Google_AI_Studio_API_anahtariniz
    ```
-
-   `Gemini_API_Key` ve `GOOGLE_API_KEY` adları da Gemini anahtarı için desteklenir. İsteğe bağlı `GEMINI_MODEL` değişkeni model adını seçer; varsayılan `gemini-3.8-flash`.
 
 4. Sunucuyu başlatın:
 
@@ -44,11 +41,11 @@ Tablolar ilk başlatmada oluşturulur. Yerel veritabanı kayıtlarını sıfırl
 
 ## Kullanım
 
-Öğretmen kayıt formundan e-posta ve parola ile başvurun. Yönetici onayından sonra giriş yapıp sınıf, öğrenci, etkinlik ve not kayıtlarınızı oluşturabilirsiniz. Her öğretmene ayda 1000 AI tokeni tanımlanır; her başarılı analiz 450 token düşürür. Kullanılmayan tokenler sonraki aya aktarılmaz. Yeni bir etkinlik eklemek token harcatmaz ve o ayın öğretmen puanına 5 puan ekler; etkinliği düzenlemek veya silmek puan kazandırmaz ya da puan düşürmez. AI analizinde yazdığınız metin Google Gemini'ye gönderilir; analiz sonucu öğretmene gösterilir ve uygulamada AI prompt/yanıt kaydı tutulmaz. Öğrenci adı veya kişisel bilgi girmeyin. Gemini anahtarı sunucu tarafında ortam değişkeni olarak tutulmalıdır.
+Öğretmen kayıt formundan e-posta ve parola ile başvurun. Yönetici onayından sonra giriş yapıp sınıf, öğrenci, etkinlik ve not kayıtlarınızı oluşturabilirsiniz. Her öğretmene ayda 1000 uygulama tokeni tanımlanır; her hızlı analiz 450 token düşürür. Kullanılmayan tokenler sonraki aya aktarılmaz. Analiz metni uygulama içinde basit konu eşleştirmeleriyle anında öneriye dönüştürülür; harici AI servisine gönderilmez ve yönetici paneline kaydedilmez. Yeni etkinlik eklemek token harcatmaz ve o ayın öğretmen puanına 5 puan ekler; etkinliği düzenlemek veya silmek puanı değiştirmez.
 
 ## Vercel dağıtımı
 
-Proje, `api/index.py` Python sunucu işlevi ve `vercel.json` yönlendirmeleriyle Vercel üzerinde çalışacak şekilde düzenlenmiştir. Vercel proje ayarlarında PostgreSQL bağlantısını `DATABASE_URL` adıyla; Gemini anahtarını `GEMINI_API_KEY` adıyla ekleyin. İsterseniz `GEMINI_MODEL` ile modeli belirleyebilirsiniz. Bu değişkenleri depoya veya istemci koduna koymayın. Üretim veritabanı şeması ilk API isteğinde oluşturulur; üretimde demo yönetici hesabı otomatik eklenmez.
+Proje, `api/index.py` Python sunucu işlevi ve `vercel.json` yönlendirmeleriyle Vercel üzerinde çalışacak şekilde düzenlenmiştir. Vercel proje ayarlarında PostgreSQL bağlantısını `DATABASE_URL` adıyla tanımlayın. Üretim veritabanı şeması ilk API isteğinde oluşturulur; üretimde demo yönetici hesabı otomatik eklenmez.
 
 ## Proje yapısı
 

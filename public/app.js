@@ -587,7 +587,7 @@ document.getElementById("ai-form").addEventListener("submit", async (e) => {
   button.disabled = true;
   button.textContent = "Analiz hazırlanıyor…";
   result.classList.remove("ai-result-error");
-  result.textContent = "Gemini yanıtı bekleniyor…";
+  result.textContent = "Öneri hazırlanıyor…";
   try {
     const res = await api("/api/ai-analyze", "POST", {
       topic: document.getElementById("ai-topic").value,
