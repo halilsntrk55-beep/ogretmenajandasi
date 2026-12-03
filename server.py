@@ -262,6 +262,10 @@ def _seed_forum_content(conn):
 
 def init_db(seed_admin=True):
     conn = get_db()
+    # Vercel may start several function instances at once; serialize schema
+    # changes so first-request DDL cannot deadlock with normal reads.
+    schema_lock_id = 731904628551
+    conn.execute("SELECT pg_advisory_lock(?)", (schema_lock_id,))
     ddl_statements = [
         """CREATE TABLE IF NOT EXISTS users (
             id SERIAL PRIMARY KEY,
@@ -518,6 +522,7 @@ def init_db(seed_admin=True):
                    VALUES (?, ?, ?, 'admin', 'approved', 1, 999999, 999999, ?, 0, 999, ?, ?)""",
                 ("Sistem Yöneticisi", "admin@ogretmenajandasi.local", hash_password("Admin123!"), cur_month, cur_date, now_str),
             )
+    conn.execute("SELECT pg_advisory_unlock(?)", (schema_lock_id,))
     conn.commit()
     conn.close()
 
@@ -923,16 +928,20 @@ class AppHandler(BaseHTTPRequestHandler):
                    ORDER BY u.name ASC LIMIT 8""",
                 (sess["user_id"], sess["user_id"], pattern, pattern, pattern),
             ).fetchall()] if path != "/api/search/topics" else []
-            topics = [dict(row) for row in conn.execute(
-                """SELECT t.id, t.teacher_id, t.title, t.category, t.created_at,
-                          u.name AS author_name,
-                          (SELECT COUNT(*) FROM forum_replies r WHERE r.topic_id = t.id) AS reply_count
-                   FROM forum_topics t JOIN users u ON u.id = t.teacher_id
-                   WHERE u.role = 'teacher' AND u.status = 'approved'
-                     AND (lower(t.title) LIKE ? OR lower(t.content) LIKE ? OR lower(t.tags) LIKE ?)
-                   ORDER BY t.id DESC LIMIT 8""",
-                (pattern, pattern, pattern),
-            ).fetchall()] if path != "/api/search/teachers" else []
+            try:
+                topics = [dict(row) for row in conn.execute(
+                    """SELECT t.id, t.teacher_id, t.title, t.category, t.created_at,
+                              u.name AS author_name,
+                              (SELECT COUNT(*) FROM forum_replies r WHERE r.topic_id = t.id) AS reply_count
+                       FROM forum_topics t JOIN users u ON u.id = t.teacher_id
+                       WHERE u.role = 'teacher' AND u.status = 'approved'
+                         AND (lower(t.title) LIKE ? OR lower(t.content) LIKE ? OR lower(t.tags) LIKE ?)
+                       ORDER BY t.id DESC LIMIT 8""",
+                    (pattern, pattern, pattern),
+                ).fetchall()] if path != "/api/search/teachers" else []
+            except psycopg.errors.DeadlockDetected:
+                conn.close()
+                return self.send_json(200, {"teachers": teachers, "topics": []})
             conn.close()
             return self.send_json(200, {"teachers": teachers, "topics": topics})
 
