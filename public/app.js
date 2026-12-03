@@ -24,6 +24,8 @@ const state = {
   siteSearchSeq: 0,
   friendRequestIds: null,
   friendRequestPoll: null,
+  teacherProfileCalendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  teacherProfileCalendarEvents: [],
 };
 
 const mebCalendarItems = [
@@ -374,8 +376,9 @@ window.openTeacherProfile = async (teacherId) => {
     const profile = await api(`/api/teachers/${teacherId}/profile`);
     const teacher = profile.teacher;
     document.getElementById("teacher-profile-title").textContent = teacher.name;
-    content.innerHTML = `<div class="teacher-profile-summary">${teacher.profile_image ? `<img class="profile-photo" src="${escapeHtml(teacher.profile_image)}" alt="${escapeHtml(teacher.name)} profil fotoğrafı">` : `<div class="teacher-profile-placeholder" aria-hidden="true">${escapeHtml((teacher.name || "Ö").slice(0, 1).toLocaleUpperCase("tr-TR"))}</div>`}<div><h3>${escapeHtml(teacher.name)}</h3><p>${escapeHtml(teacher.specialty || "Branş belirtilmemiş")}</p><p>${escapeHtml(teacher.institution || "Kurum belirtilmemiş")}</p></div></div>${teacher.username ? `<p class="text-secondary">${escapeHtml(teacher.username)}</p>` : ""}${teacherProfileActions(profile)}<section class="teacher-profile-events"><h3>Etkinlikleri</h3><div id="teacher-profile-event-list"><p class="text-secondary">Etkinlikleri görmek için öğretmeni takip edin.</p></div></section>`;
-    if (profile.is_following) await loadTeacherProfileEvents(teacherId);
+    content.innerHTML = `<div class="teacher-profile-summary">${teacher.profile_image ? `<img class="profile-photo" src="${escapeHtml(teacher.profile_image)}" alt="${escapeHtml(teacher.name)} profil fotoğrafı">` : `<div class="teacher-profile-placeholder" aria-hidden="true">${escapeHtml((teacher.name || "Ö").slice(0, 1).toLocaleUpperCase("tr-TR"))}</div>`}<div><h3>${escapeHtml(teacher.name)}</h3><p>${escapeHtml(teacher.specialty || "Branş belirtilmemiş")}</p><p>${escapeHtml(teacher.institution || "Kurum belirtilmemiş")}</p></div></div>${teacher.username ? `<p class="text-secondary">${escapeHtml(teacher.username)}</p>` : ""}${teacherProfileActions(profile)}<section class="teacher-profile-events"><h3>Paylaşılan Etkinlik Takvimi</h3><div id="teacher-profile-event-list"><p class="text-secondary">Takvim yükleniyor…</p></div></section>`;
+    state.teacherProfileCalendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    await loadTeacherProfileEvents(teacherId);
   } catch (error) {
     content.innerHTML = `<p class="text-secondary">${escapeHtml(error.message)}</p>`;
   }
@@ -387,16 +390,36 @@ async function loadTeacherProfileEvents(teacherId) {
   list.innerHTML = "<p class='text-secondary'>Etkinlikler yükleniyor…</p>";
   try {
     const data = await api(`/api/teachers/${teacherId}/events`);
-    list.innerHTML = data.events.length ? `<ul>${data.events.map((event) => `<li><strong>${escapeHtml(event.title)}</strong><span>${new Date(`${String(event.event_date).slice(0, 10)}T00:00:00`).toLocaleDateString("tr-TR")}${event.event_time ? ` · ${escapeHtml(event.event_time)}` : ""}</span></li>`).join("")}</ul>` : "<p class='text-secondary'>Henüz etkinlik paylaşılmamış.</p>";
+    state.teacherProfileCalendarEvents = data.events;
+    renderTeacherProfileCalendar();
   } catch (error) { list.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
 }
+
+function renderTeacherProfileCalendar() {
+  const list = document.getElementById("teacher-profile-event-list");
+  if (!list) return;
+  const month = state.teacherProfileCalendarMonth;
+  const firstWeekday = (new Date(month.getFullYear(), month.getMonth(), 1).getDay() + 6) % 7;
+  const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const cells = Array.from({ length: firstWeekday }, () => '<div class="teacher-calendar-day is-empty" aria-hidden="true"></div>');
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const key = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    const events = state.teacherProfileCalendarEvents.filter((event) => String(event.event_date).slice(0, 10) === key);
+    cells.push(`<div class="teacher-calendar-day${events.length ? " has-event" : ""}"><span class="teacher-calendar-date">${day}</span>${events.map((event) => `<span class="teacher-calendar-event" title="${escapeHtml(event.title)}">${escapeHtml(event.title)}${event.event_time ? ` · ${escapeHtml(event.event_time)}` : ""}</span>`).join("")}</div>`);
+  }
+  list.innerHTML = `<div class="teacher-calendar-heading"><button class="btn btn-secondary btn-sm" type="button" aria-label="Önceki ay" onclick="changeTeacherProfileMonth(-1)">‹</button><strong>${month.toLocaleDateString("tr-TR", { month: "long", year: "numeric" })}</strong><button class="btn btn-secondary btn-sm" type="button" aria-label="Sonraki ay" onclick="changeTeacherProfileMonth(1)">›</button></div><div class="teacher-calendar-grid teacher-calendar-weekdays">${["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"].map((day) => `<span>${day}</span>`).join("")}</div><div class="teacher-calendar-grid">${cells.join("")}</div>${state.teacherProfileCalendarEvents.length ? "" : "<p class='text-secondary'>Bu öğretmen henüz etkinlik paylaşmamış.</p>"}`;
+}
+
+window.changeTeacherProfileMonth = (offset) => {
+  state.teacherProfileCalendarMonth = new Date(state.teacherProfileCalendarMonth.getFullYear(), state.teacherProfileCalendarMonth.getMonth() + offset, 1);
+  renderTeacherProfileCalendar();
+};
 
 window.toggleProfileTeacherFollow = async (teacherId, following) => {
   try {
     if (following) await api(`/api/teachers/follow/${teacherId}`, "DELETE");
     else await api("/api/teachers/follow", "POST", { teacher_id: teacherId });
     await openTeacherProfile(teacherId);
-    if (!following) await loadTeacherProfileEvents(teacherId);
   } catch (error) { showAlert(error.message, "error"); }
 };
 
@@ -612,7 +635,7 @@ async function loadLeaderboard() {
       <li class="${isMe ? "is-current-teacher" : ""}">
         <div class="teacher-leaderboard-row">
           <span class="leaderboard-rank">${teacher.rank}.</span>
-          <span class="leaderboard-name" title="${escapeHtml(teacher.name)}">${escapeHtml(teacher.name)}${isMe ? " (Siz)" : ""}</span>
+          <button class="leaderboard-name leaderboard-profile-link" type="button" title="${escapeHtml(teacher.name)} profilini aç" onclick="openTeacherProfile(${teacher.id})">${escapeHtml(teacher.name)}${isMe ? " (Siz)" : ""}</button>
           <strong>${teacher.points} puan</strong>
           <div class="leaderboard-actions">
             ${isMe ? "" : `<button class="btn ${isFollowing ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleTeacherFollow(${teacher.id}, ${isFollowing})">${isFollowing ? "Takibi Bırak" : "Takip Et"}</button>${friendshipButton}${isFollowing ? `<button class="btn btn-secondary btn-sm" type="button" onclick="showTeacherEvents(${teacher.id})">Etkinlikler</button>` : ""}`}

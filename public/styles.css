@@ -736,6 +736,8 @@ main {
 .teacher-leaderboard-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
 .leaderboard-rank { color: var(--color-accent-dark); font-weight: 700; }
 .leaderboard-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.leaderboard-profile-link { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.leaderboard-profile-link:hover, .leaderboard-profile-link:focus-visible { text-decoration: underline; }
 .teacher-leaderboard-row > strong { color: var(--color-primary); font-size: 13px; white-space: nowrap; }
 .leaderboard-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .teacher-events-list { margin: 8px 0 0 40px; padding: 10px 12px; border-left: 3px solid var(--color-accent); background: var(--color-bg); }
@@ -1009,7 +1011,14 @@ main {
 .teacher-profile-placeholder { width: 96px; height: 96px; display: grid; place-items: center; border-radius: 50%; background: var(--color-surface); color: var(--color-primary); font-size: 40px; font-weight: 700; }
 .teacher-profile-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
 .teacher-profile-events { padding-top: 12px; border-top: 1px solid var(--color-divider); }
-.teacher-profile-events li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--color-divider); }
+.teacher-calendar-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0; text-transform: capitalize; }
+.teacher-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.teacher-calendar-weekdays { margin-bottom: 4px; text-align: center; font-size: 12px; font-weight: 700; color: var(--color-text-secondary); }
+.teacher-calendar-day { min-height: 70px; min-width: 0; overflow: hidden; padding: 5px; border: 1px solid var(--color-divider); border-radius: 6px; background: var(--color-surface); }
+.teacher-calendar-day.is-empty { border-color: transparent; background: transparent; }
+.teacher-calendar-day.has-event { border-color: var(--color-primary); }
+.teacher-calendar-date { display: block; margin-bottom: 3px; font-size: 12px; font-weight: 700; }
+.teacher-calendar-event { display: block; overflow: hidden; margin-top: 3px; padding: 2px 3px; border: 1px solid var(--color-primary); border-radius: 4px; background: var(--color-surface); color: var(--color-text); font-size: 10px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
 .teacher-friend-request { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--color-divider); }
 .teacher-friend-request > div { flex: 1; min-width: 140px; }
 .teacher-friend-request small { display: block; color: var(--color-text-secondary); }

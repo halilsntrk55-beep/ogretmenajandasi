@@ -992,11 +992,6 @@ class AppHandler(BaseHTTPRequestHandler):
             if not teacher:
                 conn.close()
                 return self.send_json(404, {"error": "Öğretmen bulunamadı."})
-            if teacher_id != sess["user_id"]:
-                followed = conn.execute("SELECT 1 FROM teacher_follows WHERE follower_id = ? AND followed_id = ?", (sess["user_id"], teacher_id)).fetchone()
-                if not followed:
-                    conn.close()
-                    return self.send_json(403, {"error": "Bu öğretmenin etkinliklerini görmek için önce takip edin."})
             events = [dict(row) for row in conn.execute(
                 "SELECT id, title, event_date, event_time FROM events WHERE teacher_id = ? ORDER BY event_date DESC, event_time DESC LIMIT 100",
                 (teacher_id,),
