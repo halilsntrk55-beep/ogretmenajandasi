@@ -20,6 +20,7 @@ const state = {
 const introVideoBackdrop = document.getElementById("intro-video-backdrop");
 const introVideoClose = document.getElementById("intro-video-close");
 const introVideo = document.getElementById("intro-video");
+const introVideoAudioStart = document.getElementById("intro-video-audio-start");
 
 function closeIntroVideo() {
   if (!introVideoBackdrop) return;
@@ -28,6 +29,20 @@ function closeIntroVideo() {
 }
 
 introVideoClose?.addEventListener("click", closeIntroVideo);
+if (introVideo && introVideoAudioStart) {
+  introVideo.muted = false;
+  const introPlayback = introVideo.play();
+  introPlayback?.catch(() => introVideoAudioStart.classList.remove("hidden"));
+  introVideoAudioStart.addEventListener("click", async () => {
+    introVideo.muted = false;
+    try {
+      await introVideo.play();
+      introVideoAudioStart.classList.add("hidden");
+    } catch (_) {
+      introVideoAudioStart.classList.remove("hidden");
+    }
+  });
+}
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && introVideoBackdrop && !introVideoBackdrop.classList.contains("hidden")) {
     closeIntroVideo();
