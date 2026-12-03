@@ -15,6 +15,8 @@
 - Açık paneli yazdırma veya tarayıcıdan PDF olarak kaydetme
 - Yedi gün içindeki etkinlikler için öğretmen paneli uyarı bandı
 - Karanlık tema ve kiremit, zeytin, gül kurusu renk seçenekleri
+- Aranabilir ve öğretmen hesabına özel favorilenebilir özgün öğretmen rehberleri
+- MEB öğretim programları ve taslak yıllık planlarına resmî kaynak bağlantıları
 - Faydalı bağlantıları ekleme ve düzenleme
 - Aylık 1000 token bakiyesiyle anında ders önerisi (analiz başına 450 uygulama tokeni)
 - Her yeni etkinlikte kazanılan 5 öğretmen puanı ve aylık öğretmen sıralaması

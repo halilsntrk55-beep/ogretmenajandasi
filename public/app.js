@@ -170,6 +170,62 @@ function initTheme() {
   document.getElementById("theme-palette").value = palette;
 }
 
+function loadTeacherContent(userId) {
+  state.teacherContentFavoriteKey = `oa_teacher_content_favorites_${userId}`;
+  try {
+    const saved = JSON.parse(localStorage.getItem(state.teacherContentFavoriteKey) || "[]");
+    state.teacherContentFavorites = Array.isArray(saved) ? saved.filter((id) => teacherContentItems.some((item) => item.id === id)) : [];
+  } catch (_) {
+    state.teacherContentFavorites = [];
+  }
+  renderTeacherContent();
+}
+
+function renderTeacherContent() {
+  const grid = document.getElementById("teacher-content-grid");
+  const search = document.getElementById("teacher-content-search").value.trim().toLocaleLowerCase("tr-TR");
+  const category = document.getElementById("teacher-content-category").value;
+  const favoritesOnly = document.getElementById("teacher-content-favorites-only").checked;
+  const favorites = new Set(state.teacherContentFavorites);
+  const visible = teacherContentItems.filter((item) => {
+    const text = `${item.category} ${item.title} ${item.summary} ${item.steps.join(" ")}`.toLocaleLowerCase("tr-TR");
+    return (!search || text.includes(search)) && (category === "all" || item.category === category) && (!favoritesOnly || favorites.has(item.id));
+  });
+  document.getElementById("teacher-content-count").textContent = `${visible.length} içerik gösteriliyor`;
+  if (!visible.length) {
+    grid.innerHTML = "<p class='text-secondary'>Aramanızla eşleşen içerik yok.</p>";
+    return;
+  }
+  grid.innerHTML = visible.map((item) => `
+    <article class="teacher-content-card card-white">
+      <div class="teacher-content-card-top"><span class="teacher-content-category">${escapeHtml(item.category)}</span><button class="btn btn-secondary btn-sm content-favorite-btn" type="button" data-favorite-id="${item.id}" aria-pressed="${favorites.has(item.id)}">${favorites.has(item.id) ? "★ Favorilerde" : "☆ Favorile"}</button></div>
+      <h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.summary)}</p>
+      <details><summary>Rehberi oku · ${item.minutes} dk</summary><ol>${item.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol></details>
+      ${item.tool ? `<button class="btn btn-primary btn-sm teacher-content-tool-btn" type="button" data-content-tool="${item.tool}">${escapeHtml(item.toolLabel)}</button>` : ""}
+    </article>`).join("");
+}
+
+document.getElementById("teacher-content-search").addEventListener("input", renderTeacherContent);
+document.getElementById("teacher-content-category").addEventListener("change", renderTeacherContent);
+document.getElementById("teacher-content-favorites-only").addEventListener("change", renderTeacherContent);
+document.getElementById("teacher-content-grid").addEventListener("click", (event) => {
+  const favoriteButton = event.target.closest("[data-favorite-id]");
+  if (favoriteButton) {
+    const id = favoriteButton.dataset.favoriteId;
+    state.teacherContentFavorites = state.teacherContentFavorites.includes(id)
+      ? state.teacherContentFavorites.filter((favorite) => favorite !== id)
+      : [...state.teacherContentFavorites, id];
+    localStorage.setItem(state.teacherContentFavoriteKey, JSON.stringify(state.teacherContentFavorites));
+    renderTeacherContent();
+    return;
+  }
+  const toolButton = event.target.closest("[data-content-tool]");
+  if (toolButton) {
+    document.querySelector('.tab-btn[data-tab="tab-ai"]').click();
+    document.getElementById("ai-material-kind").value = toolButton.dataset.contentTool;
+  }
+});
+
 document.getElementById("theme-toggle").addEventListener("click", () => {
   const enabled = document.documentElement.dataset.theme !== "dark";
   localStorage.setItem("oa_theme", enabled ? "dark" : "light");
