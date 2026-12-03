@@ -176,6 +176,10 @@ function initConsentModal() {
   });
 }
 
+document.getElementById("footer-privacy-open")?.addEventListener("click", () => {
+  document.getElementById("consent-backdrop")?.classList.remove("hidden");
+});
+
 async function checkAuth() {
   initTheme();
   if (state.passwordResetToken) {
@@ -208,6 +212,12 @@ async function checkAuth() {
     state.csrf = me.csrf_token;
     localStorage.setItem("oa_csrf", state.csrf);
     document.getElementById("nav-logout-btn").classList.remove("hidden");
+    document.getElementById("nav-login-btn").classList.add("hidden");
+    document.getElementById("nav-register-btn").classList.add("hidden");
+    const navUserName = document.getElementById("nav-user-name");
+    navUserName.textContent = me.username || me.name || me.email;
+    navUserName.classList.remove("hidden");
+    document.getElementById("site-search-form").classList.toggle("hidden", me.role !== "teacher");
     document.getElementById("auth-view").classList.add("hidden");
 
     if (me.role === "admin" || me.role === "moderator") {
@@ -841,6 +851,10 @@ function showAuthView() {
   document.getElementById("teacher-view").classList.add("hidden");
   document.getElementById("admin-view").classList.add("hidden");
   document.getElementById("nav-logout-btn").classList.add("hidden");
+  document.getElementById("nav-user-name").classList.add("hidden");
+  document.getElementById("nav-login-btn").classList.remove("hidden");
+  document.getElementById("nav-register-btn").classList.toggle("hidden", state.isAdminPortal || state.isModeratorPortal);
+  document.getElementById("site-search-form").classList.add("hidden");
   loadCaptchas();
 }
 
@@ -1073,6 +1087,16 @@ document.getElementById("nav-logout-btn").addEventListener("click", async () => 
   localStorage.removeItem("oa_csrf");
   state.token = "";
   showAuthView();
+});
+
+document.getElementById("nav-login-btn").addEventListener("click", () => {
+  document.getElementById("login-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  document.getElementById("login-email")?.focus({ preventScroll: true });
+});
+
+document.getElementById("nav-register-btn").addEventListener("click", () => {
+  document.getElementById("register-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  document.getElementById("reg-name")?.focus({ preventScroll: true });
 });
 
 // Tabs

@@ -41,6 +41,7 @@
       <nav class="nav-links" aria-label="Ana Menü">
         <button id="nav-login-btn" class="btn btn-secondary hidden" type="button">Giriş Yap</button>
         <button id="nav-register-btn" class="btn btn-primary hidden" type="button">Kayıt Ol</button>
+        <span id="nav-user-name" class="nav-user-name hidden"></span>
         <button id="theme-toggle" class="btn btn-secondary" type="button" aria-pressed="false">Karanlık Mod</button>
         <label class="theme-palette-label" for="theme-palette">Renk</label><select id="theme-palette" class="form-control theme-palette-select" aria-label="Tema rengi"><option value="terracotta">Kiremit</option><option value="olive">Zeytin</option><option value="rose">Gül kurusu</option></select>
         <button id="nav-logout-btn" class="btn btn-secondary hidden" type="button">Çıkış Yap</button>
@@ -54,8 +55,14 @@
     <!-- Landing / Auth View -->
     <section id="auth-view" class="grid-12">
       <div class="col-12 landing-intro">
-        <h1 id="auth-title">Öğretmen Ajandası</h1>
-        <p class="text-secondary">Sınıflarınızı, yoklamaları ve ödevleri yönetin; ders programınızı, etkinliklerinizi ve notlarınızı tek yerde düzenleyin. Öğretmen kaynakları ve yapay zekâ destekli ders araçlarıyla hazırlıklarınızı kolaylaştırın.</p>
+        <p class="landing-eyebrow">Öğretmenler için dijital çalışma alanı</p>
+        <h1 id="auth-title">Öğretmenler İçin Akıllı Ajanda ve Topluluk Platformu</h1>
+        <p class="text-secondary">Sınıfınızı ve etkinliklerinizi yönetin, yapay zekâ destekli ders araçlarından yararlanın ve öğretmen topluluğuyla deneyim paylaşın. Günlük işlerinizi tek bir güvenli çalışma alanında düzenleyin.</p>
+        <ul class="landing-feature-list" aria-label="Öne çıkan özellikler">
+          <li>Sınıf &amp; Etkinlik Yönetimi</li>
+          <li>Yapay Zekâ Ders Analizi</li>
+          <li>Öğretmen Forumu</li>
+        </ul>
       </div>
 
       <!-- Teacher Login -->
@@ -652,8 +659,9 @@
   </main>
 
   <footer class="site-footer">
-    <div class="container">
-      <p>Öğretmen Ajandası &copy; 2026 &mdash; Güvenlik, Kullanıcı, Limit ve Tasarım Protokollerine uygun olarak geliştirilmiştir.</p>
+    <div class="container site-footer-inner">
+      <p>© 2026 Öğretmen Ajandası. Tüm hakları saklıdır.</p>
+      <div class="site-footer-links"><span>İletişim: ogretmenajandasi@admin</span><button id="footer-privacy-open" type="button">KVKK ve Gizlilik</button></div>
     </div>
   </footer>
 
