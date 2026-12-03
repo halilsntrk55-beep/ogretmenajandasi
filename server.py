@@ -2419,8 +2419,13 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"error": "Yanıt içeriği zorunludur."})
             if len(content) > 2000:
                 return self.send_json(400, {"error": "Yanıt en fazla 2000 karakter olabilir."})
-            conn = get_db()
+            conn = None
             try:
+                # Include connection creation in the guarded section too. In
+                # serverless deployments a connection failure here used to
+                # escape to the generic handler before this route could return
+                # a useful, route-specific response.
+                conn = get_db()
                 exists = conn.execute("SELECT id FROM forum_topics WHERE id = ?", (int(topic_id),)).fetchone()
                 if not exists:
                     conn.close()
@@ -2432,7 +2437,11 @@ class AppHandler(BaseHTTPRequestHandler):
                 )
                 conn.commit()
             except Exception as error:
-                conn.rollback()
+                if conn is not None:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        pass
                 diagnostic = getattr(error, "diag", None)
                 print(
                     "Forum reply save failed: "
@@ -2440,7 +2449,11 @@ class AppHandler(BaseHTTPRequestHandler):
                     f"sqlstate={getattr(error, 'sqlstate', None)} "
                     f"constraint={getattr(diagnostic, 'constraint_name', None)}"
                 )
-                conn.close()
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
                 return self.send_json(500, {"error": "Yanıt kaydedilemedi. Lütfen yeniden deneyin."})
             conn.close()
             return self.send_json(201, {"message": "Yanıt eklendi."})
