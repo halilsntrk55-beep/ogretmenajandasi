@@ -1725,6 +1725,77 @@ main {
 .teacher-workspace-center .ai-content-panel > p.text-secondary { margin-bottom:8px; font-size:13px; }
 .teacher-workspace-center .ai-content-panel textarea.form-control { min-height:60px; }
 
+/* Phone layout: keep the header compact, content single-column, and the bottom
+   navigation clear of the last interactive controls. */
+@media (max-width: 767px) {
+  html, body { max-width: 100%; overflow-x: clip; }
+  .container { padding-right: 12px; padding-left: 12px; }
+  .site-header { position: relative; padding: 10px 0; }
+  .site-header .header-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .site-header .brand-wrap {
+    display: flex;
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .site-header .brand { font-size: 18px; }
+  .site-header .brand img { width: 36px; height: 36px; }
+  .brand-shortcuts { width: 100%; flex-wrap: wrap; gap: 6px; }
+  .brand-shortcuts .btn { min-height: 38px; padding: 4px 10px; font-size: 12px; }
+  .site-header .site-search,
+  .site-header .nav-links {
+    grid-column: 1;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+  }
+  .site-header .nav-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  .site-header .nav-user-name { flex: 1 1 150px; max-width: none; }
+  .site-header .nav-links .btn { min-height: 42px; padding: 0 12px; font-size: 13px; }
+  .site-header .theme-clover {
+    width: 62px;
+    height: 58px;
+    margin: 0;
+    transform: scale(.52);
+    transform-origin: center center;
+  }
+  main { padding-top: 12px; padding-bottom: 12px; }
+  #teacher-view:not(.hidden) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  #teacher-view > .alert,
+  #teacher-view > .friend-request-notification,
+  #teacher-view > .teacher-dashboard-heading,
+  #teacher-view > .dashboard-tabs { grid-column: 1; }
+  .teacher-workspace-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "center" "left" "right";
+    gap: 12px;
+  }
+  .teacher-workspace-left,
+  .teacher-workspace-center,
+  .teacher-workspace-right { width: 100%; min-width: 0; }
+  .teacher-workspace-center .card,
+  .teacher-workspace-center .card-white { padding: 12px; }
+  .mobile-more-panel { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  #teacher-view:not(.hidden) .mobile-tabbar { z-index: 220; touch-action: manipulation; }
+}
+
 .btn-sm {
   padding: 6px 12px;
   font-size: 0.85rem;
