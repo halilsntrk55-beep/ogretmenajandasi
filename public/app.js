@@ -406,13 +406,22 @@ async function loadTeacherConversations(refreshOpenThread = true) {
     badge.textContent = String(count);
     badge.classList.toggle("hidden", count === 0);
     document.getElementById("messages-unread-summary").textContent = count ? `${count} okunmamış` : "";
+    const messageNotification = document.getElementById("message-notification");
+    document.getElementById("message-notification-text").textContent = count === 1 ? "Mesajınız var. 1 okunmamış mesajınız bulunuyor." : count ? `Mesajınız var. ${count} okunmamış mesajınız bulunuyor.` : "";
+    messageNotification.classList.toggle("hidden", count === 0);
     const conversations = data.conversations || [];
     root.innerHTML = conversations.length ? conversations.map((teacher) => `<button class="direct-message-conversation${Number(state.currentMessageTeacherId) === Number(teacher.teacher_id) ? " is-active" : ""}" type="button" onclick="loadTeacherConversation(${teacher.teacher_id})">${teacherAvatarMarkup({ ...teacher, id: teacher.teacher_id }, "direct-message-avatar")}<span class="direct-message-conversation-copy"><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.last_message)}</small></span>${teacher.unread_count ? `<span class="message-count-badge">${teacher.unread_count}</span>` : ""}</button>`).join("") : "<p class='text-secondary'>Henüz mesajınız yok. Bir öğretmenin profilinden Mesaj Gönder düğmesine basabilirsiniz.</p>";
     if (refreshOpenThread && state.currentMessageTeacherId && conversations.some((item) => Number(item.teacher_id) === Number(state.currentMessageTeacherId))) {
       await loadTeacherConversation(state.currentMessageTeacherId, false);
+      await loadTeacherConversations(false);
     }
   } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
 }
+
+window.openTeacherMessages = () => {
+  document.querySelector('.tab-btn[data-tab="tab-messages"]')?.click();
+  document.getElementById("teacher-conversations-list")?.scrollIntoView({ behavior: "smooth", block: "center" });
+};
 
 window.loadTeacherConversation = async (teacherId, refreshList = true) => {
   const thread = document.getElementById("direct-message-thread");
