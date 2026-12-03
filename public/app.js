@@ -8,10 +8,12 @@ const state = {
   isAdminPortal: window.location.pathname === "/admin-giris" || new URLSearchParams(window.location.search).get("admin") === "1",
   isModeratorPortal: window.location.pathname === "/moderator-giris",
   classes: [],
+  students: [],
   events: [],
   editingEventId: null,
   usefulLinks: [],
   editingUsefulLinkId: null,
+  parentMeetingEditId: null,
 };
 
 function escapeHtml(str) {
@@ -91,6 +93,7 @@ function initConsentModal() {
 }
 
 async function checkAuth() {
+  initTheme();
   if (state.isAdminPortal) {
     document.getElementById("login-heading").textContent = "Gizli Yönetici Girişi";
     document.getElementById("register-box").classList.add("hidden");
@@ -126,6 +129,8 @@ async function checkAuth() {
       fillProfileForm(me);
       updateLimitBanner();
       loadClasses();
+      loadSchedule();
+      loadParentMeetings();
       loadEvents();
       loadNotes();
       loadUsefulLinks();
@@ -139,6 +144,28 @@ async function checkAuth() {
     showAuthView();
   }
 }
+
+function initTheme() {
+  const enabled = localStorage.getItem("oa_theme") === "dark";
+  const palette = localStorage.getItem("oa_palette") || "terracotta";
+  document.documentElement.dataset.theme = enabled ? "dark" : "light";
+  document.documentElement.dataset.accent = palette;
+  const button = document.getElementById("theme-toggle");
+  button.textContent = enabled ? "Açık Tema" : "Karanlık Mod";
+  button.setAttribute("aria-pressed", String(enabled));
+  document.getElementById("theme-palette").value = palette;
+}
+
+document.getElementById("theme-toggle").addEventListener("click", () => {
+  const enabled = document.documentElement.dataset.theme !== "dark";
+  localStorage.setItem("oa_theme", enabled ? "dark" : "light");
+  initTheme();
+});
+
+document.getElementById("theme-palette").addEventListener("change", (event) => {
+  localStorage.setItem("oa_palette", event.target.value);
+  initTheme();
+});
 
 function fillProfileForm(user) {
   document.getElementById("profile-name").value = user.name || "";
@@ -315,10 +342,38 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
   });
 });
 
+document.getElementById("print-current-btn").addEventListener("click", () => {
+  const activePanel = document.querySelector("#teacher-view .tab-panel:not(.hidden)");
+  if (!activePanel) return showAlert("Yazdırılacak bir panel açık değil.", "error");
+  activePanel.classList.add("print-report-active");
+  document.body.classList.add("print-report-mode");
+  window.print();
+});
+
+window.addEventListener("afterprint", () => {
+  document.body.classList.remove("print-report-mode");
+  document.querySelectorAll(".print-report-active").forEach((panel) => panel.classList.remove("print-report-active"));
+});
+
 // Classes & Students
 async function loadClasses() {
   const data = await api("/api/classes");
   state.classes = data.classes;
+  state.students = data.students;
+  if (state.parentMeetings) renderParentMeetings();
+
+  const trackingSelect = document.getElementById("tracking-class");
+  const previousTrackingClass = trackingSelect.value;
+  trackingSelect.innerHTML = data.classes.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("");
+  if (data.classes.some((c) => String(c.id) === previousTrackingClass)) trackingSelect.value = previousTrackingClass;
+  const meetingStudent = document.getElementById("meeting-student");
+  const previousMeetingStudent = meetingStudent.value;
+  meetingStudent.innerHTML = `<option value="">Öğrenci seçilmedi</option>${data.students.map((student) => `<option value="${student.id}">${escapeHtml(student.name)}</option>`).join("")}`;
+  if (data.students.some((student) => String(student.id) === previousMeetingStudent)) meetingStudent.value = previousMeetingStudent;
+  if (!document.getElementById("tracking-date").value) {
+    const now = new Date();
+    document.getElementById("tracking-date").value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  }
 
   const sSelect = document.getElementById("student-class");
   const eSelect = document.getElementById("event-class");
@@ -355,7 +410,141 @@ async function loadClasses() {
       </div>
     `;
   }).join("");
+  if (data.classes.length) loadClassTracking();
+  else {
+    document.getElementById("attendance-list").innerHTML = "<tr><td colspan='2' class='text-secondary'>Önce bir sınıf oluşturun.</td></tr>";
+    document.getElementById("homework-list").innerHTML = "";
+  }
 }
+
+async function loadClassTracking() {
+  const classId = document.getElementById("tracking-class").value;
+  const dateValue = document.getElementById("tracking-date").value;
+  if (!classId || !dateValue) return;
+  const data = await api(`/api/class-tracking?class_id=${classId}&date=${dateValue}`);
+  document.getElementById("attendance-list").innerHTML = data.students.map((student) => `
+    <tr><td>${escapeHtml(student.name)}</td><td><select class="form-control attendance-status" data-student-id="${student.id}" aria-label="${escapeHtml(student.name)} yoklama durumu">
+      <option value="" ${!data.attendance[student.id] ? "selected" : ""}>İşaretlenmedi</option>
+      <option value="present" ${data.attendance[student.id] === "present" ? "selected" : ""}>Geldi</option>
+      <option value="absent" ${data.attendance[student.id] === "absent" ? "selected" : ""}>Gelmedi</option>
+      <option value="excused" ${data.attendance[student.id] === "excused" ? "selected" : ""}>İzinli</option>
+    </select><span class="print-only attendance-print-value">${({ present: "Geldi", absent: "Gelmedi", excused: "İzinli" })[data.attendance[student.id]] || "İşaretlenmedi"}</span></td></tr>`).join("") || "<tr><td colspan='2' class='text-secondary'>Bu sınıfta öğrenci bulunmuyor.</td></tr>";
+  document.getElementById("homework-list").innerHTML = data.homework.map((work) => `
+    <article class="homework-item"><h4>${escapeHtml(work.title)} <small class="text-secondary">· ${escapeHtml(work.due_date)}</small></h4>
+      <div class="homework-student-list">${data.students.map((student) => `<label class="checkbox-row"><input type="checkbox" class="homework-check" data-assignment-id="${work.id}" data-student-id="${student.id}" ${data.homework_checks[`${work.id}-${student.id}`] ? "checked" : ""}><span>${escapeHtml(student.name)}</span></label>`).join("") || "<span class='text-secondary'>Öğrenci yok.</span>"}</div>
+    </article>`).join("") || "<p class='text-secondary'>Bu sınıf için henüz ödev eklenmedi.</p>";
+}
+
+document.getElementById("tracking-class").addEventListener("change", loadClassTracking);
+document.getElementById("tracking-date").addEventListener("change", loadClassTracking);
+document.getElementById("attendance-list").addEventListener("change", async (event) => {
+  const select = event.target.closest(".attendance-status");
+  if (!select || !select.value) return;
+  try {
+    await api("/api/attendance", "POST", { student_id: Number(select.dataset.studentId), date: document.getElementById("tracking-date").value, status: select.value });
+    const printable = select.parentElement.querySelector(".attendance-print-value");
+    printable.textContent = ({ present: "Geldi", absent: "Gelmedi", excused: "İzinli" })[select.value] || "İşaretlenmedi";
+    showAlert("Yoklama kaydedildi.", "success");
+  } catch (error) { showAlert(error.message, "error"); }
+});
+
+document.getElementById("homework-list").addEventListener("change", async (event) => {
+  const check = event.target.closest(".homework-check");
+  if (!check) return;
+  try {
+    await api("/api/homework-check", "POST", { assignment_id: Number(check.dataset.assignmentId), student_id: Number(check.dataset.studentId), completed: check.checked });
+    showAlert("Ödev durumu kaydedildi.", "success");
+  } catch (error) { check.checked = !check.checked; showAlert(error.message, "error"); }
+});
+
+document.getElementById("homework-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    await api("/api/homework", "POST", { class_id: Number(document.getElementById("tracking-class").value), title: document.getElementById("homework-title").value, due_date: document.getElementById("homework-due-date").value });
+    event.currentTarget.reset();
+    await loadClassTracking();
+    showAlert("Ödev eklendi.", "success");
+  } catch (error) { showAlert(error.message, "error"); }
+});
+
+async function loadParentMeetings() {
+  const warning = document.getElementById("meeting-encryption-warning");
+  try {
+    const data = await api("/api/parent-meetings");
+    state.parentMeetings = data.meetings;
+    warning.classList.add("hidden");
+    renderParentMeetings();
+  } catch (error) {
+    if (error.message.includes("PARENT_NOTES_ENCRYPTION_KEY") || error.message.includes("şifreleme anahtarı")) {
+      warning.textContent = error.message;
+      warning.classList.remove("hidden");
+      return;
+    }
+    showAlert(error.message, "error");
+  }
+}
+
+function renderParentMeetings() {
+  const list = document.getElementById("parent-meetings-list");
+  if (!state.parentMeetings || !state.parentMeetings.length) {
+    list.innerHTML = "<p class='text-secondary'>Henüz veli görüşmesi kaydı yok.</p>";
+    return;
+  }
+  list.innerHTML = state.parentMeetings.map((meeting) => {
+    const student = state.students.find((s) => Number(s.id) === Number(meeting.student_id));
+    const when = new Date(meeting.meeting_at).toLocaleString("tr-TR");
+    return `<article class="meeting-note"><div class="header-inner"><div><h3>${escapeHtml(meeting.contact_name)}${student ? ` · ${escapeHtml(student.name)}` : ""}</h3><time>${escapeHtml(when)}</time></div><div><button class="btn btn-secondary btn-sm" type="button" onclick="editParentMeeting(${meeting.id})">Düzenle</button> <button class="btn btn-danger btn-sm" type="button" onclick="deleteParentMeeting(${meeting.id})">Sil</button></div></div><p>${escapeHtml(meeting.notes).replace(/\n/g, "<br>")}</p></article>`;
+  }).join("");
+}
+
+window.editParentMeeting = (id) => {
+  const meeting = state.parentMeetings.find((item) => Number(item.id) === Number(id));
+  if (!meeting) return;
+  state.parentMeetingEditId = meeting.id;
+  document.getElementById("meeting-student").value = meeting.student_id || "";
+  document.getElementById("meeting-at").value = meeting.meeting_at.slice(0, 16);
+  document.getElementById("meeting-contact").value = meeting.contact_name;
+  document.getElementById("meeting-notes").value = meeting.notes;
+  document.getElementById("meeting-submit").textContent = "Görüşmeyi Güncelle";
+  document.getElementById("meeting-cancel-edit").classList.remove("hidden");
+  document.getElementById("tab-meetings").scrollIntoView({ behavior: "smooth" });
+};
+
+window.deleteParentMeeting = async (id) => {
+  if (!window.confirm("Bu veli görüşme kaydını silmek istiyor musunuz?")) return;
+  try {
+    await api(`/api/parent-meetings/${id}`, "DELETE");
+    await loadParentMeetings();
+    showAlert("Görüşme kaydı silindi.", "success");
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
+document.getElementById("meeting-cancel-edit").addEventListener("click", () => {
+  state.parentMeetingEditId = null;
+  document.getElementById("meeting-form").reset();
+  document.getElementById("meeting-submit").textContent = "Görüşmeyi Kaydet";
+  document.getElementById("meeting-cancel-edit").classList.add("hidden");
+});
+
+document.getElementById("meeting-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const body = {
+    student_id: document.getElementById("meeting-student").value || null,
+    meeting_at: document.getElementById("meeting-at").value,
+    contact_name: document.getElementById("meeting-contact").value,
+    notes: document.getElementById("meeting-notes").value,
+  };
+  try {
+    if (state.parentMeetingEditId) await api(`/api/parent-meetings/${state.parentMeetingEditId}`, "PUT", body);
+    else await api("/api/parent-meetings", "POST", body);
+    state.parentMeetingEditId = null;
+    event.currentTarget.reset();
+    document.getElementById("meeting-submit").textContent = "Görüşmeyi Kaydet";
+    document.getElementById("meeting-cancel-edit").classList.add("hidden");
+    await loadParentMeetings();
+    showAlert("Görüşme notu şifrelenerek kaydedildi.", "success");
+  } catch (error) { showAlert(error.message, "error"); }
+});
 
 window.moveStudent = async (sid, newClassId) => {
   await api(`/api/students/${sid}`, "PUT", { class_id: Number(newClassId) });
@@ -392,6 +581,51 @@ document.getElementById("student-form").addEventListener("submit", async (e) => 
   });
   e.target.reset();
   loadClasses();
+});
+
+const scheduleDays = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma"];
+function renderSchedule(entries = []) {
+  const saved = new Map(entries.map((entry) => [`${entry.weekday}-${entry.period}`, entry]));
+  const tbody = document.getElementById("schedule-grid");
+  tbody.innerHTML = Array.from({ length: 8 }, (_, index) => {
+    const period = index + 1;
+    const cells = scheduleDays.map((_, weekday) => {
+      const entry = saved.get(`${weekday}-${period}`) || { entry_type: "lesson", details: "" };
+      return `<td><select class="form-control schedule-type" data-weekday="${weekday}" data-period="${period}" aria-label="${scheduleDays[weekday]} ${period}. ders türü"><option value="lesson" ${entry.entry_type === "lesson" ? "selected" : ""}>Ders</option><option value="free" ${entry.entry_type === "free" ? "selected" : ""}>Boş</option><option value="duty" ${entry.entry_type === "duty" ? "selected" : ""}>Nöbet</option></select><input class="form-control schedule-details" data-weekday="${weekday}" data-period="${period}" maxlength="100" value="${escapeHtml(entry.details)}" placeholder="Ders / sınıf" aria-label="${scheduleDays[weekday]} ${period}. ders açıklaması"></td>`;
+    }).join("");
+    return `<tr><th>${period}. ders</th>${cells}</tr>`;
+  }).join("");
+  tbody.querySelectorAll(".schedule-type").forEach((select) => select.addEventListener("change", () => {
+    const input = tbody.querySelector(`.schedule-details[data-weekday="${select.dataset.weekday}"][data-period="${select.dataset.period}"]`);
+    input.disabled = select.value !== "lesson";
+    if (select.value !== "lesson") input.value = "";
+  }));
+  tbody.querySelectorAll(".schedule-type").forEach((select) => {
+    if (select.value !== "lesson") tbody.querySelector(`.schedule-details[data-weekday="${select.dataset.weekday}"][data-period="${select.dataset.period}"]`).disabled = true;
+  });
+}
+
+async function loadSchedule() {
+  try {
+    const data = await api("/api/schedule");
+    renderSchedule(data.entries);
+  } catch (error) {
+    showAlert(error.message, "error");
+  }
+}
+
+document.getElementById("schedule-save-btn").addEventListener("click", async () => {
+  const entries = [];
+  document.querySelectorAll("#schedule-grid .schedule-type").forEach((select) => {
+    const input = document.querySelector(`#schedule-grid .schedule-details[data-weekday="${select.dataset.weekday}"][data-period="${select.dataset.period}"]`);
+    entries.push({ weekday: Number(select.dataset.weekday), period: Number(select.dataset.period), entry_type: select.value, details: input.value.trim() });
+  });
+  try {
+    await api("/api/schedule", "PUT", { entries });
+    showAlert("Haftalık ders programınız kaydedildi.", "success");
+  } catch (error) {
+    showAlert(error.message, "error");
+  }
 });
 
 // Events
@@ -508,6 +742,7 @@ function updateEventCountdowns() {
 async function loadEvents() {
   const data = await api("/api/events");
   state.events = data.events;
+  renderReminderBanner(data.events);
   renderUpcomingEventTicker();
   const list = document.getElementById("events-list");
   if (!data.events.length) {
@@ -527,6 +762,28 @@ async function loadEvents() {
       <p>${escapeHtml(ev.description)}</p>
     </div>
   `).join("");
+}
+
+function renderReminderBanner(events) {
+  const banner = document.getElementById("reminder-banner");
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const end = new Date(today);
+  end.setDate(end.getDate() + 7);
+  const upcoming = events.filter((event) => {
+    const eventDate = new Date(`${event.event_date}T00:00:00`);
+    return eventDate >= today && eventDate <= end;
+  });
+  if (!upcoming.length) {
+    banner.classList.add("hidden");
+    return;
+  }
+  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const todayEvents = upcoming.filter((event) => event.event_date === todayKey);
+  const prefix = todayEvents.length ? "Bugün" : "Bu hafta";
+  const summary = upcoming.slice(0, 3).map((event) => `${escapeHtml(event.title)} · ${new Date(`${event.event_date}T00:00:00`).toLocaleDateString("tr-TR")}`).join("  |  ");
+  banner.innerHTML = `<strong>${prefix} yaklaşan etkinlikler:</strong> ${summary}`;
+  banner.classList.remove("hidden");
 }
 
 function clearEventEditMode() {
@@ -779,6 +1036,31 @@ document.getElementById("ai-form").addEventListener("submit", async (e) => {
 });
 
 renderAiHistory();
+
+document.getElementById("ai-material-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = document.getElementById("ai-material-submit");
+  const result = document.getElementById("ai-material-result");
+  button.disabled = true;
+  button.textContent = "Hazırlanıyor…";
+  try {
+    const response = await api("/api/ai-material", "POST", {
+      kind: document.getElementById("ai-material-kind").value,
+      grade: document.getElementById("ai-material-grade").value,
+      topic: document.getElementById("ai-material-topic").value,
+      duration: Number(document.getElementById("ai-material-duration").value),
+    });
+    result.textContent = response.result;
+    state.user.tokens_remaining = response.tokens_remaining;
+    updateLimitBanner();
+    showAlert(`İçerik hazırlandı. ${response.token_cost} token kullanıldı.`, "success");
+  } catch (error) {
+    showAlert(error.message, "error");
+  } finally {
+    button.disabled = false;
+    button.textContent = "İçerik Oluştur";
+  }
+});
 
 /* Old AI Analyze */
 if (false) document.getElementById("ai-form").addEventListener("submit", async (e) => {

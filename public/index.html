@@ -25,6 +25,8 @@
       <nav class="nav-links" aria-label="Ana Menü">
         <button id="nav-login-btn" class="btn btn-secondary hidden" type="button">Giriş Yap</button>
         <button id="nav-register-btn" class="btn btn-primary hidden" type="button">Kayıt Ol</button>
+        <button id="theme-toggle" class="btn btn-secondary" type="button" aria-pressed="false">Karanlık Mod</button>
+        <label class="theme-palette-label" for="theme-palette">Renk</label><select id="theme-palette" class="form-control theme-palette-select" aria-label="Tema rengi"><option value="terracotta">Kiremit</option><option value="olive">Zeytin</option><option value="rose">Gül kurusu</option></select>
         <button id="nav-logout-btn" class="btn btn-secondary hidden" type="button">Çıkış Yap</button>
       </nav>
     </div>
@@ -92,14 +94,17 @@
 
     <!-- Teacher Dashboard -->
     <section id="teacher-view" class="hidden">
-      <div class="teacher-dashboard-heading"><h1>Öğretmen Paneli</h1></div>
+      <div id="reminder-banner" class="alert alert-warning hidden" aria-live="polite"></div>
+      <div class="teacher-dashboard-heading header-inner"><h1>Öğretmen Paneli</h1><button id="print-current-btn" class="btn btn-secondary" type="button">Yazdır / PDF</button></div>
       <nav class="nav-links dashboard-tabs" aria-label="Öğretmen paneli menüsü">
         <button class="btn btn-primary tab-btn" data-tab="tab-classes" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#users"></use></svg> Sınıflar</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-schedule" type="button">Ders Programı</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg> Etkinlikler</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-notes" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#notebook-pen"></use></svg> Takvim &amp; Notlar</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-ai" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#sparkles"></use></svg> AI Analiz</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-links" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#bookmark"></use></svg> Faydalı Linkler</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-forum" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#messages-square"></use></svg> Forum</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-meetings" type="button">Veli Görüşmeleri</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-profile" type="button">Profilim</button>
       </nav>
       <div class="grid-12 dashboard-summary">
@@ -160,6 +165,30 @@
         <div class="col-8 card-white">
           <h2>Sınıflar ve Öğrenciler</h2>
           <div id="classes-list"></div>
+        </div>
+        <section class="col-12 card-white class-tracking-card">
+          <h2>Yoklama ve Ödev Takibi</h2>
+          <div class="tracking-controls">
+            <div class="form-group"><label class="form-label" for="tracking-class">Sınıf</label><select id="tracking-class" class="form-control"></select></div>
+            <div class="form-group"><label class="form-label" for="tracking-date">Yoklama tarihi</label><input id="tracking-date" class="form-control" type="date"></div>
+          </div>
+          <div class="table-wrap"><table><thead><tr><th>Öğrenci</th><th>Durum</th></tr></thead><tbody id="attendance-list"></tbody></table></div>
+          <div class="homework-tracking">
+            <h3>Ödev / Performans</h3>
+            <form id="homework-form" class="tracking-controls">
+              <div class="form-group"><label class="form-label" for="homework-title">Ödev adı</label><input class="form-control" id="homework-title" maxlength="160" required></div>
+              <div class="form-group"><label class="form-label" for="homework-due-date">Teslim tarihi</label><input class="form-control" id="homework-due-date" type="date" required></div>
+              <button class="btn btn-primary" type="submit">Ödev Ekle</button>
+            </form>
+            <div id="homework-list"></div>
+          </div>
+        </section>
+      </div>
+
+      <div id="tab-schedule" class="tab-panel hidden">
+        <div class="card-white schedule-card">
+          <div class="header-inner"><div><h2>Haftalık Ders Programı</h2><p class="text-secondary">Dersleri, boş saatleri ve nöbetlerinizi Pazartesi–Cuma görünümünde düzenleyin.</p></div><button id="schedule-save-btn" class="btn btn-primary" type="button">Programı Kaydet</button></div>
+          <div class="table-wrap schedule-table-wrap"><table class="schedule-table"><thead><tr><th>Ders Saati</th><th>Pazartesi</th><th>Salı</th><th>Çarşamba</th><th>Perşembe</th><th>Cuma</th></tr></thead><tbody id="schedule-grid"></tbody></table></div>
         </div>
       </div>
 
@@ -257,6 +286,18 @@
             <h3>Son Analizler</h3>
             <div id="ai-history-list" class="ai-history-list"></div>
           </div>
+        </div>
+        <div class="col-12 card-white ai-material-card">
+          <h2>Hazır Ders İçeriği Oluştur</h2>
+          <p class="text-secondary">Ders planı, değerlendirme rubriği veya 5 soruluk mini quiz hazırlayın. Her üretim 450 token kullanır; sonuç öğretmen ekranında gösterilir.</p>
+          <form id="ai-material-form" class="tracking-controls">
+            <div class="form-group"><label class="form-label" for="ai-material-kind">İçerik türü</label><select id="ai-material-kind" class="form-control"><option value="lesson_plan">Ders planı</option><option value="rubric">Değerlendirme rubriği</option><option value="quiz">5 soruluk mini quiz</option></select></div>
+            <div class="form-group"><label class="form-label" for="ai-material-grade">Sınıf düzeyi</label><input id="ai-material-grade" class="form-control" maxlength="40" placeholder="Örn. 5. sınıf" required></div>
+            <div class="form-group"><label class="form-label" for="ai-material-topic">Konu / kazanım</label><input id="ai-material-topic" class="form-control" maxlength="300" required></div>
+            <div class="form-group"><label class="form-label" for="ai-material-duration">Ders süresi</label><select id="ai-material-duration" class="form-control"><option value="30">30 dakika</option><option value="40" selected>40 dakika</option><option value="60">60 dakika</option><option value="80">80 dakika</option></select></div>
+            <button class="btn btn-primary" id="ai-material-submit" type="submit">İçerik Oluştur</button>
+          </form>
+          <pre id="ai-material-result" class="ai-result-box" aria-live="polite">Hazırlanan içerik burada gösterilir.</pre>
         </div>
       </div>
 
@@ -376,6 +417,23 @@
           </div>
         </div>
       </div>
+      <section id="tab-meetings" class="tab-panel hidden grid-12">
+        <div class="col-4 card">
+          <h2 id="meeting-form-heading">Veli Görüşmesi Ekle</h2>
+          <div id="meeting-encryption-warning" class="alert alert-warning hidden" role="status"></div>
+          <p class="text-secondary">Görüşme içeriği kaydedilmeden önce şifrelenir. Öğrenci bilgisi isteğe bağlıdır.</p>
+          <form id="meeting-form">
+            <div class="form-group"><label class="form-label" for="meeting-student">İlgili öğrenci</label><select class="form-control" id="meeting-student"><option value="">Öğrenci seçilmedi</option></select></div>
+            <div class="form-group"><label class="form-label" for="meeting-contact">Veli adı</label><input class="form-control" id="meeting-contact" maxlength="120" required></div>
+            <div class="form-group"><label class="form-label" for="meeting-at">Görüşme tarihi ve saati</label><input class="form-control" type="datetime-local" id="meeting-at" required></div>
+            <div class="form-group"><label class="form-label" for="meeting-notes">Görüşme notu ve alınan kararlar</label><textarea class="form-control" id="meeting-notes" maxlength="5000" required></textarea></div>
+            <button class="btn btn-primary" id="meeting-submit" type="submit">Görüşmeyi Kaydet</button>
+            <button class="btn btn-secondary hidden" id="meeting-cancel-edit" type="button">Düzenlemeyi İptal Et</button>
+          </form>
+        </div>
+        <div class="col-8 card-white"><h2>Görüşme Geçmişi</h2><div id="parent-meetings-list"></div></div>
+      </section>
+
       <section id="tab-profile" class="tab-panel hidden card-white profile-card">
         <h2>Profilim</h2>
         <p class="text-secondary">Hesap ve iletişim bilgilerinizi buradan görüntüleyip güncelleyebilirsiniz. Şifreniz güvenlik nedeniyle görüntülenmez.</p>

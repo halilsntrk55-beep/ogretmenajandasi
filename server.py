@@ -71,6 +71,14 @@ def verify_password(password: str, stored: str) -> bool:
         return False
 
 
+def get_parent_notes_cipher():
+    from cryptography.fernet import Fernet
+    key = os.environ.get("PARENT_NOTES_ENCRYPTION_KEY", "")
+    if not key:
+        raise ValueError("Veli görüşme notları için PARENT_NOTES_ENCRYPTION_KEY ayarlanmalıdır.")
+    return Fernet(key.encode("ascii"))
+
+
 class PGConn:
     def __init__(self, conn):
         self._conn = conn
@@ -234,6 +242,15 @@ def init_db(seed_admin=True):
             grade TEXT,
             created_at TEXT NOT NULL
         )""",
+        """CREATE TABLE IF NOT EXISTS weekly_schedule (
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            weekday INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 4),
+            period INTEGER NOT NULL CHECK (period BETWEEN 1 AND 10),
+            entry_type TEXT NOT NULL DEFAULT 'lesson' CHECK (entry_type IN ('lesson', 'free', 'duty')),
+            details TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (teacher_id, weekday, period)
+        )""",
         """CREATE TABLE IF NOT EXISTS students (
             id SERIAL PRIMARY KEY,
             teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -242,6 +259,41 @@ def init_db(seed_admin=True):
             student_number TEXT,
             notes TEXT,
             created_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS attendance_records (
+            id SERIAL PRIMARY KEY,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+            attendance_date TEXT NOT NULL,
+            status TEXT NOT NULL CHECK (status IN ('present', 'absent', 'excused')),
+            updated_at TEXT NOT NULL,
+            UNIQUE (student_id, attendance_date)
+        )""",
+        """CREATE TABLE IF NOT EXISTS homework_assignments (
+            id SERIAL PRIMARY KEY,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            due_date TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS homework_checks (
+            id SERIAL PRIMARY KEY,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            assignment_id INTEGER NOT NULL REFERENCES homework_assignments(id) ON DELETE CASCADE,
+            student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+            completed BOOLEAN NOT NULL DEFAULT FALSE,
+            updated_at TEXT NOT NULL,
+            UNIQUE (assignment_id, student_id)
+        )""",
+        """CREATE TABLE IF NOT EXISTS parent_meeting_notes (
+            id SERIAL PRIMARY KEY,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            student_id INTEGER REFERENCES students(id) ON DELETE SET NULL,
+            meeting_at TEXT NOT NULL,
+            encrypted_payload TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
         )""",
         """CREATE TABLE IF NOT EXISTS events (
             id SERIAL PRIMARY KEY,
@@ -533,6 +585,19 @@ def generate_quick_analysis(topic):
     ])
 
 
+def generate_teacher_material(kind, grade, topic, duration):
+    minutes = int(duration)
+    start = max(4, round(minutes * 0.15))
+    teach = round(minutes * 0.4)
+    practice = round(minutes * 0.3)
+    assess = max(3, minutes - start - teach - practice)
+    if kind == "lesson_plan":
+        return f"DERS PLANI · {grade}\nKonu: {topic}\nSüre: {minutes} dakika\n\nÖğrenme hedefi\nÖğrenci, {topic} konusundaki temel kavramı açıklar ve öğrendiğini bir örnekte kullanır.\n\nDers akışı\n1. Başlangıç ({start} dk): Ön bilgiyi ortaya çıkaran kısa bir soru ve günlük yaşam bağlantısı.\n2. Keşfet ve anlat ({teach} dk): Konuyu örneklerle açıklayın; öğrencilerden tahmin ve gerekçe alın.\n3. Uygulama ({practice} dk): İkili/grup çalışmasında farklı zorlukta görevler verin.\n4. Değerlendirme ({assess} dk): Bir çıkış bileti veya kısa sözlü soruyla hedefi kontrol edin.\n\nFarklılaştırma\nEk desteğe ihtiyaç duyanlara adım adım örnek; hızlı ilerleyenlere yeni bir durum tasarlama görevi verin.\n\nGerekli materyaller\nTahta, konuya uygun örnekler ve kısa çalışma kâğıdı."
+    if kind == "rubric":
+        return f"KISA DEĞERLENDİRME RUBRİĞİ · {grade}\nKonu: {topic}\n\nHer ölçütü 0–2 puanlayın (toplam 10 puan).\n\n1. Kavramı anlama\n2: Temel kavramı doğru açıklar · 1: Kısmen açıklar · 0: Açıklayamaz\n\n2. Yöntemi kullanma\n2: Uygun yöntemi bağımsız uygular · 1: Hatırlatmayla uygular · 0: Uygulayamaz\n\n3. Sonuç ve gerekçe\n2: Sonucunu kanıtla/gerekçeyle destekler · 1: Gerekçesi eksik · 0: Gerekçe sunmaz\n\n4. Çalışma sürecine katılım\n2: Etkin katılır · 1: Ara sıra katılır · 0: Katılım göstermez\n\n5. Çalışmayı tamamlama\n2: Eksiksiz ve zamanında · 1: Kısmen tamamlar · 0: Tamamlamaz\n\nNot: Ölçütleri etkinliğin kazanımına göre düzenleyin."
+    return f"5 SORULUK MİNİ QUIZ · {grade}\nKonu: {topic}\n\n1. {topic} konusunun temel kavramını kendi cümlelerinle açıkla.\n2. Konuyla ilgili verilen bir örnekte hangi kuralın/kavramın kullanıldığını belirle ve nedenini yaz.\n3. {topic} bilgisini günlük yaşamdan yeni bir duruma uygula.\n4. İki farklı çözüm veya örneği karşılaştır; benzerlik ve farklarını belirt.\n5. Konuyu öğrendiğini gösterecek özgün bir örnek ya da kısa soru oluştur ve çöz.\n\nÖğretmen notu: Sınıf düzeyine ve işlenen kazanıma göre soru köklerini somutlaştırıp cevap anahtarını ders öncesinde gözden geçirin."
+
+
 class AppHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass  # Keep console clean
@@ -652,6 +717,65 @@ class AppHandler(BaseHTTPRequestHandler):
             students = [dict(r) for r in conn.execute("SELECT * FROM students WHERE teacher_id = ? ORDER BY name ASC", (sess["user_id"],)).fetchall()]
             conn.close()
             return self.send_json(200, {"classes": classes, "students": students})
+
+        if path == "/api/class-tracking":
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            qs = parse_qs(parsed.query)
+            class_id = (qs.get("class_id", [""])[0] or "").strip()
+            tracking_date = (qs.get("date", [""])[0] or "").strip()
+            try:
+                class_id = int(class_id)
+                date.fromisoformat(tracking_date)
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "Sınıf ve geçerli tarih seçin."})
+            conn = get_db()
+            class_row = conn.execute("SELECT id FROM classes WHERE id = ? AND teacher_id = ?", (class_id, sess["user_id"])).fetchone()
+            if not class_row:
+                conn.close()
+                return self.send_json(404, {"error": "Sınıf bulunamadı."})
+            students = [dict(r) for r in conn.execute("SELECT id, name FROM students WHERE class_id = ? AND teacher_id = ? ORDER BY name", (class_id, sess["user_id"])).fetchall()]
+            attendance_rows = conn.execute("SELECT student_id, status FROM attendance_records WHERE teacher_id = ? AND attendance_date = ? AND student_id IN (SELECT id FROM students WHERE class_id = ? AND teacher_id = ?)", (sess["user_id"], tracking_date, class_id, sess["user_id"])).fetchall()
+            attendance = {str(r["student_id"]): r["status"] for r in attendance_rows}
+            assignment_rows = [dict(r) for r in conn.execute("SELECT id, title, due_date FROM homework_assignments WHERE teacher_id = ? AND class_id = ? ORDER BY due_date DESC, id DESC LIMIT 50", (sess["user_id"], class_id)).fetchall()]
+            check_rows = conn.execute("SELECT assignment_id, student_id, completed FROM homework_checks WHERE teacher_id = ? AND student_id IN (SELECT id FROM students WHERE class_id = ? AND teacher_id = ?)", (sess["user_id"], class_id, sess["user_id"])).fetchall()
+            checks = {f"{r['assignment_id']}-{r['student_id']}": bool(r["completed"]) for r in check_rows}
+            conn.close()
+            return self.send_json(200, {"students": students, "attendance": attendance, "homework": assignment_rows, "homework_checks": checks})
+
+        if path == "/api/schedule":
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            conn = get_db()
+            entries = [dict(r) for r in conn.execute(
+                "SELECT weekday, period, entry_type, details FROM weekly_schedule WHERE teacher_id = ? ORDER BY weekday, period",
+                (sess["user_id"],),
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {"entries": entries})
+
+        if path == "/api/parent-meetings":
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            try:
+                cipher = get_parent_notes_cipher()
+            except (ValueError, ImportError):
+                return self.send_json(503, {"error": "Şifreli veli notları henüz yapılandırılmadı. Yönetici PARENT_NOTES_ENCRYPTION_KEY ayarını yapmalıdır."})
+            conn = get_db()
+            rows = conn.execute("SELECT id, student_id, meeting_at, encrypted_payload FROM parent_meeting_notes WHERE teacher_id = ? ORDER BY meeting_at DESC, id DESC LIMIT 300", (sess["user_id"],)).fetchall()
+            notes = []
+            try:
+                for row in rows:
+                    payload = json.loads(cipher.decrypt(row["encrypted_payload"].encode("ascii")).decode("utf-8"))
+                    notes.append({"id": row["id"], "student_id": row["student_id"], "meeting_at": row["meeting_at"], **payload})
+            except Exception:
+                conn.close()
+                return self.send_json(503, {"error": "Veli notlarının şifreleme anahtarı geçersiz veya değişmiş."})
+            conn.close()
+            return self.send_json(200, {"meetings": notes})
 
         if path == "/api/leaderboard":
             sess = self.get_session()
@@ -1058,6 +1182,101 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.close()
             return self.send_json(201, {"message": "Bağlantı eklendi."})
 
+        if path == "/api/parent-meetings":
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            meeting_at = (data.get("meeting_at") or "").strip()
+            contact_name = (data.get("contact_name") or "").strip()
+            notes = (data.get("notes") or "").strip()
+            student_id = data.get("student_id") or None
+            try:
+                datetime.fromisoformat(meeting_at)
+                if student_id is not None:
+                    student_id = int(student_id)
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "Geçerli bir görüşme tarihi girin."})
+            if not contact_name or len(contact_name) > 120 or not notes or len(notes) > 5000:
+                return self.send_json(400, {"error": "Veli adı (en fazla 120) ve görüşme notu (en fazla 5000 karakter) zorunludur."})
+            try:
+                cipher = get_parent_notes_cipher()
+                encrypted_payload = cipher.encrypt(json.dumps({"contact_name": contact_name, "notes": notes}, ensure_ascii=False).encode("utf-8")).decode("ascii")
+            except (ValueError, ImportError):
+                return self.send_json(503, {"error": "Şifreli notlar henüz yapılandırılmadı."})
+            conn = get_db()
+            if student_id is not None and not conn.execute("SELECT id FROM students WHERE id = ? AND teacher_id = ?", (student_id, sess["user_id"])).fetchone():
+                conn.close()
+                return self.send_json(404, {"error": "Öğrenci bulunamadı."})
+            now = datetime.now().isoformat()
+            conn.execute("INSERT INTO parent_meeting_notes (teacher_id, student_id, meeting_at, encrypted_payload, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)", (sess["user_id"], student_id, meeting_at, encrypted_payload, now, now))
+            conn.commit()
+            conn.close()
+            return self.send_json(201, {"message": "Veli görüşme notu şifrelenerek kaydedildi."})
+
+        if path == "/api/attendance":
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            student_id = data.get("student_id")
+            attendance_date = (data.get("date") or "").strip()
+            status = data.get("status")
+            try:
+                student_id = int(student_id)
+                date.fromisoformat(attendance_date)
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "Öğrenci veya tarih geçersiz."})
+            if status not in ("present", "absent", "excused"):
+                return self.send_json(400, {"error": "Yoklama durumu geçersiz."})
+            conn = get_db()
+            student = conn.execute("SELECT id FROM students WHERE id = ? AND teacher_id = ?", (student_id, sess["user_id"])).fetchone()
+            if not student:
+                conn.close()
+                return self.send_json(404, {"error": "Öğrenci bulunamadı."})
+            conn.execute("INSERT INTO attendance_records (teacher_id, student_id, attendance_date, status, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (student_id, attendance_date) DO UPDATE SET status = EXCLUDED.status, updated_at = EXCLUDED.updated_at", (sess["user_id"], student_id, attendance_date, status, datetime.now().isoformat()))
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Yoklama kaydedildi."})
+
+        if path == "/api/homework":
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            title = (data.get("title") or "").strip()
+            try:
+                class_id = int(data.get("class_id"))
+                due_date = (data.get("due_date") or "").strip()
+                date.fromisoformat(due_date)
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "Sınıf ve geçerli teslim tarihi seçin."})
+            if not title or len(title) > 160:
+                return self.send_json(400, {"error": "Ödev adı 1-160 karakter olmalıdır."})
+            conn = get_db()
+            class_row = conn.execute("SELECT id FROM classes WHERE id = ? AND teacher_id = ?", (class_id, sess["user_id"])).fetchone()
+            if not class_row:
+                conn.close()
+                return self.send_json(404, {"error": "Sınıf bulunamadı."})
+            homework = conn.execute("INSERT INTO homework_assignments (teacher_id, class_id, title, due_date, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id", (sess["user_id"], class_id, title, due_date, datetime.now().isoformat())).fetchone()
+            conn.commit()
+            conn.close()
+            return self.send_json(201, {"message": "Ödev eklendi.", "id": homework["id"]})
+
+        if path == "/api/homework-check":
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            try:
+                assignment_id = int(data.get("assignment_id"))
+                student_id = int(data.get("student_id"))
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "Ödev veya öğrenci seçimi geçersiz."})
+            completed = data.get("completed") is True
+            conn = get_db()
+            valid = conn.execute("""SELECT h.id FROM homework_assignments h JOIN students s ON s.class_id = h.class_id
+                WHERE h.id = ? AND h.teacher_id = ? AND s.id = ? AND s.teacher_id = ?""", (assignment_id, sess["user_id"], student_id, sess["user_id"])).fetchone()
+            if not valid:
+                conn.close()
+                return self.send_json(404, {"error": "Ödev veya öğrenci bulunamadı."})
+            conn.execute("INSERT INTO homework_checks (teacher_id, assignment_id, student_id, completed, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (assignment_id, student_id) DO UPDATE SET completed = EXCLUDED.completed, updated_at = EXCLUDED.updated_at", (sess["user_id"], assignment_id, student_id, completed, datetime.now().isoformat()))
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Ödev durumu kaydedildi."})
+
         if path == "/api/classes":
             name = (data.get("name") or "").strip()
             grade = (data.get("grade") or "").strip()
@@ -1376,6 +1595,28 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.close()
             return self.send_json(201, {"message": "Yanıt eklendi."})
 
+        if path == "/api/ai-material":
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            kind = data.get("kind")
+            grade = (data.get("grade") or "").strip()
+            topic = (data.get("topic") or "").strip()
+            duration = data.get("duration")
+            if kind not in ("lesson_plan", "rubric", "quiz") or not grade or len(grade) > 40 or not topic or len(topic) > 300 or str(duration) not in ("30", "40", "60", "80"):
+                return self.send_json(400, {"error": "Tür, sınıf düzeyi, konu ve geçerli süre girin."})
+            conn = get_db()
+            user = conn.execute("SELECT * FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
+            reset_user_limits_if_needed(conn, user)
+            reservation = conn.execute("UPDATE users SET tokens_remaining = tokens_remaining - ? WHERE id = ? AND tokens_remaining >= ? RETURNING tokens_remaining", (AI_ANALYSIS_COST, sess["user_id"], AI_ANALYSIS_COST)).fetchone()
+            if not reservation:
+                conn.close()
+                return self.send_json(403, {"error": f"Bu içerik için {AI_ANALYSIS_COST} token gerekir. Token bakiyeniz yetersiz."})
+            conn.execute("INSERT INTO token_logs (user_id, amount, action, created_at) VALUES (?, ?, 'AI_MATERIAL', ?)", (sess["user_id"], -AI_ANALYSIS_COST, datetime.now().isoformat()))
+            conn.commit()
+            conn.close()
+            result = generate_teacher_material(kind, grade, topic, duration)
+            return self.send_json(200, {"result": result, "tokens_remaining": reservation["tokens_remaining"], "token_cost": AI_ANALYSIS_COST})
+
         if path == "/api/ai-analyze":
             topic = (data.get("topic") or "").strip()
             if not topic:
@@ -1483,7 +1724,7 @@ class AppHandler(BaseHTTPRequestHandler):
             b_path = os.path.join(BACKUP_DIR, b_name)
             conn = get_db()
             backup_data = {}
-            for tbl in ("users", "classes", "students", "events", "calendar_notes", "user_links", "teacher_link_settings", "token_logs", "ai_logs", "audit_logs"):
+            for tbl in ("users", "classes", "students", "weekly_schedule", "attendance_records", "homework_assignments", "homework_checks", "parent_meeting_notes", "events", "calendar_notes", "user_links", "teacher_link_settings", "token_logs", "ai_logs", "audit_logs"):
                 rows = conn.execute(f"SELECT * FROM {tbl}").fetchall()
                 backup_data[tbl] = [dict(r) for r in rows]
             conn.close()
@@ -1503,6 +1744,67 @@ class AppHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         data = self.read_json_body()
         conn = get_db()
+
+        if path.startswith("/api/parent-meetings/"):
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            meeting_id = path.rsplit("/", 1)[-1]
+            if not meeting_id.isdigit():
+                conn.close()
+                return self.send_json(400, {"error": "Görüşme kaydı geçersiz."})
+            try:
+                datetime.fromisoformat((data.get("meeting_at") or "").strip())
+                contact_name = (data.get("contact_name") or "").strip()
+                notes = (data.get("notes") or "").strip()
+                student_id = data.get("student_id") or None
+                if student_id is not None:
+                    student_id = int(student_id)
+                if not contact_name or len(contact_name) > 120 or not notes or len(notes) > 5000:
+                    raise ValueError
+                cipher = get_parent_notes_cipher()
+                encrypted_payload = cipher.encrypt(json.dumps({"contact_name": contact_name, "notes": notes}, ensure_ascii=False).encode("utf-8")).decode("ascii")
+            except (TypeError, ValueError, ImportError):
+                conn.close()
+                return self.send_json(400, {"error": "Tarih, veli adı, not ve şifreleme anahtarını kontrol edin."})
+            if student_id is not None and not conn.execute("SELECT id FROM students WHERE id = ? AND teacher_id = ?", (student_id, sess["user_id"])).fetchone():
+                conn.close()
+                return self.send_json(404, {"error": "Öğrenci bulunamadı."})
+            updated = conn.execute("UPDATE parent_meeting_notes SET student_id = ?, meeting_at = ?, encrypted_payload = ?, updated_at = ? WHERE id = ? AND teacher_id = ?", (student_id, data["meeting_at"], encrypted_payload, datetime.now().isoformat(), meeting_id, sess["user_id"]))
+            conn.commit()
+            conn.close()
+            if updated.rowcount == 0:
+                return self.send_json(404, {"error": "Görüşme kaydı bulunamadı."})
+            return self.send_json(200, {"message": "Görüşme notu güncellendi."})
+
+        if path == "/api/schedule":
+            if not sess or sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            entries = data.get("entries") if isinstance(data, dict) else None
+            if not isinstance(entries, list) or len(entries) > 50:
+                conn.close()
+                return self.send_json(400, {"error": "Ders programı verisi geçersiz."})
+            try:
+                for entry in entries:
+                    weekday = int(entry.get("weekday"))
+                    period = int(entry.get("period"))
+                    entry_type = entry.get("entry_type", "lesson")
+                    details = (entry.get("details") or "").strip()
+                    if weekday not in range(5) or period not in range(1, 11) or entry_type not in ("lesson", "free", "duty") or len(details) > 100:
+                        raise ValueError
+                    conn.execute(
+                        """INSERT INTO weekly_schedule (teacher_id, weekday, period, entry_type, details, updated_at)
+                           VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (teacher_id, weekday, period)
+                           DO UPDATE SET entry_type = EXCLUDED.entry_type, details = EXCLUDED.details, updated_at = EXCLUDED.updated_at""",
+                        (sess["user_id"], weekday, period, entry_type, details, datetime.now().isoformat()),
+                    )
+                conn.commit()
+            except (TypeError, ValueError):
+                conn.close()
+                return self.send_json(400, {"error": "Programda 5 gün, en fazla 10 ders saati ve 100 karakter sınırı uygulanır."})
+            conn.close()
+            return self.send_json(200, {"message": "Haftalık ders programı kaydedildi."})
 
         if path == "/api/profile":
             if sess["role"] != "teacher":
@@ -1684,7 +1986,10 @@ class AppHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         conn = get_db()
 
-        if path.startswith("/api/classes/"):
+        if path.startswith("/api/parent-meetings/"):
+            meeting_id = path.rsplit("/", 1)[-1]
+            conn.execute("DELETE FROM parent_meeting_notes WHERE id = ? AND teacher_id = ?", (meeting_id, sess["user_id"]))
+        elif path.startswith("/api/classes/"):
             cid = path.split("/")[-1]
             conn.execute("DELETE FROM classes WHERE id = ? AND teacher_id = ?", (cid, sess["user_id"]))
         elif path.startswith("/api/students/"):

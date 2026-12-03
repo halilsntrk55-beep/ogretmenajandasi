@@ -8,6 +8,13 @@
 - Girişte “Ben robot değilim” kutusu ve sunucuda doğrulanan kısa toplama sorusu
 - Yönetici onayından sonra öğretmen hesabına erişim
 - Sınıf, öğrenci, etkinlik ve takvim notlarını yönetme
+- Haftalık ders programı; boş ders ve nöbet işaretleme
+- Sınıf bazlı günlük yoklama ve ödev/performans tamamlama takibi
+- Token bakiyesiyle ders planı, rubrik ve 5 soruluk mini quiz şablonları
+- Öğrenci/veli görüşme notlarını kullanıcıya özel şifreli saklama
+- Açık paneli yazdırma veya tarayıcıdan PDF olarak kaydetme
+- Yedi gün içindeki etkinlikler için öğretmen paneli uyarı bandı
+- Karanlık tema ve kiremit, zeytin, gül kurusu renk seçenekleri
 - Faydalı bağlantıları ekleme ve düzenleme
 - Aylık 1000 token bakiyesiyle anında ders önerisi (analiz başına 450 uygulama tokeni)
 - Her yeni etkinlikte kazanılan 5 öğretmen puanı ve aylık öğretmen sıralaması
@@ -28,7 +35,10 @@ Gereksinimler: Python 3.10 veya üzeri ve PostgreSQL.
 
    ```dotenv
    DATABASE_URL=postgresql://kullanici:sifre@localhost:5432/ogretmenajandasi
+   PARENT_NOTES_ENCRYPTION_KEY=Fernet-anahtarı
    ```
+
+   Fernet anahtarını `py -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` komutuyla üretin. Aynı anahtarı Vercel'de Production ve Preview ortamlarına gizli değişken olarak ekleyin. Anahtar olmadan veli görüşme notları açılamaz; anahtarı güvenli yedekleyin ve değiştirmeyin.
 
 4. Sunucuyu başlatın:
 
@@ -42,7 +52,7 @@ Tablolar ilk başlatmada oluşturulur. Yerel veritabanı kayıtlarını sıfırl
 
 ## Kullanım
 
-Öğretmen kayıt formundan e-posta ve parola ile başvurun. Yönetici onayından sonra giriş yapıp sınıf, öğrenci, etkinlik ve not kayıtlarınızı oluşturabilirsiniz. Girişte “Ben robot değilim” kutusunu işaretleyip sunucuda doğrulanan basit toplama sorusunu yanıtlayın. Her öğretmene ayda 1000 uygulama tokeni tanımlanır; her hızlı analiz 450 token düşürür. Kullanılmayan tokenler sonraki aya aktarılmaz. Analiz metni uygulama içinde basit konu eşleştirmeleriyle anında öneriye dönüştürülür; harici AI servisine gönderilmez ve yönetici paneline kaydedilmez. Yeni etkinlik eklemek token harcatmaz ve o ayın öğretmen puanına 5 puan ekler; etkinliği düzenlemek veya silmek puanı değiştirmez.
+Öğretmen kayıt formundan e-posta ve parola ile başvurun. Yönetici onayından sonra giriş yapıp sınıf, öğrenci, etkinlik ve not kayıtlarınızı oluşturabilirsiniz. Girişte “Ben robot değilim” kutusunu işaretleyip sunucuda doğrulanan basit toplama sorusunu yanıtlayın. Her öğretmene ayda 1000 uygulama tokeni tanımlanır; hızlı analiz ve ders içerik üretimi başına 450 token düşürülür. Kullanılmayan tokenler sonraki aya aktarılmaz. Analiz ve içerik şablonları uygulama içinde hazırlanır; harici AI servisine gönderilmez. Yeni etkinlik eklemek token harcatmaz ve o ayın öğretmen puanına 5 puan ekler; etkinliği düzenlemek veya silmek puanı değiştirmez. Veli görüşme notlarının şifresi `PARENT_NOTES_ENCRYPTION_KEY` ile korunur; bu anahtar veritabanı yedeğinden ayrı saklanmalıdır.
 
 ## Vercel dağıtımı
 

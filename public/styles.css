@@ -22,6 +22,42 @@
   --space-8: 64px;
 }
 
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --color-primary: #e7b77e;
+  --color-primary-dark: #d39b5d;
+  --color-accent: #d28a54;
+  --color-accent-dark: #e1a06b;
+  --color-accent-soft: #5f4632;
+  --color-text: #f3e8da;
+  --color-text-secondary: #c6b7a6;
+  --color-bg: #29231f;
+  --color-surface: #1e1a17;
+  --color-divider: #514439;
+  --color-border: #806448;
+  --color-success: #99bd75;
+  --color-warning: #d2b36a;
+  --color-error: #ff887e;
+}
+html[data-theme="light"][data-accent="olive"] {
+  --color-primary: #53613A;
+  --color-primary-dark: #3E492A;
+  --color-accent: #6F7D3B;
+  --color-accent-dark: #53612C;
+  --color-accent-soft: #C5C598;
+  --color-border: #8D9059;
+  --color-success: #596B3C;
+}
+html[data-theme="light"][data-accent="rose"] {
+  --color-primary: #754547;
+  --color-primary-dark: #583439;
+  --color-accent: #A45B50;
+  --color-accent-dark: #7B4038;
+  --color-accent-soft: #D8A69A;
+  --color-border: #9A7770;
+  --color-success: #596B3C;
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
 }
@@ -592,6 +628,73 @@ main {
 }
 .dashboard-tabs .tab-btn {
   flex: 0 0 auto;
+}
+.schedule-card { padding: var(--space-3); }
+.schedule-table-wrap { margin-top: var(--space-2); overflow-x: auto; }
+.schedule-table { min-width: 880px; }
+.schedule-table th, .schedule-table td { vertical-align: top; min-width: 140px; }
+.schedule-table th:first-child { min-width: 100px; }
+.schedule-table td .form-control { margin-bottom: 6px; min-width: 130px; }
+.class-tracking-card { margin-top: var(--space-3); }
+.tracking-controls { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-2); }
+.tracking-controls .form-group { flex: 1 1 200px; }
+.homework-tracking { margin-top: var(--space-4); border-top: 1px solid var(--color-divider); padding-top: var(--space-3); }
+.homework-item { padding: var(--space-2) 0; border-bottom: 1px solid var(--color-divider); }
+.homework-item h4 { color: var(--color-primary); margin-bottom: var(--space-1); }
+.homework-student-list { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.ai-material-card { margin-top: var(--space-3); }
+.ai-material-card .ai-result-box { margin-top: var(--space-2); white-space: pre-wrap; }
+.meeting-note { padding: var(--space-2) 0; border-bottom: 1px solid var(--color-divider); }
+.meeting-note h3 { margin-bottom: 4px; }
+.meeting-note time { color: var(--color-text-secondary); font-size: 14px; }
+.meeting-note p { margin-top: var(--space-1); white-space: normal; }
+.theme-palette-label { font-size: 14px; font-weight: 600; }
+.theme-palette-select { width: auto; min-width: 112px; min-height: 44px; padding: 6px 28px 6px 10px; }
+.print-only { display: none; }
+
+@media print {
+  @page { margin: 12mm; }
+  body.print-report-mode { background: #fff !important; color: #222 !important; }
+  body.print-report-mode .site-header,
+  body.print-report-mode .site-footer,
+  body.print-report-mode .page-side-decor,
+  body.print-report-mode #auth-view,
+  body.print-report-mode #admin-view,
+  body.print-report-mode #global-alert,
+  body.print-report-mode #reminder-banner,
+  body.print-report-mode .teacher-dashboard-heading,
+  body.print-report-mode .dashboard-tabs { display: none !important; }
+  body.print-report-mode #teacher-view { display: block !important; position: static !important; }
+  body.print-report-mode #teacher-view > :not(.print-report-active) { display: none !important; }
+  body.print-report-mode .print-report-active {
+    display: block !important;
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    background: #fff !important;
+    color: #222 !important;
+    overflow: visible !important;
+  }
+  body.print-report-mode .print-report-active,
+  body.print-report-mode .print-report-active * { visibility: visible !important; }
+  body.print-report-mode .print-report-active form,
+  body.print-report-mode .print-report-active button,
+  body.print-report-mode .print-report-active .btn,
+  body.print-report-mode .print-report-active input,
+  body.print-report-mode .print-report-active select,
+  body.print-report-mode .print-report-active textarea { display: none !important; }
+  body.print-report-mode .print-only { display: inline !important; }
+  body.print-report-mode .print-report-active .card,
+  body.print-report-mode .print-report-active .card-white { background: #fff !important; color: #222 !important; box-shadow: none !important; break-inside: avoid; }
+  body.print-report-mode .print-report-active h1,
+  body.print-report-mode .print-report-active h2,
+  body.print-report-mode .print-report-active h3,
+  body.print-report-mode .print-report-active p,
+  body.print-report-mode .print-report-active td,
+  body.print-report-mode .print-report-active li { color: #222 !important; }
 }
 .profile-card {
   grid-column: span 12;
