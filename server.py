@@ -388,6 +388,10 @@ def init_db(seed_admin=True):
             answer_hash TEXT NOT NULL,
             expires_at DOUBLE PRECISION NOT NULL
         )""",
+        """CREATE TABLE IF NOT EXISTS human_verifications (
+            token_hash TEXT PRIMARY KEY,
+            expires_at DOUBLE PRECISION NOT NULL
+        )""",
         """CREATE TABLE IF NOT EXISTS user_links (
             id SERIAL PRIMARY KEY,
             teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -836,6 +840,37 @@ class AppHandler(BaseHTTPRequestHandler):
                 "own_points": own["points"] if own else 0,
             })
 
+        if path == "/api/search":
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Arama için öğretmen girişi gerekli."})
+            query = (parse_qs(parsed.query).get("q", [""])[0] or "").strip()[:80].lower()
+            if len(query) < 2:
+                return self.send_json(200, {"teachers": [], "topics": []})
+            pattern = f"%{query}%"
+            conn = get_db()
+            teachers = [dict(row) for row in conn.execute(
+                """SELECT u.id, u.name, u.specialty,
+                          EXISTS(SELECT 1 FROM teacher_follows f WHERE f.follower_id = ? AND f.followed_id = u.id) AS is_following
+                   FROM users u
+                   WHERE u.role = 'teacher' AND u.status = 'approved' AND u.id <> ?
+                     AND (lower(u.name) LIKE ? OR lower(COALESCE(u.username, '')) LIKE ? OR lower(COALESCE(u.specialty, '')) LIKE ?)
+                   ORDER BY u.name ASC LIMIT 8""",
+                (sess["user_id"], sess["user_id"], pattern, pattern, pattern),
+            ).fetchall()]
+            topics = [dict(row) for row in conn.execute(
+                """SELECT t.id, t.teacher_id, t.title, t.category, t.created_at,
+                          u.name AS author_name,
+                          (SELECT COUNT(*) FROM forum_replies r WHERE r.topic_id = t.id) AS reply_count
+                   FROM forum_topics t JOIN users u ON u.id = t.teacher_id
+                   WHERE u.role = 'teacher' AND u.status = 'approved'
+                     AND (lower(t.title) LIKE ? OR lower(t.content) LIKE ? OR lower(t.tags) LIKE ?)
+                   ORDER BY t.id DESC LIMIT 8""",
+                (pattern, pattern, pattern),
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {"teachers": teachers, "topics": topics})
+
         teacher_events_match = re.fullmatch(r"/api/teachers/(\d+)/events", path)
         if teacher_events_match:
             sess = self.get_session()
@@ -1137,25 +1172,65 @@ class AppHandler(BaseHTTPRequestHandler):
                 "message": "Kayıt oluşturuldu. Yönetici onayı bekleniyor.",
             })
 
-        if path == "/api/login":
-            email = (data.get("email") or "").strip().lower()
-            password = data.get("password") or ""
-            is_admin_portal = bool(data.get("admin_portal", False))
-            is_moderator_portal = bool(data.get("moderator_portal", False))
+        if path == "/api/captcha/verify":
             captcha_id = str(data.get("captcha_id") or "")
             captcha_answer = str(data.get("captcha_answer") or "").strip()
             if data.get("human_confirmed") is not True or not captcha_id or not captcha_answer:
                 return self.send_json(400, {"error": "Önce insan doğrulamasını tamamlayın."})
             expected_hash = hashlib.sha256(f"{captcha_id}:{captcha_answer}".encode("utf-8")).hexdigest()
-            captcha_conn = get_db()
-            valid_captcha = captcha_conn.execute(
+            conn = get_db()
+            valid_captcha = conn.execute(
                 "DELETE FROM login_captchas WHERE challenge_id = ? AND answer_hash = ? AND expires_at > ? RETURNING challenge_id",
                 (captcha_id, expected_hash, time.time()),
             ).fetchone()
-            captcha_conn.commit()
-            captcha_conn.close()
+            conn.execute("DELETE FROM human_verifications WHERE expires_at <= ?", (time.time(),))
             if not valid_captcha:
+                conn.commit()
+                conn.close()
                 return self.send_json(400, {"error": "İnsan doğrulaması yanlış veya süresi dolmuş. Soruyu yenileyip tekrar deneyin."})
+            human_token = secrets.token_urlsafe(32)
+            token_hash = hashlib.sha256(human_token.encode("utf-8")).hexdigest()
+            conn.execute(
+                "INSERT INTO human_verifications (token_hash, expires_at) VALUES (?, ?)",
+                (token_hash, time.time() + 10 * 365 * 24 * 60 * 60),
+            )
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"human_token": human_token})
+
+        if path == "/api/login":
+            email = (data.get("email") or "").strip().lower()
+            password = data.get("password") or ""
+            is_admin_portal = bool(data.get("admin_portal", False))
+            is_moderator_portal = bool(data.get("moderator_portal", False))
+            human_token = str(data.get("human_token") or "")
+            if data.get("human_confirmed") is not True:
+                return self.send_json(400, {"error": "Önce insan doğrulamasını tamamlayın."})
+            if human_token:
+                token_hash = hashlib.sha256(human_token.encode("utf-8")).hexdigest()
+                verification_conn = get_db()
+                verified = verification_conn.execute(
+                    "SELECT 1 FROM human_verifications WHERE token_hash = ? AND expires_at > ?",
+                    (token_hash, time.time()),
+                ).fetchone()
+                verification_conn.close()
+                if not verified:
+                    return self.send_json(400, {"error": "İnsan doğrulaması süresi dolmuş. Lütfen tekrar doğrulayın."})
+            else:
+                captcha_id = str(data.get("captcha_id") or "")
+                captcha_answer = str(data.get("captcha_answer") or "").strip()
+                if not captcha_id or not captcha_answer:
+                    return self.send_json(400, {"error": "Önce insan doğrulamasını tamamlayın."})
+                expected_hash = hashlib.sha256(f"{captcha_id}:{captcha_answer}".encode("utf-8")).hexdigest()
+                captcha_conn = get_db()
+                valid_captcha = captcha_conn.execute(
+                    "DELETE FROM login_captchas WHERE challenge_id = ? AND answer_hash = ? AND expires_at > ? RETURNING challenge_id",
+                    (captcha_id, expected_hash, time.time()),
+                ).fetchone()
+                captcha_conn.commit()
+                captcha_conn.close()
+                if not valid_captcha:
+                    return self.send_json(400, {"error": "İnsan doğrulaması yanlış veya süresi dolmuş. Soruyu yenileyip tekrar deneyin."})
 
             lock_key = hashlib.sha256(f"{ip}:{email}".encode("utf-8")).hexdigest()
             login_bucket = f"login:{lock_key}"

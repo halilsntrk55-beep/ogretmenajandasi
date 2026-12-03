@@ -32,6 +32,11 @@
   <header class="site-header">
     <div class="container header-inner">
       <a href="/" class="brand"><img src="/logo.svg" alt="" aria-hidden="true"> <span>Öğretmen Ajandası</span></a>
+      <form id="site-search-form" class="site-search" role="search">
+        <label class="site-search-label" for="site-search-input">İçerik ve öğretmen ara</label>
+        <div class="site-search-input-row"><input id="site-search-input" class="form-control" type="search" placeholder="İçerik veya öğretmen ara…" autocomplete="off"><button class="btn btn-primary" type="submit">Ara</button></div>
+        <div id="site-search-results" class="site-search-results hidden" role="region" aria-label="Arama sonuçları" aria-live="polite"></div>
+      </form>
       <nav class="nav-links" aria-label="Ana Menü">
         <button id="nav-login-btn" class="btn btn-secondary hidden" type="button">Giriş Yap</button>
         <button id="nav-register-btn" class="btn btn-primary hidden" type="button">Kayıt Ol</button>

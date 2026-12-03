@@ -1,6 +1,7 @@
 const state = {
   token: localStorage.getItem("oa_token") || "",
   csrf: localStorage.getItem("oa_csrf") || "",
+  humanToken: localStorage.getItem("oa_human_token") || "",
   user: null,
   loginCaptchaId: "",
   regCaptchaId: "",
@@ -18,6 +19,8 @@ const state = {
   notes: [],
   calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   selectedCalendarDate: "",
+  siteSearchTimer: null,
+  siteSearchSeq: 0,
 };
 
 const mebCalendarItems = [
@@ -114,6 +117,8 @@ async function api(path, method = "GET", body = null) {
 async function loadCaptchas() {
   const question = document.getElementById("login-captcha-question");
   if (!question) return;
+  syncHumanVerificationUi();
+  if (state.humanToken) return;
   state.loginCaptchaId = "";
   document.getElementById("login-captcha-answer").value = "";
   document.getElementById("login-human-check").checked = false;
@@ -125,6 +130,16 @@ async function loadCaptchas() {
   } catch (_) {
     question.textContent = "Doğrulama sorusu yüklenemedi. Sayfayı yenileyin.";
   }
+}
+
+function syncHumanVerificationUi() {
+  const card = document.querySelector(".human-check-card");
+  const checkbox = document.getElementById("login-human-check");
+  const answer = document.getElementById("login-captcha-answer");
+  const passed = Boolean(state.humanToken);
+  card?.classList.toggle("hidden", passed);
+  if (checkbox) { checkbox.required = !passed; checkbox.disabled = passed; }
+  if (answer) { answer.required = !passed; answer.disabled = passed; }
 }
 
 function initConsentModal() {
@@ -245,6 +260,113 @@ function renderTeacherContent() {
 document.getElementById("teacher-content-search").addEventListener("input", renderTeacherContent);
 document.getElementById("teacher-content-category").addEventListener("change", renderTeacherContent);
 document.getElementById("teacher-content-favorites-only").addEventListener("change", renderTeacherContent);
+
+function renderSiteSearchResults(query, serverResults = { teachers: [], topics: [] }) {
+  const resultBox = document.getElementById("site-search-results");
+  const term = query.toLocaleLowerCase("tr-TR");
+  const guides = teacherContentItems.filter((item) => `${item.category} ${item.title} ${item.summary} ${item.steps.join(" ")}`.toLocaleLowerCase("tr-TR").includes(term)).slice(0, 5);
+  const events = state.events.filter((item) => `${item.title} ${item.description || ""}`.toLocaleLowerCase("tr-TR").includes(term)).slice(0, 4);
+  const notes = state.notes.filter((item) => `${item.title} ${item.content}`.toLocaleLowerCase("tr-TR").includes(term)).slice(0, 4);
+  const sections = [];
+  const group = (title, content) => content && sections.push(`<section class="site-search-group"><h3>${title}</h3>${content}</section>`);
+  group("Öğretmen içerikleri", guides.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('guide','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.category)} · ${escapeHtml(item.summary)}</small></span></button>`).join(""));
+  group("Öğretmenler Odası paylaşımları", (serverResults.topics || []).map((item) => `<button class="site-search-item" type="button" onclick="openForumTab(${item.id})"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.author_name)} · ${escapeHtml(item.category || "Paylaşım")}</small></span></button>`).join(""));
+  group("Etkinlikleriniz", events.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('event','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.event_date)}</small></span></button>`).join(""));
+  group("Takvim notlarınız", notes.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('note','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.note_date)}</small></span></button>`).join(""));
+  group("Öğretmenler", (serverResults.teachers || []).map((teacher) => `<div class="site-search-teacher"><div class="site-search-item"><span class="site-search-item-copy"><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.specialty || "Öğretmen")}</small></span><button class="btn ${teacher.is_following ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleSearchTeacherFollow(${teacher.id}, ${Boolean(teacher.is_following)})">${teacher.is_following ? "Takibi Bırak" : "Takip Et"}</button></div>${teacher.is_following ? `<div id="site-search-teacher-events-${teacher.id}" class="teacher-events-list hidden"></div>` : ""}</div>`).join(""));
+  if (!sections.length) {
+    resultBox.innerHTML = `<p class="site-search-empty">“${escapeHtml(query)}” için sonuç bulunamadı.${state.user ? "" : " Öğretmen ve paylaşım aramak için giriş yapın."}</p>`;
+  } else {
+    resultBox.innerHTML = sections.join("") + (!state.user ? '<p class="site-search-empty">Öğretmenleri ve paylaşımları aramak için giriş yapın.</p>' : "");
+  }
+  resultBox.classList.remove("hidden");
+}
+
+async function performSiteSearch() {
+  const query = document.getElementById("site-search-input").value.trim();
+  const resultBox = document.getElementById("site-search-results");
+  if (!query) { resultBox.classList.add("hidden"); return; }
+  const requestId = ++state.siteSearchSeq;
+  resultBox.innerHTML = "<p class='site-search-empty'>Aranıyor…</p>";
+  resultBox.classList.remove("hidden");
+  let serverResults = { teachers: [], topics: [] };
+  if (state.user && query.length >= 2) {
+    try {
+      serverResults = await api(`/api/search?q=${encodeURIComponent(query)}`);
+    } catch (error) {
+      if (requestId === state.siteSearchSeq) resultBox.innerHTML = `<p class="site-search-empty">${escapeHtml(error.message)}</p>`;
+      return;
+    }
+  }
+  if (requestId === state.siteSearchSeq) renderSiteSearchResults(query, serverResults);
+}
+
+window.openSiteSearchItem = (type, id) => {
+  document.getElementById("site-search-results").classList.add("hidden");
+  if (!state.user) {
+    showAlert("Bu içeriği açmak için öğretmen girişi yapın.", "error");
+    document.getElementById("login-form").scrollIntoView({ behavior: "smooth" });
+    return;
+  }
+  if (type === "guide") {
+    document.querySelector('.tab-btn[data-tab="tab-teacher-content"]').click();
+    const item = teacherContentItems.find((guide) => guide.id === id);
+    document.getElementById("teacher-content-search").value = item?.title || "";
+    renderTeacherContent();
+    document.getElementById("teacher-content-grid").scrollIntoView({ behavior: "smooth", block: "start" });
+  } else if (type === "event") {
+    document.querySelector('.tab-btn[data-tab="tab-events"]').click();
+    document.querySelector(`[data-event-id="${Number(id)}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  } else if (type === "note") {
+    const note = state.notes.find((item) => Number(item.id) === Number(id));
+    if (!note) return;
+    state.selectedCalendarDate = String(note.note_date).slice(0, 10);
+    const date = calendarDateFromKey(state.selectedCalendarDate);
+    state.calendarMonth = new Date(date.getFullYear(), date.getMonth(), 1);
+    renderNotesCalendar();
+    document.querySelector('.tab-btn[data-tab="tab-notes"]').click();
+    document.querySelector(`[data-note-id="${Number(id)}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+};
+
+window.toggleSearchTeacherFollow = async (teacherId, isFollowing) => {
+  try {
+    if (isFollowing) await api(`/api/teachers/follow/${teacherId}`, "DELETE");
+    else await api("/api/teachers/follow", "POST", { teacher_id: teacherId });
+    await performSiteSearch();
+    if (!isFollowing) await showSearchTeacherEvents(teacherId);
+    showAlert(isFollowing ? "Öğretmen takibinizden çıkarıldı." : "Öğretmeni takip etmeye başladınız.", "success");
+  } catch (error) {
+    showAlert(error.message, "error");
+  }
+};
+
+window.showSearchTeacherEvents = async (teacherId) => {
+  const list = document.getElementById(`site-search-teacher-events-${teacherId}`);
+  if (!list) return;
+  list.classList.remove("hidden");
+  list.innerHTML = "<p class='text-secondary'>Etkinlikler yükleniyor…</p>";
+  try {
+    const data = await api(`/api/teachers/${teacherId}/events`);
+    list.innerHTML = `<strong>${escapeHtml(data.teacher.name)} · Etkinlikleri</strong>${data.events.length
+      ? `<ul>${data.events.map((item) => `<li><span>${escapeHtml(item.title)}</span><time>${new Date(`${String(item.event_date).slice(0, 10)}T00:00:00`).toLocaleDateString("tr-TR")}${item.event_time ? ` · ${escapeHtml(item.event_time)}` : ""}</time></li>`).join("")}</ul>`
+      : "<p class='text-secondary'>Henüz etkinlik paylaşılmamış.</p>"}`;
+  } catch (error) {
+    list.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`;
+  }
+};
+
+document.getElementById("site-search-input").addEventListener("input", () => {
+  clearTimeout(state.siteSearchTimer);
+  state.siteSearchTimer = setTimeout(performSiteSearch, 250);
+});
+document.getElementById("site-search-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  performSiteSearch();
+});
+document.addEventListener("click", (event) => {
+  if (!event.target.closest("#site-search-form")) document.getElementById("site-search-results").classList.add("hidden");
+});
 document.getElementById("teacher-content-grid").addEventListener("click", (event) => {
   const favoriteButton = event.target.closest("[data-favorite-id]");
   if (favoriteButton) {
@@ -431,14 +553,26 @@ window.showTeacherEvents = async (teacherId, forceOpen = false) => {
 document.getElementById("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
+    if (!state.humanToken) {
+      const humanCheck = document.getElementById("login-human-check");
+      const answer = document.getElementById("login-captcha-answer");
+      if (!humanCheck.checked || !answer.value.trim()) throw new Error("Lütfen robot olmadığınızı doğrulayın.");
+      const verification = await api("/api/captcha/verify", "POST", {
+        human_confirmed: true,
+        captcha_id: state.loginCaptchaId,
+        captcha_answer: answer.value,
+      });
+      state.humanToken = verification.human_token;
+      localStorage.setItem("oa_human_token", state.humanToken);
+      syncHumanVerificationUi();
+    }
     const res = await api("/api/login", "POST", {
       email: document.getElementById("login-email").value,
       password: document.getElementById("login-password").value,
       admin_portal: state.isAdminPortal,
       moderator_portal: state.isModeratorPortal,
-      human_confirmed: document.getElementById("login-human-check").checked,
-      captcha_id: state.loginCaptchaId,
-      captcha_answer: document.getElementById("login-captcha-answer").value,
+      human_confirmed: true,
+      human_token: state.humanToken,
     });
     state.token = res.token;
     state.csrf = res.csrf_token;
@@ -448,7 +582,14 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
     checkAuth();
   } catch (err) {
     showAlert(err.message, "error");
-    loadCaptchas();
+    if (err.message.toLocaleLowerCase("tr-TR").includes("insan doğrulaması süresi")) {
+      state.humanToken = "";
+      localStorage.removeItem("oa_human_token");
+      syncHumanVerificationUi();
+      loadCaptchas();
+    } else if (!state.humanToken) {
+      loadCaptchas();
+    }
   }
 });
 
@@ -899,7 +1040,7 @@ async function loadEvents() {
     return;
   }
   list.innerHTML = data.events.map((ev) => `
-    <div class="card">
+    <div class="card" data-event-id="${ev.id}">
       <div style="display:flex; justify-content:space-between; align-items:center;">
         <h3>${escapeHtml(ev.title)}</h3>
         <div style="display:flex; gap:8px;">
@@ -1000,7 +1141,7 @@ async function loadNotes() {
     return;
   }
   list.innerHTML = data.notes.map((n) => `
-    <div class="card">
+    <div class="card" data-note-id="${n.id}">
       <div style="display:flex; justify-content:space-between; align-items:center;">
         <h3>${escapeHtml(n.title)}</h3>
         <button class="btn btn-danger" type="button" onclick="deleteNote(${n.id})">Sil</button>
