@@ -984,7 +984,7 @@ class AppHandler(BaseHTTPRequestHandler):
             current_specialty = (current_user["specialty"] or "").strip() if current_user else ""
             specialties = [row["specialty"] for row in conn.execute(
                 """SELECT DISTINCT trim(specialty) AS specialty FROM users
-                   WHERE role = 'teacher' AND status = 'approved' AND trim(specialty) <> ''
+                   WHERE role = 'teacher' AND status IN ('approved', 'pending') AND trim(specialty) <> ''
                    ORDER BY 1"""
             ).fetchall()]
             selected_specialty = "__all__" if all_specialties else (requested_specialty or current_specialty or "__all__")
@@ -994,9 +994,9 @@ class AppHandler(BaseHTTPRequestHandler):
                 specialty_filter = "AND lower(trim(specialty)) = lower(?)"
                 params.append(selected_specialty)
             teachers = [dict(row) for row in conn.execute(
-                f"""SELECT id, name, username, specialty, institution,
+                f"""SELECT id, name, username, specialty, institution, status,
                            CASE WHEN length(profile_image) <= 280000 THEN profile_image ELSE '' END AS profile_image
-                    FROM users WHERE role = 'teacher' AND status = 'approved' {specialty_filter}
+                    FROM users WHERE role = 'teacher' AND status IN ('approved', 'pending') {specialty_filter}
                     ORDER BY lower(name) ASC LIMIT 300""",
                 params,
             ).fetchall()]
@@ -1158,7 +1158,7 @@ class AppHandler(BaseHTTPRequestHandler):
             teacher_id = int(teacher_profile_match.group(1))
             conn = get_db()
             teacher = conn.execute(
-                "SELECT id, name, username, specialty, institution, profile_image FROM users WHERE id = ? AND role = 'teacher' AND status = 'approved'",
+                "SELECT id, name, username, specialty, institution, profile_image, status FROM users WHERE id = ? AND role = 'teacher' AND status IN ('approved', 'pending')",
                 (teacher_id,),
             ).fetchone()
             if not teacher:
@@ -1187,7 +1187,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
             teacher_id = int(teacher_events_match.group(1))
             conn = get_db()
-            teacher = conn.execute("SELECT id, name FROM users WHERE id = ? AND role = 'teacher' AND status = 'approved'", (teacher_id,)).fetchone()
+            teacher = conn.execute("SELECT id, name FROM users WHERE id = ? AND role = 'teacher' AND status IN ('approved', 'pending')", (teacher_id,)).fetchone()
             if not teacher:
                 conn.close()
                 return self.send_json(404, {"error": "Öğretmen bulunamadı."})

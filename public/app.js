@@ -29,6 +29,8 @@ const state = {
   messagePoll: null,
   selectedTeacherGroupId: null,
   selectedTeacherSpecialty: null,
+  teacherColleagueRequestSeq: 0,
+  teacherColleaguePoll: null,
   teacherProfileCalendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   teacherProfileCalendarEvents: [],
 };
@@ -225,6 +227,11 @@ async function checkAuth() {
       loadTeacherConversations();
       loadTeacherGroups();
       loadTeacherColleagues();
+      if (!state.teacherColleaguePoll) state.teacherColleaguePoll = setInterval(() => {
+        if (!document.getElementById("tab-colleagues")?.classList.contains("hidden")) {
+          loadTeacherColleagues(state.selectedTeacherSpecialty);
+        }
+      }, 60000);
       if (!state.friendRequestPoll) state.friendRequestPoll = setInterval(loadTeacherFriendRequests, 30000);
       if (!state.messagePoll) state.messagePoll = setInterval(loadTeacherConversations, 30000);
       updateLimitBanner();
@@ -383,6 +390,7 @@ window.toggleSearchTeacherFollow = async (teacherId, isFollowing) => {
 };
 
 function teacherProfileActions(profile) {
+  if (profile.teacher.status === "pending") return `<div class="teacher-profile-actions"><span class="teacher-friend-status">Hesap yönetici onayı bekliyor.</span></div>`;
   const following = profile.is_following;
   let friendshipAction = "";
   if (profile.friendship_status === "none") friendshipAction = `<button class="btn btn-primary" type="button" onclick="sendTeacherFriendRequest(${profile.teacher.id})">Arkadaş Ekle</button>`;
@@ -597,19 +605,21 @@ async function loadTeacherColleagues(specialty = null) {
   const categories = document.getElementById("teacher-specialty-list");
   const list = document.getElementById("teacher-colleagues-list");
   if (!categories || !list || state.user?.role !== "teacher") return;
+  const requestSeq = ++state.teacherColleagueRequestSeq;
   try {
     const query = specialty === null ? "" : `?branch=${encodeURIComponent(specialty)}`;
     const data = await api(`/api/teacher-colleagues${query}`);
+    if (requestSeq !== state.teacherColleagueRequestSeq) return;
     const selected = specialty === null ? data.selected_specialty : specialty;
     state.selectedTeacherSpecialty = selected;
     categories.innerHTML = `<button class="teacher-specialty-button${selected === "__all__" ? " is-active" : ""}" type="button" data-teacher-specialty="__all__">Tüm Branşlar</button>${data.specialties.map((item) => `<button class="teacher-specialty-button${item.toLocaleLowerCase("tr-TR") === String(selected).toLocaleLowerCase("tr-TR") ? " is-active" : ""}" type="button" data-teacher-specialty="${escapeHtml(item)}">${escapeHtml(item)}</button>`).join("")}`;
-    categories.onclick = (event) => {
-      const button = event.target.closest("[data-teacher-specialty]");
-      if (button) loadTeacherColleagues(button.dataset.teacherSpecialty);
-    };
+    categories.querySelectorAll("[data-teacher-specialty]").forEach((button) => {
+      button.addEventListener("click", () => loadTeacherColleagues(button.dataset.teacherSpecialty));
+    });
     document.getElementById("teacher-colleagues-heading").textContent = selected === "__all__" ? "Tüm branşlardan öğretmenler" : `${selected} zümresi`;
-    list.innerHTML = data.teachers.length ? data.teachers.map((teacher) => `<div class="teacher-colleague-card">${teacherAvatarMarkup(teacher)}<div class="teacher-friend-copy"><button class="teacher-colleague-name" type="button" onclick="openTeacherProfile(${teacher.id})">${escapeHtml(teacher.name)}</button><small>${escapeHtml([teacher.specialty, teacher.institution].filter(Boolean).join(" · ") || "Öğretmen")}</small></div>${Number(teacher.id) === Number(state.user.id) ? `<span class="text-secondary">Siz</span>` : `<div class="teacher-friend-actions"><button class="btn btn-secondary btn-sm" type="button" onclick="openTeacherProfile(${teacher.id})">Profili Aç</button><button class="btn btn-primary btn-sm" type="button" onclick="openTeacherMessage(${teacher.id})">Mesaj Gönder</button></div>`}</div>`).join("") : "<p class='text-secondary'>Bu branşta henüz öğretmen bulunmuyor.</p>";
+    list.innerHTML = data.teachers.length ? data.teachers.map((teacher) => `<div class="teacher-colleague-card">${teacherAvatarMarkup(teacher)}<div class="teacher-friend-copy"><button class="teacher-colleague-name" type="button" onclick="openTeacherProfile(${teacher.id})">${escapeHtml(teacher.name)}</button><small>${escapeHtml([teacher.specialty, teacher.institution].filter(Boolean).join(" · ") || "Öğretmen")}</small></div>${Number(teacher.id) === Number(state.user.id) ? `<span class="text-secondary">Siz</span>` : teacher.status === "pending" ? `<span class="text-secondary">Onay bekliyor</span>` : `<div class="teacher-friend-actions"><button class="btn btn-secondary btn-sm" type="button" onclick="openTeacherProfile(${teacher.id})">Profili Aç</button><button class="btn btn-primary btn-sm" type="button" onclick="openTeacherMessage(${teacher.id})">Mesaj Gönder</button></div>`}</div>`).join("") : "<p class='text-secondary'>Bu branşta henüz öğretmen bulunmuyor.</p>";
   } catch (error) {
+    if (requestSeq !== state.teacherColleagueRequestSeq) return;
     categories.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`;
     list.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`;
   }
@@ -1076,6 +1086,8 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.classList.add("btn-primary");
     document.querySelectorAll(".tab-panel").forEach((p) => p.classList.add("hidden"));
     document.getElementById(btn.dataset.tab).classList.remove("hidden");
+    if (btn.dataset.tab === "tab-colleagues") loadTeacherColleagues(state.selectedTeacherSpecialty);
+    if (btn.dataset.tab === "tab-groups") loadTeacherGroups();
   });
 });
 
