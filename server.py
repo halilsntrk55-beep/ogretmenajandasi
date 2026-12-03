@@ -1901,9 +1901,9 @@ class AppHandler(BaseHTTPRequestHandler):
             if not name or len(name) > 120:
                 conn.close()
                 return self.send_json(400, {"error": "Ad soyad 1-120 karakter olmalıdır."})
-            if not re.fullmatch(r"[A-Za-z0-9_.-]{3,32}", username):
+            if not username or len(username) > 64 or any(ord(char) < 32 or ord(char) == 127 for char in username):
                 conn.close()
-                return self.send_json(400, {"error": "Kullanıcı adı 3-32 karakter olmalı; harf, rakam, nokta, tire ve alt çizgi kullanabilirsiniz."})
+                return self.send_json(400, {"error": "Kullanıcı adı 1-64 karakter olmalıdır."})
             if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
                 conn.close()
                 return self.send_json(400, {"error": "Geçerli bir e-posta adresi girin."})
