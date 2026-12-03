@@ -132,6 +132,10 @@
     <!-- Teacher Dashboard -->
     <section id="teacher-view" class="hidden">
       <div id="reminder-banner" class="alert alert-warning hidden" aria-live="polite"></div>
+      <div id="friend-request-notification" class="friend-request-notification hidden" role="status" aria-live="polite">
+        <span id="friend-request-notification-text"></span>
+        <button class="btn btn-primary btn-sm" type="button" onclick="openFriendRequests()">İstekleri Gör</button>
+      </div>
       <div class="teacher-dashboard-heading header-inner"><h1>Öğretmen Paneli</h1><button id="print-current-btn" class="btn btn-secondary" type="button">Yazdır / PDF</button></div>
       <nav class="nav-links dashboard-tabs" aria-label="Öğretmen paneli menüsü">
         <button class="btn btn-primary tab-btn" data-tab="tab-classes" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#users"></use></svg> Sınıflar</button>

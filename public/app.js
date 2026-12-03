@@ -22,6 +22,8 @@ const state = {
   selectedCalendarDate: "",
   siteSearchTimer: null,
   siteSearchSeq: 0,
+  friendRequestIds: null,
+  friendRequestPoll: null,
 };
 
 const mebCalendarItems = [
@@ -202,6 +204,7 @@ async function checkAuth() {
       loadTeacherContent(me.id);
       fillProfileForm(me);
       loadTeacherFriendRequests();
+      if (!state.friendRequestPoll) state.friendRequestPoll = setInterval(loadTeacherFriendRequests, 30000);
       updateLimitBanner();
       loadClasses();
       loadSchedule();
@@ -415,9 +418,24 @@ async function loadTeacherFriendRequests() {
   if (!root || state.user?.role !== "teacher") return;
   try {
     const data = await api("/api/teacher-friend-requests");
+    const requestIds = data.requests.map((teacher) => Number(teacher.id));
+    if (state.friendRequestIds !== null) {
+      const newRequests = requestIds.filter((id) => !state.friendRequestIds.includes(id));
+      if (newRequests.length) showAlert(newRequests.length === 1 ? "Yeni bir arkadaşlık isteğiniz var." : `${newRequests.length} yeni arkadaşlık isteğiniz var.`, "success");
+    }
+    state.friendRequestIds = requestIds;
+    const notification = document.getElementById("friend-request-notification");
+    const notificationText = document.getElementById("friend-request-notification-text");
+    notificationText.textContent = requestIds.length === 1 ? "Yeni bir arkadaşlık isteğiniz var." : `${requestIds.length} bekleyen arkadaşlık isteğiniz var.`;
+    notification.classList.toggle("hidden", requestIds.length === 0);
     root.innerHTML = data.requests.length ? data.requests.map((teacher) => `<div class="teacher-friend-request"><div><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.specialty || "Öğretmen")}</small></div><button class="btn btn-primary btn-sm" type="button" onclick="respondTeacherFriendRequest(${teacher.id},'accept')">Kabul Et</button><button class="btn btn-secondary btn-sm" type="button" onclick="respondTeacherFriendRequest(${teacher.id},'decline')">Reddet</button></div>`).join("") : "<p class='text-secondary'>Bekleyen arkadaşlık isteği yok.</p>";
   } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
 }
+
+window.openFriendRequests = () => {
+  document.querySelector('.tab-btn[data-tab="tab-profile"]')?.click();
+  document.getElementById("teacher-friend-requests")?.scrollIntoView({ behavior: "smooth", block: "center" });
+};
 
 document.getElementById("teacher-profile-close").addEventListener("click", () => document.getElementById("teacher-profile-dialog").close());
 
