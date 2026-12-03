@@ -17,6 +17,23 @@ const state = {
   teacherContentFavorites: [],
 };
 
+const introVideoBackdrop = document.getElementById("intro-video-backdrop");
+const introVideoClose = document.getElementById("intro-video-close");
+const introVideo = document.getElementById("intro-video");
+
+function closeIntroVideo() {
+  if (!introVideoBackdrop) return;
+  introVideoBackdrop.classList.add("hidden");
+  if (introVideo) introVideo.pause();
+}
+
+introVideoClose?.addEventListener("click", closeIntroVideo);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && introVideoBackdrop && !introVideoBackdrop.classList.contains("hidden")) {
+    closeIntroVideo();
+  }
+});
+
 const teacherContentItems = [
   { id: "weekly-planning", category: "Planlama", title: "Haftalık planı yıllık plana bağlama", summary: "Yıllık çerçevedeki hedefleri uygulanabilir haftalık adımlara dönüştürün.", minutes: 4, steps: ["Bu hafta ele alınacak öğrenme çıktısını ve ön koşul bilgileri belirleyin.", "Ders saatlerini yeni öğrenme, uygulama ve tekrar için paylaştırın.", "Her hafta için gözlenebilir bir öğrenme kanıtı seçin.", "Gerçekleşmeyen kazanımları ve sınıf ihtiyaçlarını bir sonraki haftaya aktarın.", "Resmî taslak planı ve okul zümre kararlarını birlikte kontrol edin."], tool: "lesson_plan", toolLabel: "Ders planı oluştur" },
   { id: "daily-lesson", category: "Planlama", title: "Kısa ve uygulanabilir günlük ders planı", summary: "Ders hedefi, etkinlik ve değerlendirme arasındaki bağı kurun.", minutes: 3, steps: ["Ders sonunda öğrencinin ne yapabileceğini tek cümleyle yazın.", "Ön bilgiyi yoklayan kısa bir başlangıç sorusu seçin.", "Model olma, rehberli uygulama ve bağımsız denemeyi sıraya koyun.", "Farklı hızlarda ilerleyen öğrenciler için ek destek ve genişletme görevi hazırlayın.", "Çıkış sorusu veya ürün kontrolüyle hedefe ulaşılıp ulaşılmadığını görün."], tool: "lesson_plan", toolLabel: "Ders planı üret" },
