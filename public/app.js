@@ -494,7 +494,23 @@ document.getElementById("direct-message-form").addEventListener("submit", async 
   try {
     await api("/api/teacher-messages", "POST", { teacher_id: state.currentMessageTeacherId, content });
     input.value = "";
-    await loadTeacherConversation(state.currentMessageTeacherId);
+    const thread = document.getElementById("direct-message-thread");
+    if (thread) {
+      if (!thread.querySelector(".direct-message-row")) thread.replaceChildren();
+      const row = document.createElement("div");
+      row.className = "direct-message-row own";
+      const bubble = document.createElement("div");
+      bubble.className = "direct-message-bubble";
+      bubble.append(document.createTextNode(content));
+      const timestamp = document.createElement("small");
+      timestamp.textContent = new Date().toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
+      bubble.append(timestamp);
+      row.append(bubble);
+      thread.append(row);
+      thread.scrollTop = thread.scrollHeight;
+    }
+    showAlert("Mesajınız gönderildi.", "success");
+    loadTeacherConversations(false);
   } catch (error) { showAlert(error.message, "error"); }
   finally { button.disabled = false; }
 });

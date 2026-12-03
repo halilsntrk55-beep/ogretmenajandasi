@@ -1935,14 +1935,34 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"error": "Kendinize mesaj gönderemezsiniz."})
             if not content or len(content) > 2000:
                 return self.send_json(400, {"error": "Mesaj 1–2000 karakter arasında olmalıdır."})
-            conn = get_db()
-            teacher = conn.execute("SELECT id FROM users WHERE id = ? AND role = 'teacher' AND status = 'approved'", (teacher_id,)).fetchone()
-            if not teacher:
-                conn.close()
-                return self.send_json(404, {"error": "Öğretmen bulunamadı."})
-            created_at = datetime.now().isoformat()
-            conn.execute("INSERT INTO direct_messages (sender_id, recipient_id, content, created_at) VALUES (?, ?, ?, ?)", (sess["user_id"], teacher_id, content, created_at))
-            conn.commit()
+            conn = None
+            try:
+                conn = get_db()
+                teacher = conn.execute("SELECT id FROM users WHERE id = ? AND role = 'teacher' AND status = 'approved'", (teacher_id,)).fetchone()
+                if not teacher:
+                    conn.close()
+                    return self.send_json(404, {"error": "Öğretmen bulunamadı."})
+                created_at = datetime.now().isoformat()
+                conn.execute("INSERT INTO direct_messages (sender_id, recipient_id, content, created_at) VALUES (?, ?, ?, ?)", (sess["user_id"], teacher_id, content, created_at))
+                conn.commit()
+            except Exception as error:
+                if conn is not None:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        pass
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+                diagnostic = getattr(error, "diag", None)
+                print(
+                    "Teacher direct message save failed: "
+                    f"type={type(error).__name__} "
+                    f"sqlstate={getattr(error, 'sqlstate', None)} "
+                    f"constraint={getattr(diagnostic, 'constraint_name', None)}"
+                )
+                return self.send_json(500, {"error": "Mesaj gönderilemedi. Lütfen tekrar deneyin."})
             conn.close()
             return self.send_json(201, {"message": "Mesaj gönderildi."})
 

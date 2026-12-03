@@ -393,7 +393,7 @@ a {
 }
 .site-header .nav-links { flex-wrap:nowrap; justify-content:flex-end; gap:8px; min-width:0; }
 .site-header .brand { white-space:nowrap; }
-.brand-wrap { display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
+.brand-wrap { position:relative; display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
 .brand-shortcuts { display:flex; gap:6px; }
 .brand-shortcuts .btn { min-height:24px; padding:2px 8px; font-size:11px; line-height:1.2; border-radius:6px; }
 .site-header .site-search { width:100%; max-width:500px; min-width:0; margin:0 auto; }
