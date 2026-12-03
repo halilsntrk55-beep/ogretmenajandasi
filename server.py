@@ -468,6 +468,15 @@ def init_db(seed_admin=True):
             PRIMARY KEY (follower_id, followed_id),
             CHECK (follower_id <> followed_id)
         )""",
+        """CREATE TABLE IF NOT EXISTS teacher_friendships (
+            requester_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted')),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (requester_id, recipient_id),
+            CHECK (requester_id <> recipient_id)
+        )""",
         """CREATE TABLE IF NOT EXISTS app_migrations (
             name TEXT PRIMARY KEY,
             applied_at TEXT NOT NULL
@@ -920,6 +929,51 @@ class AppHandler(BaseHTTPRequestHandler):
             ).fetchall()]
             conn.close()
             return self.send_json(200, {"teachers": teachers, "topics": topics})
+
+        friend_requests_match = path == "/api/teacher-friend-requests"
+        if friend_requests_match:
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            conn = get_db()
+            rows = conn.execute(
+                """SELECT f.requester_id AS id, u.name, u.username, u.specialty, u.profile_image, f.created_at
+                   FROM teacher_friendships f JOIN users u ON u.id = f.requester_id
+                   WHERE f.recipient_id = ? AND f.status = 'pending' AND u.role = 'teacher' AND u.status = 'approved'
+                   ORDER BY f.created_at DESC""", (sess["user_id"],),
+            ).fetchall()
+            conn.close()
+            return self.send_json(200, {"requests": [dict(row) for row in rows]})
+
+        teacher_profile_match = re.fullmatch(r"/api/teachers/(\d+)/profile", path)
+        if teacher_profile_match:
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            teacher_id = int(teacher_profile_match.group(1))
+            conn = get_db()
+            teacher = conn.execute(
+                "SELECT id, name, username, specialty, institution, profile_image FROM users WHERE id = ? AND role = 'teacher' AND status = 'approved'",
+                (teacher_id,),
+            ).fetchone()
+            if not teacher:
+                conn.close()
+                return self.send_json(404, {"error": "Öğretmen bulunamadı."})
+            following = bool(conn.execute("SELECT 1 FROM teacher_follows WHERE follower_id = ? AND followed_id = ?", (sess["user_id"], teacher_id)).fetchone())
+            relation = conn.execute(
+                "SELECT requester_id, recipient_id, status FROM teacher_friendships WHERE (requester_id = ? AND recipient_id = ?) OR (requester_id = ? AND recipient_id = ?)",
+                (sess["user_id"], teacher_id, teacher_id, sess["user_id"]),
+            ).fetchone()
+            friendship_status = "none"
+            if relation:
+                if relation["status"] == "accepted":
+                    friendship_status = "friends"
+                elif relation["requester_id"] == sess["user_id"]:
+                    friendship_status = "pending_sent"
+                else:
+                    friendship_status = "pending_received"
+            conn.close()
+            return self.send_json(200, {"teacher": dict(teacher), "is_following": following, "friendship_status": friendship_status})
 
         teacher_events_match = re.fullmatch(r"/api/teachers/(\d+)/events", path)
         if teacher_events_match:
@@ -1428,6 +1482,37 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.commit()
             conn.close()
             return self.send_json(200, {"is_following": True, "message": "Öğretmeni takip ediyorsunuz."})
+
+        if path == "/api/teachers/friends":
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            try:
+                teacher_id = int(data.get("teacher_id"))
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "Geçerli bir öğretmen seçin."})
+            if teacher_id == sess["user_id"]:
+                return self.send_json(400, {"error": "Kendinize arkadaşlık isteği gönderemezsiniz."})
+            conn = get_db()
+            teacher = conn.execute("SELECT id FROM users WHERE id = ? AND role = 'teacher' AND status = 'approved'", (teacher_id,)).fetchone()
+            if not teacher:
+                conn.close()
+                return self.send_json(404, {"error": "Öğretmen bulunamadı."})
+            now = datetime.now().isoformat()
+            reverse = conn.execute("SELECT status FROM teacher_friendships WHERE requester_id = ? AND recipient_id = ?", (teacher_id, sess["user_id"])).fetchone()
+            own = conn.execute("SELECT status FROM teacher_friendships WHERE requester_id = ? AND recipient_id = ?", (sess["user_id"], teacher_id)).fetchone()
+            if reverse and reverse["status"] == "pending":
+                conn.execute("UPDATE teacher_friendships SET status = 'accepted', updated_at = ? WHERE requester_id = ? AND recipient_id = ?", (now, teacher_id, sess["user_id"]))
+                status, message = "friends", "Gelen arkadaşlık isteği kabul edildi."
+            elif own and own["status"] == "accepted" or reverse and reverse["status"] == "accepted":
+                status, message = "friends", "Zaten arkadaşsınız."
+            elif own:
+                status, message = "pending_sent", "Arkadaşlık isteğiniz zaten gönderilmiş."
+            else:
+                conn.execute("INSERT INTO teacher_friendships (requester_id, recipient_id, status, created_at, updated_at) VALUES (?, ?, 'pending', ?, ?)", (sess["user_id"], teacher_id, now, now))
+                status, message = "pending_sent", "Arkadaşlık isteği gönderildi."
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"friendship_status": status, "message": message})
 
         if path == "/api/links":
             title = (data.get("title") or "").strip()
@@ -2013,6 +2098,28 @@ class AppHandler(BaseHTTPRequestHandler):
         data = self.read_json_body()
         conn = get_db()
 
+        friend_action_match = re.fullmatch(r"/api/teachers/friends/(\d+)", path)
+        if friend_action_match:
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            teacher_id = int(friend_action_match.group(1))
+            action = data.get("action")
+            if action not in ("accept", "decline"):
+                conn.close()
+                return self.send_json(400, {"error": "Geçerli bir istek işlemi seçin."})
+            incoming = conn.execute("SELECT 1 FROM teacher_friendships WHERE requester_id = ? AND recipient_id = ? AND status = 'pending'", (teacher_id, sess["user_id"])).fetchone()
+            if not incoming:
+                conn.close()
+                return self.send_json(404, {"error": "Bekleyen arkadaşlık isteği bulunamadı."})
+            if action == "accept":
+                conn.execute("UPDATE teacher_friendships SET status = 'accepted', updated_at = ? WHERE requester_id = ? AND recipient_id = ?", (datetime.now().isoformat(), teacher_id, sess["user_id"]))
+            else:
+                conn.execute("DELETE FROM teacher_friendships WHERE requester_id = ? AND recipient_id = ?", (teacher_id, sess["user_id"]))
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Arkadaşlık isteği kabul edildi." if action == "accept" else "Arkadaşlık isteği reddedildi."})
+
         if path.startswith("/api/parent-meetings/"):
             if sess["role"] != "teacher":
                 conn.close()
@@ -2254,7 +2361,14 @@ class AppHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         conn = get_db()
 
-        if path.startswith("/api/teachers/follow/"):
+        friend_remove_match = re.fullmatch(r"/api/teachers/friends/(\d+)", path)
+        if friend_remove_match:
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            teacher_id = int(friend_remove_match.group(1))
+            conn.execute("DELETE FROM teacher_friendships WHERE (requester_id = ? AND recipient_id = ?) OR (requester_id = ? AND recipient_id = ?)", (sess["user_id"], teacher_id, teacher_id, sess["user_id"]))
+        elif path.startswith("/api/teachers/follow/"):
             if sess["role"] != "teacher":
                 conn.close()
                 return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})

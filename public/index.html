@@ -541,6 +541,9 @@
           </div>
           <button class="btn btn-primary" type="submit">Profili Kaydet</button>
         </form>
+        <hr>
+        <h3>Arkadaşlık İstekleri</h3>
+        <div id="teacher-friend-requests"><p class="text-secondary">İstekler yükleniyor…</p></div>
       </section>
     </section>
 
@@ -588,6 +591,11 @@
       <p>Öğretmen Ajandası &copy; 2026 &mdash; Güvenlik, Kullanıcı, Limit ve Tasarım Protokollerine uygun olarak geliştirilmiştir.</p>
     </div>
   </footer>
+
+  <dialog id="teacher-profile-dialog" class="teacher-profile-dialog" aria-labelledby="teacher-profile-title">
+    <div class="teacher-profile-dialog-header"><h2 id="teacher-profile-title">Öğretmen Profili</h2><button id="teacher-profile-close" type="button" class="btn btn-secondary" aria-label="Profili kapat">×</button></div>
+    <div id="teacher-profile-content"></div>
+  </dialog>
 
   <!-- KVKK Notice Confirmation -->
   <div id="consent-backdrop" class="consent-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="consent-title">
