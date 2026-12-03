@@ -274,10 +274,10 @@ function initTheme() {
   const palette = localStorage.getItem("oa_palette") || "terracotta";
   document.documentElement.dataset.theme = enabled ? "dark" : "light";
   document.documentElement.dataset.accent = palette;
-  const button = document.getElementById("theme-toggle");
-  button.textContent = enabled ? "Açık Tema" : "Karanlık Mod";
-  button.setAttribute("aria-pressed", String(enabled));
-  document.getElementById("theme-palette").value = palette;
+  document.querySelectorAll(".theme-clover-leaf").forEach((button) => {
+    const choice = button.dataset.themeChoice;
+    button.setAttribute("aria-pressed", String(choice === (enabled ? "dark" : palette)));
+  });
 }
 
 function loadTeacherContent(userId) {
@@ -803,14 +803,21 @@ document.getElementById("teacher-content-grid").addEventListener("click", (event
   }
 });
 
-document.getElementById("theme-toggle").addEventListener("click", () => {
-  const enabled = document.documentElement.dataset.theme !== "dark";
-  localStorage.setItem("oa_theme", enabled ? "dark" : "light");
-  initTheme();
+document.querySelectorAll(".theme-clover-leaf").forEach((button) => {
+  button.addEventListener("click", () => {
+    const choice = button.dataset.themeChoice;
+    if (choice === "dark") {
+      localStorage.setItem("oa_theme", "dark");
+    } else {
+      localStorage.setItem("oa_theme", "light");
+      localStorage.setItem("oa_palette", choice);
+    }
+    initTheme();
+  });
 });
 
-document.getElementById("theme-palette").addEventListener("change", (event) => {
-  localStorage.setItem("oa_palette", event.target.value);
+/* Keep the active choice in sync after the browser restores the page. */
+window.addEventListener("pageshow", () => {
   initTheme();
 });
 

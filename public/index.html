@@ -43,8 +43,12 @@
         <button id="nav-register-btn" class="btn btn-primary hidden" type="button">Kayıt Ol</button>
         <span id="nav-user-name" class="nav-user-name hidden"></span>
         <span id="nav-moderator-badge" class="moderator-badge hidden">MODERATÖR</span>
-        <button id="theme-toggle" class="btn btn-secondary" type="button" aria-pressed="false">Karanlık Mod</button>
-        <label class="theme-palette-label" for="theme-palette">Renk</label><select id="theme-palette" class="form-control theme-palette-select" aria-label="Tema rengi"><option value="terracotta">Kiremit</option><option value="olive">Zeytin</option><option value="rose">Gül kurusu</option></select>
+        <div class="theme-clover" role="group" aria-label="Site renk teması">
+          <button class="theme-clover-leaf" type="button" data-theme-choice="terracotta" aria-pressed="false">Kiremit</button>
+          <button class="theme-clover-leaf" type="button" data-theme-choice="olive" aria-pressed="false">Zeytin</button>
+          <button class="theme-clover-leaf" type="button" data-theme-choice="rose" aria-pressed="false">Gül kurusu</button>
+          <button class="theme-clover-leaf" type="button" data-theme-choice="dark" aria-pressed="false">Karanlık Mod</button>
+        </div>
         <button id="nav-logout-btn" class="btn btn-secondary hidden" type="button">Çıkış Yap</button>
       </nav>
     </div>
