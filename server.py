@@ -49,10 +49,8 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "")
 if DATABASE_URL.startswith("prisma+postgres://"):
     DATABASE_URL = DATABASE_URL.replace("prisma+postgres://", "postgres://", 1)
 
-# In-memory stores for CAPTCHA, Rate Limiting, and Brute Force
+# In-memory CAPTCHA store; request throttling and login lockouts are persisted in Postgres.
 CAPTCHAS = {}          # captcha_id -> {answer, expires_at}
-RATE_LIMITS = {}       # ip -> [timestamps]
-FAILED_LOGINS = {}     # key (ip/email) -> {count, locked_until}
 
 SESSION_TIMEOUT_SEC = 1800  # 30 minutes auto-logout
 
@@ -180,6 +178,13 @@ def init_db(seed_admin=True):
             csrf_token TEXT NOT NULL,
             expires_at DOUBLE PRECISION NOT NULL
         )""",
+        """CREATE TABLE IF NOT EXISTS api_rate_limits (
+            bucket_key TEXT PRIMARY KEY,
+            window_started_at DOUBLE PRECISION NOT NULL,
+            attempt_count INTEGER NOT NULL DEFAULT 0,
+            blocked_until DOUBLE PRECISION NOT NULL DEFAULT 0,
+            updated_at DOUBLE PRECISION NOT NULL
+        )""",
         """CREATE TABLE IF NOT EXISTS user_links (
             id SERIAL PRIMARY KEY,
             teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -257,6 +262,58 @@ def reset_user_limits_if_needed(conn, user):
     return tokens_remaining, ai_used_today
 
 
+def increment_rate_limit(bucket_key, now, window_seconds, lock_after=0, lock_seconds=0):
+    conn = get_db()
+    try:
+        row = conn.execute(
+            """INSERT INTO api_rate_limits
+               (bucket_key, window_started_at, attempt_count, blocked_until, updated_at)
+               VALUES (?, ?, 1, 0, ?)
+               ON CONFLICT (bucket_key) DO UPDATE SET
+                 window_started_at = CASE
+                   WHEN EXCLUDED.window_started_at - api_rate_limits.window_started_at >= ?
+                   THEN EXCLUDED.window_started_at ELSE api_rate_limits.window_started_at END,
+                 attempt_count = CASE
+                   WHEN EXCLUDED.window_started_at - api_rate_limits.window_started_at >= ?
+                   THEN 1 ELSE api_rate_limits.attempt_count + 1 END,
+                 blocked_until = CASE
+                   WHEN EXCLUDED.window_started_at - api_rate_limits.window_started_at >= ? THEN 0
+                   WHEN ? > 0 AND api_rate_limits.attempt_count + 1 >= ?
+                   THEN EXCLUDED.updated_at + ? ELSE api_rate_limits.blocked_until END,
+                 updated_at = EXCLUDED.updated_at
+               RETURNING attempt_count, blocked_until""",
+            (bucket_key, now, now, window_seconds, window_seconds, window_seconds,
+             lock_after, lock_after, lock_seconds),
+        ).fetchone()
+        if secrets.randbelow(100) == 0:
+            conn.execute("DELETE FROM api_rate_limits WHERE updated_at < ?", (now - 86400,))
+        conn.commit()
+        return dict(row)
+    finally:
+        conn.close()
+
+
+def login_locked_until(bucket_key):
+    conn = get_db()
+    try:
+        row = conn.execute(
+            "SELECT blocked_until FROM api_rate_limits WHERE bucket_key = ?",
+            (bucket_key,),
+        ).fetchone()
+        return row["blocked_until"] if row else 0
+    finally:
+        conn.close()
+
+
+def clear_login_limit(bucket_key):
+    conn = get_db()
+    try:
+        conn.execute("DELETE FROM api_rate_limits WHERE bucket_key = ?", (bucket_key,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
 class AppHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass  # Keep console clean
@@ -273,12 +330,13 @@ class AppHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def check_rate_limit(self):
+        if not urlparse(self.path).path.startswith("/api/"):
+            return True
         ip = self.client_address[0]
         now = time.time()
-        timestamps = [t for t in RATE_LIMITS.get(ip, []) if now - t < 60]
-        timestamps.append(now)
-        RATE_LIMITS[ip] = timestamps
-        if len(timestamps) > 120:
+        ip_hash = hashlib.sha256(ip.encode("utf-8")).hexdigest()
+        rate = increment_rate_limit(f"request:{ip_hash}", now, 60)
+        if rate["attempt_count"] > 120:
             self.send_json(429, {"error": "Çok fazla istek gönderdiniz. Lütfen bir dakika bekleyin."})
             return False
         return True
@@ -515,9 +573,9 @@ class AppHandler(BaseHTTPRequestHandler):
             password = data.get("password") or ""
             is_admin_portal = bool(data.get("admin_portal", False))
 
-            lock_key = f"{ip}:{email}"
-            fail_info = FAILED_LOGINS.get(lock_key, {"count": 0, "locked_until": 0})
-            if time.time() < fail_info["locked_until"]:
+            lock_key = hashlib.sha256(f"{ip}:{email}".encode("utf-8")).hexdigest()
+            login_bucket = f"login:{lock_key}"
+            if time.time() < login_locked_until(login_bucket):
                 return self.send_json(429, {"error": "Çok fazla hatalı deneme. Hesap geçici olarak kilitlendi."})
 
             conn = get_db()
@@ -528,10 +586,7 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.close()
 
             if not user or not verify_password(password, user["password_hash"]):
-                fail_info["count"] += 1
-                if fail_info["count"] >= 5:
-                    fail_info["locked_until"] = time.time() + 300
-                FAILED_LOGINS[lock_key] = fail_info
+                increment_rate_limit(login_bucket, time.time(), 300, lock_after=5, lock_seconds=300)
                 log_audit(None, email, "LOGIN_FAILED", "Hatalı giriş denemesi", ip)
                 return self.send_json(401, {"error": "E-posta veya şifre hatalı."})
 
@@ -542,7 +597,7 @@ class AppHandler(BaseHTTPRequestHandler):
             if user["role"] != "admin" and user["status"] != "approved":
                 return self.send_json(403, {"error": f"Hesap durumunuz: {user['status']}. Yönetici onayı gereklidir."})
 
-            FAILED_LOGINS.pop(lock_key, None)
+            clear_login_limit(login_bucket)
 
             token = secrets.token_hex(24)
             csrf = secrets.token_hex(16)
@@ -784,6 +839,8 @@ class AppHandler(BaseHTTPRequestHandler):
         self.send_json(404, {"error": "Bilinmeyen uç nokta."})
 
     def do_PUT(self):
+        if not self.check_rate_limit():
+            return
         sess = self.get_session()
         if not sess or not self.verify_csrf(sess):
             return self.send_json(401, {"error": "Yetkisiz işlem."})
@@ -896,6 +953,8 @@ class AppHandler(BaseHTTPRequestHandler):
         self.send_json(404, {"error": "Bulunamadı."})
 
     def do_DELETE(self):
+        if not self.check_rate_limit():
+            return
         sess = self.get_session()
         if not sess or not self.verify_csrf(sess):
             return self.send_json(401, {"error": "Yetkisiz işlem."})
