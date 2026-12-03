@@ -223,11 +223,12 @@
       <div id="tab-ai" class="tab-panel grid-12 hidden">
         <div class="col-6 card">
           <h2>AI Ders &amp; Sınıf Analizi</h2>
-          <p class="text-secondary">Günde 1 kez sınıfınız veya ders planınız hakkında yapay zekâ önerisi alabilirsiniz.</p>
+          <p class="text-secondary">Günde 1 kez sınıfınız veya ders planınız hakkında Gemini destekli öneri alabilirsiniz.</p>
           <form id="ai-form">
             <div class="form-group">
               <label class="form-label" for="ai-topic">Analiz Konusu</label>
               <textarea class="form-control" id="ai-topic" required placeholder="Örn: 5-A sınıfı matematik dersi katılım artırma"></textarea>
+              <p class="text-secondary">Yazdığınız konu Google Gemini'ye gönderilir ve analiz kaydı yönetici panelinde tutulur. Öğrenci adı veya kişisel bilgi girmeyin.</p>
             </div>
             <button class="btn btn-primary" type="submit">Analiz Oluştur</button>
           </form>
@@ -310,10 +311,10 @@
   <div id="consent-backdrop" class="consent-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="consent-title">
     <div class="consent-modal">
       <h2 id="consent-title">Gizlilik ve Çerez Tercihleri</h2>
-      <p>Bu platform, oturum güvenliği ve temel işlevler için yalnızca zorunlu yerel depolama kullanır. Üçüncü taraf izleme veya harici yazı tipi hizmeti kullanılmaz.</p>
+      <p>Oturum güvenliği için zorunlu yerel depolama kullanılır; üçüncü taraf izleme veya harici yazı tipi hizmeti yoktur. Yapay zekâ analizinde yazdığınız konu Google Gemini'ye gönderilir; konu ve yanıt analiz kayıtlarında yönetici panelinde saklanır. Öğrenci adı veya kişisel bilgi girmeyin.</p>
       <label class="checkbox-row">
         <input type="checkbox" id="consent-check">
-        <span>Aydınlatma Metnini okudum ve zorunlu oturum depolamasını kabul ediyorum.</span>
+        <span>Aydınlatma metnini okudum; oturum depolaması ve AI analiz verilerinin işlenmesi hakkında bilgilendirildim.</span>
       </label>
       <div style="margin-top: 16px;">
         <button id="consent-accept-btn" class="btn btn-primary" type="button" disabled>Kaydet ve Devam Et</button>

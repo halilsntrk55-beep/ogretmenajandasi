@@ -9,6 +9,8 @@ import re
 from datetime import datetime, date
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 import mimetypes
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -309,6 +311,65 @@ def clear_login_limit(bucket_key):
     conn = get_db()
     try:
         conn.execute("DELETE FROM api_rate_limits WHERE bucket_key = ?", (bucket_key,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+class GeminiAPIError(Exception):
+    def __init__(self, status_code=None):
+        self.status_code = status_code
+
+
+def generate_gemini_analysis(topic, api_key):
+    model = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
+    payload = {
+        "systemInstruction": {
+            "parts": [{
+                "text": (
+                    "Türkçe yanıt veren bir öğretmen asistanısın. Öğretmenin sınıf veya ders "
+                    "konusuna göre uygulanabilir, kapsayıcı ve yaş düzeyine uygun öneriler ver. "
+                    "Tanı koyma; öğrenciler hakkında kesin yargılardan kaçın. Yanıtı kısa başlıklar "
+                    "ve maddelerle düzenle."
+                )}
+            ]
+        },
+        "contents": [{"role": "user", "parts": [{"text": topic}]}],
+        "generationConfig": {"temperature": 0.5, "maxOutputTokens": 1000},
+    }
+    request = Request(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=15) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        raise GeminiAPIError(exc.code) from None
+    except (URLError, TimeoutError):
+        raise GeminiAPIError() from None
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise GeminiAPIError() from None
+
+    candidates = data.get("candidates") or []
+    if not candidates:
+        raise GeminiAPIError()
+    parts = (candidates[0].get("content") or {}).get("parts") or []
+    analysis = "\n".join(part.get("text", "") for part in parts if part.get("text")).strip()
+    if not analysis:
+        raise GeminiAPIError()
+    return analysis
+
+
+def release_ai_reservation(user_id):
+    conn = get_db()
+    try:
+        conn.execute(
+            "UPDATE users SET ai_used_today = GREATEST(0, ai_used_today - 1) WHERE id = ? AND ai_reset_date = ?",
+            (user_id, date.today().isoformat()),
+        )
         conn.commit()
     finally:
         conn.close()
@@ -763,6 +824,16 @@ class AppHandler(BaseHTTPRequestHandler):
             topic = (data.get("topic") or "").strip()
             if not topic:
                 return self.send_json(400, {"error": "Analiz konusu girin."})
+            if len(topic) > 3000:
+                return self.send_json(400, {"error": "Analiz konusu en fazla 3000 karakter olabilir."})
+            api_key = (
+                os.environ.get("GEMINI_API_KEY")
+                or os.environ.get("Gemini_API_Key")
+                or os.environ.get("GOOGLE_API_KEY")
+            )
+            if not api_key:
+                return self.send_json(503, {"error": "AI servisi yapılandırılmamış. Vercel Gemini API anahtarını kontrol edin."})
+
             conn = get_db()
             user = conn.execute("SELECT * FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
             _, ai_used = reset_user_limits_if_needed(conn, user)
@@ -776,13 +847,37 @@ class AppHandler(BaseHTTPRequestHandler):
                 conn.close()
                 return self.send_json(429, {"error": "Günlük AI analiz limitiniz (1 adet) dolmuştur."})
 
-            analysis = (
-                f"AI Ders & Sınıf Analizi ('{topic}'):\n"
-                f"1. Öğrenci katılımını artırmak için 15 dakikalık etkileşimli grup çalışması önerilir.\n"
-                f"2. Takviminizdeki yaklaşan etkinliklerle paralel kısa bir değerlendirme etkinliği planlayabilirsiniz.\n"
-                f"3. Zorlanan öğrenciler için bireysel geri bildirim notları oluşturmanız tavsiye edilir."
-            )
-            conn.execute("UPDATE users SET ai_used_today = ai_used_today + 1 WHERE id = ?", (sess["user_id"],))
+            reservation = conn.execute(
+                """UPDATE users SET ai_used_today = ai_used_today + 1
+                   WHERE id = ? AND ai_used_today < ai_daily_limit
+                   RETURNING ai_used_today""",
+                (sess["user_id"],),
+            ).fetchone()
+            if not reservation:
+                conn.execute(
+                    "INSERT INTO token_logs (user_id, amount, action, created_at) VALUES (?, 0, 'LIMIT_EXCEEDED_AI', ?)",
+                    (sess["user_id"], datetime.now().isoformat()),
+                )
+                conn.commit()
+                conn.close()
+                return self.send_json(429, {"error": "Günlük AI analiz limitiniz (1 adet) dolmuştur."})
+            conn.commit()
+            conn.close()
+
+            try:
+                analysis = generate_gemini_analysis(topic, api_key)
+            except GeminiAPIError as exc:
+                release_ai_reservation(sess["user_id"])
+                if exc.status_code == 429:
+                    return self.send_json(503, {"error": "Gemini kullanım sınırına ulaştı. Bir süre sonra tekrar deneyin."})
+                if exc.status_code in (401, 403):
+                    return self.send_json(503, {"error": "Gemini API anahtarı veya proje erişimi geçersiz."})
+                return self.send_json(502, {"error": "AI servisine ulaşılamadı. Lütfen tekrar deneyin."})
+            except Exception:
+                release_ai_reservation(sess["user_id"])
+                return self.send_json(502, {"error": "AI analizi tamamlanamadı. Lütfen tekrar deneyin."})
+
+            conn = get_db()
             conn.execute(
                 "INSERT INTO ai_logs (user_id, prompt_summary, response_text, created_at) VALUES (?, ?, ?, ?)",
                 (sess["user_id"], topic[:100], analysis, datetime.now().isoformat()),
