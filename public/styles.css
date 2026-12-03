@@ -1191,13 +1191,23 @@ main {
 .teacher-profile-summary h3, .teacher-profile-summary p { margin: 4px 0; }
 .teacher-profile-placeholder { width: 96px; height: 96px; display: grid; place-items: center; border-radius: 50%; background: var(--color-surface); color: var(--color-primary); font-size: 40px; font-weight: 700; }
 .teacher-profile-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
+.ai-contents-layout { display:grid; grid-template-columns:minmax(0, 1fr); gap:12px; align-content:start; }
+.ai-content-panel { min-width:0; padding:16px 20px; }
+.ai-content-panel > h2 { margin:0 0 10px; font-size:20px; }
+.ai-content-panel > p.text-secondary { margin:0 0 12px; }
+.ai-content-panel .form-group { margin-bottom:10px; }
+.ai-content-panel textarea.form-control { min-height:72px; }
+.ai-content-panel #teacher-ai-content-status { margin:8px 0 0; }
 .teacher-ai-content-row,.public-ai-content { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; padding:14px 0; border-bottom:1px solid var(--color-divider); }
+.teacher-ai-content-row { align-items:center; gap:16px; padding:10px 0; }
+.teacher-ai-content-row > div { flex:1 1 auto; min-width:0; }
+.teacher-ai-content-row .btn { flex:0 0 auto; }
 .contacts-list { display:grid; gap:8px; margin-top:16px; }
 .contact-card { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 20px; padding:14px 16px; border:1px solid var(--color-divider); border-radius:9px; background:var(--color-bg); }
 .contact-card > div { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
 .contact-card a { overflow-wrap:anywhere; color:var(--color-accent-dark); font-weight:650; }
 .contact-role { display:inline-flex; padding:3px 9px; border-radius:999px; background:var(--color-surface); color:var(--color-primary); font-size:12px; font-weight:700; }
-.teacher-ai-content-row h3,.public-ai-content h4 { margin:0 0 5px; color:var(--color-primary); font-size:16px; }
+.teacher-ai-content-row h3,.public-ai-content h4 { margin:0 0 3px; color:var(--color-primary); font-size:15px; }
 .teacher-ai-content-row a { display:inline-block; max-width:100%; overflow-wrap:anywhere; color:var(--color-accent-dark); }
 .teacher-ai-content-row p,.public-ai-content p { margin:6px 0 0; white-space:pre-wrap; }
 .public-ai-content { align-items:center; }
