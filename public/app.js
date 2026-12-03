@@ -14,6 +14,7 @@ const state = {
   events: [],
   editingEventId: null,
   usefulLinks: [],
+  profileRecords: [],
   editingUsefulLinkId: null,
   parentMeetingEditId: null,
   teacherContentFavorites: [],
@@ -232,6 +233,7 @@ async function checkAuth() {
       accountReviewBanner.classList.toggle("hidden", me.status !== "pending");
       loadTeacherContent(me.id);
       fillProfileForm(me);
+      loadTeacherProfileRecords();
       loadTeacherFriendRequests();
       loadTeacherFriends();
       loadTeacherConversations();
@@ -781,6 +783,54 @@ function fillProfileForm(user) {
   setProfilePhotoPreview(state.profileImageData);
 }
 
+const teacherProfileRecordModules = {
+  experience: { title: "Özgeçmiş", field: "Görev / görev unvanı", institution: "Kurum / görev yeri", description: "Görev ve deneyim özeti", placeholder: "Örn. Sınıf Öğretmeni" },
+  education: { title: "Eğitimler", field: "Okul / program", institution: "Üniversite / kurum", description: "Bölüm, derece veya açıklama", placeholder: "Örn. Eğitim Fakültesi" },
+  training: { title: "Hizmet İçi Eğitimler", field: "Eğitim adı", institution: "Düzenleyen kurum", description: "Eğitim içeriği veya kazanımları", placeholder: "Örn. Kapsayıcı Eğitim Kursu" },
+  career: { title: "Kariyer Basamakları", field: "Unvan / basamak", institution: "Kurum", description: "Atama veya unvan bilgisi", placeholder: "Örn. Uzman Öğretmen" },
+  certificate: { title: "Sertifika ve Belgeler", field: "Belge / sertifika adı", institution: "Veren kurum", description: "Belgeye ilişkin açıklama", placeholder: "Belge başlığı" },
+  award: { title: "Ödüller ve Başarılar", field: "Ödül / başarı", institution: "Veren kurum", description: "Kısa açıklama", placeholder: "Başarı veya ödül" },
+};
+
+async function loadTeacherProfileRecords(openCategory = "") {
+  const root = document.getElementById("teacher-profile-record-modules");
+  if (!root || state.user?.role !== "teacher") return;
+  try {
+    const data = await api("/api/profile-records");
+    state.profileRecords = data.records || [];
+    root.innerHTML = Object.entries(teacherProfileRecordModules).map(([category, config]) => {
+      const records = state.profileRecords.filter((item) => item.category === category);
+      return `<details class="teacher-profile-module" data-profile-module="${category}"${openCategory === category ? " open" : ""}><summary><span>${config.title}</span><small>${records.length} kayıt</small></summary><div class="teacher-profile-module-body"><form class="teacher-profile-record-form" data-profile-record-category="${category}"><div class="grid-12"><div class="form-group col-6"><label class="form-label" for="profile-record-title-${category}">${config.field}</label><input class="form-control" id="profile-record-title-${category}" name="title" maxlength="160" required placeholder="${config.placeholder}"></div><div class="form-group col-6"><label class="form-label" for="profile-record-institution-${category}">${config.institution}</label><input class="form-control" id="profile-record-institution-${category}" name="institution" maxlength="160"></div><div class="form-group col-6"><label class="form-label" for="profile-record-start-${category}">Başlangıç tarihi</label><input class="form-control" id="profile-record-start-${category}" name="start_date" type="date"></div><div class="form-group col-6"><label class="form-label" for="profile-record-end-${category}">Bitiş tarihi</label><input class="form-control" id="profile-record-end-${category}" name="end_date" type="date"></div><div class="form-group col-12"><label class="form-label" for="profile-record-description-${category}">${config.description}</label><textarea class="form-control" id="profile-record-description-${category}" name="description" maxlength="2000" rows="2"></textarea></div></div><button class="btn btn-primary btn-sm" type="submit">Kaydı Ekle</button></form><div class="teacher-profile-record-list">${records.length ? records.map((record) => {
+        const period = [record.start_date, record.end_date].filter(Boolean).map((value) => new Date(`${value}T00:00:00`).toLocaleDateString("tr-TR", { month: "short", year: "numeric" })).join(" – ") || "Tarih belirtilmemiş";
+        return `<article class="teacher-profile-record"><div><h4>${escapeHtml(record.title)}</h4><small>${escapeHtml([record.institution, period].filter(Boolean).join(" · "))}</small>${record.description ? `<p>${escapeHtml(record.description)}</p>` : ""}</div><button class="btn btn-danger btn-sm" type="button" aria-label="${escapeHtml(record.title)} kaydını sil" onclick="deleteTeacherProfileRecord(${record.id},'${category}')">Sil</button></article>`;
+      }).join("") : "<p class='text-secondary'>Bu bölümde henüz kayıt yok.</p>"}</div></div></details>`;
+    }).join("");
+  } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
+}
+
+document.getElementById("teacher-profile-record-modules").addEventListener("submit", async (event) => {
+  const form = event.target.closest("form[data-profile-record-category]");
+  if (!form) return;
+  event.preventDefault();
+  const values = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector("button[type=submit]");
+  button.disabled = true;
+  try {
+    const result = await api("/api/profile-records", "POST", { ...values, category: form.dataset.profileRecordCategory });
+    await loadTeacherProfileRecords(form.dataset.profileRecordCategory);
+    showAlert(result.message, "success");
+  } catch (error) { showAlert(error.message, "error"); }
+  finally { button.disabled = false; }
+});
+
+window.deleteTeacherProfileRecord = async (recordId, category) => {
+  try {
+    await api(`/api/profile-records/${recordId}`, "DELETE");
+    await loadTeacherProfileRecords(category);
+    showAlert("Özgeçmiş kaydı silindi.", "success");
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
 function setProfilePhotoPreview(src) {
   const preview = document.getElementById("profile-photo-preview");
   preview.src = src || "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" rx="64" fill="#C5C598"/><text x="64" y="82" text-anchor="middle" font-size="54" fill="#654D3E">Ö</text></svg>');
@@ -1112,6 +1162,7 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     document.getElementById(btn.dataset.tab).classList.remove("hidden");
     if (btn.dataset.tab === "tab-colleagues") loadTeacherColleagues(state.selectedTeacherSpecialty);
     if (btn.dataset.tab === "tab-groups") loadTeacherGroups();
+    if (btn.dataset.tab === "tab-profile") loadTeacherProfileRecords();
   });
 });
 

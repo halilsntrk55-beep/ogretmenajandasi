@@ -506,6 +506,18 @@ def init_db(seed_admin=True):
             PRIMARY KEY (group_id, teacher_id)
         )""",
         "CREATE INDEX IF NOT EXISTS teacher_group_members_teacher_idx ON teacher_group_members (teacher_id, group_id)",
+        """CREATE TABLE IF NOT EXISTS teacher_profile_records (
+            id SERIAL PRIMARY KEY,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            category TEXT NOT NULL CHECK (category IN ('experience', 'education', 'training', 'career', 'certificate', 'award')),
+            title TEXT NOT NULL,
+            institution TEXT NOT NULL DEFAULT '',
+            start_date TEXT NOT NULL DEFAULT '',
+            end_date TEXT NOT NULL DEFAULT '',
+            description TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX IF NOT EXISTS teacher_profile_records_owner_idx ON teacher_profile_records (teacher_id, category, start_date DESC, id DESC)",
         """CREATE TABLE IF NOT EXISTS app_migrations (
             name TEXT PRIMARY KEY,
             applied_at TEXT NOT NULL
@@ -972,6 +984,20 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"teachers": teachers, "topics": []})
             conn.close()
             return self.send_json(200, {"teachers": teachers, "topics": topics})
+
+        if path == "/api/profile-records":
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            conn = get_db()
+            rows = conn.execute(
+                """SELECT id, category, title, institution, start_date, end_date, description, created_at
+                   FROM teacher_profile_records WHERE teacher_id = ?
+                   ORDER BY CASE WHEN end_date = '' THEN start_date ELSE end_date END DESC, id DESC""",
+                (sess["user_id"],),
+            ).fetchall()
+            conn.close()
+            return self.send_json(200, {"records": [dict(row) for row in rows]})
 
         if path == "/api/teacher-colleagues":
             sess = self.get_session()
@@ -1660,6 +1686,38 @@ class AppHandler(BaseHTTPRequestHandler):
             return self.send_json(401, {"error": "Oturum süresi doldu."})
         if not self.verify_csrf(sess):
             return self.send_json(403, {"error": "CSRF doğrulaması başarısız."})
+
+        if path == "/api/profile-records":
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            category = str(data.get("category") or "").strip()
+            title = str(data.get("title") or "").strip()
+            institution = str(data.get("institution") or "").strip()
+            start_date = str(data.get("start_date") or "").strip()
+            end_date = str(data.get("end_date") or "").strip()
+            description = str(data.get("description") or "").strip()
+            allowed_categories = {"experience", "education", "training", "career", "certificate", "award"}
+            try:
+                if start_date:
+                    date.fromisoformat(start_date)
+                if end_date:
+                    date.fromisoformat(end_date)
+                if start_date and end_date and end_date < start_date:
+                    raise ValueError
+                if category not in allowed_categories or not title or len(title) > 160 or len(institution) > 160 or len(description) > 2000:
+                    raise ValueError
+            except ValueError:
+                return self.send_json(400, {"error": "Başlık, kategori, tarih ve açıklama uzunluklarını kontrol edin."})
+            conn = get_db()
+            conn.execute(
+                """INSERT INTO teacher_profile_records
+                   (teacher_id, category, title, institution, start_date, end_date, description, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (sess["user_id"], category, title, institution, start_date, end_date, description, datetime.now().isoformat()),
+            )
+            conn.commit()
+            conn.close()
+            return self.send_json(201, {"message": "Özgeçmiş kaydı eklendi."})
 
         if path == "/api/teacher-groups":
             if sess["role"] != "teacher":
@@ -2635,6 +2693,22 @@ class AppHandler(BaseHTTPRequestHandler):
             return self.send_json(401, {"error": "Yetkisiz işlem."})
         path = urlparse(self.path).path
         conn = get_db()
+
+        profile_record_match = re.fullmatch(r"/api/profile-records/(\d+)", path)
+        if profile_record_match:
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            deleted = conn.execute(
+                "DELETE FROM teacher_profile_records WHERE id = ? AND teacher_id = ?",
+                (int(profile_record_match.group(1)), sess["user_id"]),
+            )
+            if deleted.rowcount == 0:
+                conn.close()
+                return self.send_json(404, {"error": "Özgeçmiş kaydı bulunamadı."})
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Kayıt silindi."})
 
         group_member_remove_match = re.fullmatch(r"/api/teacher-groups/(\d+)/members/(\d+)", path)
         if group_member_remove_match:

@@ -1139,6 +1139,24 @@ main {
   border-top: 1px solid var(--color-divider);
   margin: var(--space-3) 0;
 }
+.teacher-resume-section { margin: 24px 0; }
+.teacher-resume-section > h3 { color: var(--color-primary); }
+.teacher-profile-module { margin: 10px 0; border: 1px solid var(--color-divider); border-radius: 10px; background: color-mix(in srgb, var(--color-bg) 86%, white); }
+.teacher-profile-module > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px; color: var(--color-primary); font-weight: 700; cursor: pointer; list-style: none; }
+.teacher-profile-module > summary::-webkit-details-marker { display: none; }
+.teacher-profile-module > summary::after { content: "+"; color: var(--color-accent-dark); font-size: 20px; line-height: 1; }
+.teacher-profile-module[open] > summary::after { content: "−"; }
+.teacher-profile-module > summary small { margin-left: auto; color: var(--color-text-secondary); font-size: 12px; font-weight: 500; }
+.teacher-profile-module-body { padding: 0 16px 16px; }
+.teacher-profile-record-form { padding: 14px; border: 1px solid var(--color-divider); border-radius: 8px; background: var(--color-bg); }
+.teacher-profile-record-form .grid-12 { gap: 12px; }
+.teacher-profile-record-form .form-group { margin-bottom: 4px; }
+.teacher-profile-record-list { margin-top: 10px; }
+.teacher-profile-record { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--color-divider); }
+.teacher-profile-record h4 { margin: 0 0 3px; color: var(--color-primary); font-size: 15px; }
+.teacher-profile-record small { color: var(--color-text-secondary); }
+.teacher-profile-record p { margin: 5px 0 0; font-size: 14px; white-space: pre-wrap; }
+.teacher-profile-record .btn { flex: 0 0 auto; }
 .teacher-profile-dialog {
   width: min(560px, calc(100vw - 28px));
   max-height: min(82vh, 760px);
