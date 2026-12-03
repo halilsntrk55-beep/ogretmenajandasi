@@ -1075,3 +1075,12 @@ main {
   gap: 8px;
   margin-bottom: 18px;
 }
+
+/* İkon Paketi (Lucide) */
+.nav-icon {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+  margin-right: 5px;
+  stroke-width: 2;
+}
