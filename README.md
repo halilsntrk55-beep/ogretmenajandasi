@@ -8,7 +8,8 @@
 - Yönetici onayından sonra öğretmen hesabına erişim
 - Sınıf, öğrenci, etkinlik ve takvim notlarını yönetme
 - Faydalı bağlantıları ekleme ve düzenleme
-- Günlük kullanım sınırına tabi Gemini destekli AI analizi
+- Aylık 1000 token bakiyesiyle Gemini destekli AI analizi (analiz başına 450 token)
+- Her yeni etkinlikte kazanılan 5 öğretmen puanı ve aylık öğretmen sıralaması
 - Yönetici panelinden kullanıcıları ve kullanım kayıtlarını yönetme
 
 ## Yerel çalıştırma
@@ -43,7 +44,7 @@ Tablolar ilk başlatmada oluşturulur. Yerel veritabanı kayıtlarını sıfırl
 
 ## Kullanım
 
-Öğretmen kayıt formundan e-posta ve parola ile başvurun. Yönetici onayından sonra giriş yapıp sınıf, öğrenci, etkinlik ve not kayıtlarınızı oluşturabilirsiniz. AI analizinde yazdığınız metin Google Gemini'ye gönderilir; konu özeti ve yanıt yönetici panelindeki AI kayıtlarında saklanır. Öğrenci adı veya kişisel bilgi girmeyin. Gemini anahtarı sunucu tarafında ortam değişkeni olarak tutulmalıdır.
+Öğretmen kayıt formundan e-posta ve parola ile başvurun. Yönetici onayından sonra giriş yapıp sınıf, öğrenci, etkinlik ve not kayıtlarınızı oluşturabilirsiniz. Her öğretmene ayda 1000 AI tokeni tanımlanır; her başarılı analiz 450 token düşürür. Kullanılmayan tokenler sonraki aya aktarılmaz. Yeni bir etkinlik eklemek token harcatmaz ve o ayın öğretmen puanına 5 puan ekler; etkinliği düzenlemek veya silmek puan kazandırmaz ya da puan düşürmez. AI analizinde yazdığınız metin Google Gemini'ye gönderilir; konu özeti ve yanıt yönetici panelindeki AI kayıtlarında saklanır. Öğrenci adı veya kişisel bilgi girmeyin. Gemini anahtarı sunucu tarafında ortam değişkeni olarak tutulmalıdır.
 
 ## Vercel dağıtımı
 

@@ -457,6 +457,70 @@ main {
 .dashboard-summary {
   align-items: stretch;
 }
+.teacher-leaderboard {
+  min-width: 0;
+  background: var(--color-surface);
+}
+.leaderboard-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.leaderboard-heading h2 { margin-bottom: 4px; }
+.leaderboard-heading p { margin: 0; text-transform: capitalize; }
+.leaderboard-own-score {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+.leaderboard-own-score strong {
+  color: var(--color-accent-dark);
+  font-size: 24px;
+}
+.teacher-leaderboard-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  padding: 0;
+  margin: var(--space-2) 0 0;
+  list-style: none;
+}
+.teacher-leaderboard-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-bg) 70%, white);
+}
+.teacher-leaderboard-list li.is-current-teacher {
+  outline: 2px solid var(--color-accent-soft);
+}
+.leaderboard-rank { color: var(--color-accent-dark); font-weight: 700; }
+.leaderboard-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.teacher-leaderboard-list li strong { flex: 0 0 auto; color: var(--color-primary); font-size: 13px; }
+.ai-token-balance {
+  margin: 0 0 var(--space-2);
+  padding: 14px 16px;
+  border: 1px solid var(--color-divider);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+.ai-token-balance > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ai-token-balance strong { color: var(--color-primary); }
+.ai-token-balance span { color: var(--color-accent-dark); font-size: 20px; font-weight: 700; }
+.ai-token-balance p { margin: 5px 0 0; }
 .teacher-dashboard-heading {
   display: flex;
   align-items: center;
@@ -512,6 +576,10 @@ main {
 .event-countdown-card h2 {
   font-size: 20px;
   margin-bottom: var(--space-1);
+}
+@media (max-width: 700px) {
+  .leaderboard-heading { align-items: flex-start; }
+  .teacher-leaderboard-list { grid-template-columns: 1fr; }
 }
 .event-countdown-viewport {
   height: 250px;

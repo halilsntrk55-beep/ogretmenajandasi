@@ -55,6 +55,9 @@ if DATABASE_URL.startswith("prisma+postgres://"):
 CAPTCHAS = {}          # captcha_id -> {answer, expires_at}
 
 SESSION_TIMEOUT_SEC = 1800  # 30 minutes auto-logout
+MONTHLY_TOKEN_GRANT = 1000
+AI_ANALYSIS_COST = 450
+EVENT_REWARD_POINTS = 5
 
 
 def hash_password(password: str, salt: str = None) -> str:
@@ -199,11 +202,31 @@ def init_db(seed_admin=True):
         """CREATE TABLE IF NOT EXISTS teacher_link_settings (
             teacher_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
             initialized_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS teacher_monthly_points (
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            month TEXT NOT NULL,
+            points INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (teacher_id, month)
+        )""",
+        """CREATE TABLE IF NOT EXISTS app_migrations (
+            name TEXT PRIMARY KEY,
+            applied_at TEXT NOT NULL
         )"""
     ]
     for stmt in ddl_statements:
         conn.execute(stmt)
     conn.execute("ALTER TABLE user_links ADD COLUMN IF NOT EXISTS is_default BOOLEAN NOT NULL DEFAULT FALSE")
+
+    token_migration = conn.execute(
+        "INSERT INTO app_migrations (name, applied_at) VALUES (?, ?) ON CONFLICT (name) DO NOTHING RETURNING name",
+        ("teacher-token-grant-1000", datetime.now().isoformat()),
+    ).fetchone()
+    if token_migration:
+        conn.execute(
+            "UPDATE users SET tokens_remaining = ?, tokens_monthly_limit = ?, token_reset_month = ? WHERE role = 'teacher'",
+            (MONTHLY_TOKEN_GRANT, MONTHLY_TOKEN_GRANT, datetime.now().strftime("%Y-%m")),
+        )
 
     if seed_admin:
         # Seed the local demo admin only for direct/local server startup.
@@ -367,8 +390,12 @@ def release_ai_reservation(user_id):
     conn = get_db()
     try:
         conn.execute(
-            "UPDATE users SET ai_used_today = GREATEST(0, ai_used_today - 1) WHERE id = ? AND ai_reset_date = ?",
-            (user_id, date.today().isoformat()),
+            "UPDATE users SET tokens_remaining = LEAST(tokens_monthly_limit, tokens_remaining + ?) WHERE id = ?",
+            (AI_ANALYSIS_COST, user_id),
+        )
+        conn.execute(
+            "INSERT INTO token_logs (user_id, amount, action, created_at) VALUES (?, ?, 'AI_ANALYSIS_REFUND', ?)",
+            (user_id, AI_ANALYSIS_COST, datetime.now().isoformat()),
         )
         conn.commit()
     finally:
@@ -480,6 +507,31 @@ class AppHandler(BaseHTTPRequestHandler):
             students = [dict(r) for r in conn.execute("SELECT * FROM students WHERE teacher_id = ? ORDER BY name ASC", (sess["user_id"],)).fetchall()]
             conn.close()
             return self.send_json(200, {"classes": classes, "students": students})
+
+        if path == "/api/leaderboard":
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Yetkisiz erişim."})
+            month = datetime.now().strftime("%Y-%m")
+            conn = get_db()
+            rows = conn.execute(
+                """SELECT u.id, u.name, COALESCE(p.points, 0) AS points
+                   FROM users u LEFT JOIN teacher_monthly_points p
+                     ON p.teacher_id = u.id AND p.month = ?
+                   WHERE u.role = 'teacher' AND u.status = 'approved'
+                   ORDER BY points DESC, u.name ASC LIMIT 10""",
+                (month,),
+            ).fetchall()
+            own = conn.execute(
+                "SELECT COALESCE(points, 0) AS points FROM teacher_monthly_points WHERE teacher_id = ? AND month = ?",
+                (sess["user_id"], month),
+            ).fetchone()
+            conn.close()
+            return self.send_json(200, {
+                "month": month,
+                "teachers": [{"rank": rank, **dict(row)} for rank, row in enumerate(rows, 1)],
+                "own_points": own["points"] if own else 0,
+            })
 
         if path == "/api/events":
             sess = self.get_session()
@@ -778,31 +830,26 @@ class AppHandler(BaseHTTPRequestHandler):
                 if not valid_class:
                     conn.close()
                     return self.send_json(400, {"error": "Seçilen sınıf bulunamadı."})
-            user = conn.execute("SELECT * FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
-            tokens_rem, _ = reset_user_limits_if_needed(conn, user)
-
-            if tokens_rem < 5:
-                conn.execute(
-                    "INSERT INTO token_logs (user_id, amount, action, created_at) VALUES (?, 0, 'LIMIT_EXCEEDED_EVENT', ?)",
-                    (sess["user_id"], datetime.now().isoformat()),
-                )
-                conn.commit()
-                conn.close()
-                return self.send_json(403, {"error": "Token bakiyeniz yetersiz (Etkinlik oluşturma 5 Token gerektirir)."})
-
-            new_tokens = tokens_rem - 5
-            conn.execute("UPDATE users SET tokens_remaining = ? WHERE id = ?", (new_tokens, sess["user_id"]))
+            now = datetime.now()
             conn.execute(
-                "INSERT INTO events (teacher_id, class_id, title, description, event_date, event_time, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (sess["user_id"], class_id, title, description, event_date, event_time, datetime.now().isoformat()),
-            )
+                "INSERT INTO events (teacher_id, class_id, title, description, event_date, event_time, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+                (sess["user_id"], class_id, title, description, event_date, event_time, now.isoformat()),
+            ).fetchone()
             conn.execute(
-                "INSERT INTO token_logs (user_id, amount, action, created_at) VALUES (?, -5, ?, ?)",
-                (sess["user_id"], f"Etkinlik: {title}", datetime.now().isoformat()),
+                """INSERT INTO teacher_monthly_points (teacher_id, month, points) VALUES (?, ?, ?)
+                   ON CONFLICT (teacher_id, month) DO UPDATE SET points = teacher_monthly_points.points + EXCLUDED.points""",
+                (sess["user_id"], now.strftime("%Y-%m"), EVENT_REWARD_POINTS),
             )
+            points = conn.execute(
+                "SELECT points FROM teacher_monthly_points WHERE teacher_id = ? AND month = ?",
+                (sess["user_id"], now.strftime("%Y-%m")),
+            ).fetchone()["points"]
             conn.commit()
             conn.close()
-            return self.send_json(201, {"message": "Etkinlik oluşturuldu (5 Token kullanıldı).", "tokens_remaining": new_tokens})
+            return self.send_json(201, {
+                "message": f"Etkinlik oluşturuldu. Bu ayki öğretmen puanınız: {points} (+{EVENT_REWARD_POINTS}).",
+                "monthly_points": points,
+            })
 
         if path == "/api/notes":
             note_date = (data.get("note_date") or "").strip()
@@ -836,31 +883,25 @@ class AppHandler(BaseHTTPRequestHandler):
 
             conn = get_db()
             user = conn.execute("SELECT * FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
-            _, ai_used = reset_user_limits_if_needed(conn, user)
-
-            if ai_used >= user["ai_daily_limit"]:
-                conn.execute(
-                    "INSERT INTO token_logs (user_id, amount, action, created_at) VALUES (?, 0, 'LIMIT_EXCEEDED_AI', ?)",
-                    (sess["user_id"], datetime.now().isoformat()),
-                )
-                conn.commit()
-                conn.close()
-                return self.send_json(429, {"error": "Günlük AI analiz limitiniz (1 adet) dolmuştur."})
-
+            reset_user_limits_if_needed(conn, user)
             reservation = conn.execute(
-                """UPDATE users SET ai_used_today = ai_used_today + 1
-                   WHERE id = ? AND ai_used_today < ai_daily_limit
-                   RETURNING ai_used_today""",
-                (sess["user_id"],),
+                """UPDATE users SET tokens_remaining = tokens_remaining - ?
+                   WHERE id = ? AND tokens_remaining >= ?
+                   RETURNING tokens_remaining""",
+                (AI_ANALYSIS_COST, sess["user_id"], AI_ANALYSIS_COST),
             ).fetchone()
             if not reservation:
                 conn.execute(
-                    "INSERT INTO token_logs (user_id, amount, action, created_at) VALUES (?, 0, 'LIMIT_EXCEEDED_AI', ?)",
+                    "INSERT INTO token_logs (user_id, amount, action, created_at) VALUES (?, 0, 'LIMIT_EXCEEDED_AI_TOKENS', ?)",
                     (sess["user_id"], datetime.now().isoformat()),
                 )
                 conn.commit()
                 conn.close()
-                return self.send_json(429, {"error": "Günlük AI analiz limitiniz (1 adet) dolmuştur."})
+                return self.send_json(403, {"error": f"AI analizi için {AI_ANALYSIS_COST} token gerekir. Token bakiyeniz yetersiz."})
+            conn.execute(
+                "INSERT INTO token_logs (user_id, amount, action, created_at) VALUES (?, ?, 'AI_ANALYSIS', ?)",
+                (sess["user_id"], -AI_ANALYSIS_COST, datetime.now().isoformat()),
+            )
             conn.commit()
             conn.close()
 
@@ -878,13 +919,15 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(502, {"error": "AI analizi tamamlanamadı. Lütfen tekrar deneyin."})
 
             conn = get_db()
+            conn.execute("UPDATE users SET ai_used_today = ai_used_today + 1 WHERE id = ?", (sess["user_id"],))
             conn.execute(
                 "INSERT INTO ai_logs (user_id, prompt_summary, response_text, created_at) VALUES (?, ?, ?, ?)",
                 (sess["user_id"], topic[:100], analysis, datetime.now().isoformat()),
             )
             conn.commit()
+            balance = conn.execute("SELECT tokens_remaining FROM users WHERE id = ?", (sess["user_id"],)).fetchone()["tokens_remaining"]
             conn.close()
-            return self.send_json(200, {"analysis": analysis})
+            return self.send_json(200, {"analysis": analysis, "tokens_remaining": balance, "token_cost": AI_ANALYSIS_COST})
 
         if path == "/api/admin/user-action":
             if sess["role"] != "admin":

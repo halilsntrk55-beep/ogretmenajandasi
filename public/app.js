@@ -106,6 +106,7 @@ async function checkAuth() {
       loadEvents();
       loadNotes();
       loadUsefulLinks();
+      loadLeaderboard();
     }
   } catch (e) {
     localStorage.removeItem("oa_token");
@@ -126,11 +127,29 @@ function showAuthView() {
 function updateLimitBanner() {
   const u = state.user;
   document.getElementById("token-status").textContent = `${u.tokens_remaining} / ${u.tokens_monthly_limit}`;
-  document.getElementById("ai-status").textContent = `${u.ai_used_today} / ${u.ai_daily_limit}`;
   const usedRatio = (u.tokens_monthly_limit - u.tokens_remaining) / u.tokens_monthly_limit;
   const warn = document.getElementById("token-warning");
   if (usedRatio >= 0.8) warn.classList.remove("hidden");
   else warn.classList.add("hidden");
+}
+
+async function loadLeaderboard() {
+  const data = await api("/api/leaderboard");
+  const monthDate = new Date(`${data.month}-01T12:00:00`);
+  document.getElementById("leaderboard-month").textContent = monthDate.toLocaleDateString("tr-TR", { month: "long", year: "numeric" });
+  document.getElementById("leaderboard-own-points").textContent = data.own_points;
+  const list = document.getElementById("teacher-leaderboard");
+  if (!data.teachers.length) {
+    list.innerHTML = "<li class='text-secondary'>Henüz öğretmen sıralaması yok.</li>";
+    return;
+  }
+  list.innerHTML = data.teachers.map((teacher) => `
+    <li class="${Number(teacher.id) === Number(state.user.id) ? "is-current-teacher" : ""}">
+      <span class="leaderboard-rank">${teacher.rank}.</span>
+      <span class="leaderboard-name">${escapeHtml(teacher.name)}</span>
+      <strong>${teacher.points} puan</strong>
+    </li>
+  `).join("");
 }
 
 // Login
@@ -409,7 +428,7 @@ async function loadEvents() {
 function clearEventEditMode() {
   state.editingEventId = null;
   document.getElementById("event-form").reset();
-  document.getElementById("event-form-heading").textContent = "Yeni Etkinlik (5 Token)";
+  document.getElementById("event-form-heading").textContent = "Yeni Etkinlik";
   document.getElementById("event-submit-btn").textContent = "Etkinlik Oluştur";
   document.getElementById("event-cancel-edit-btn").classList.add("hidden");
 }
@@ -451,13 +470,10 @@ document.getElementById("event-form").addEventListener("submit", async (e) => {
     const res = isEditing
       ? await api(`/api/events/${state.editingEventId}`, "PUT", payload)
       : await api("/api/events", "POST", payload);
-    if (!isEditing) {
-      state.user.tokens_remaining = res.tokens_remaining;
-      updateLimitBanner();
-    }
     clearEventEditMode();
     showAlert(res.message, "success");
     loadEvents();
+    if (!isEditing) loadLeaderboard();
   } catch (err) {
     showAlert(err.message, "error");
   }
@@ -571,8 +587,9 @@ document.getElementById("ai-form").addEventListener("submit", async (e) => {
       topic: document.getElementById("ai-topic").value,
     });
     document.getElementById("ai-result").textContent = res.analysis;
-    state.user.ai_used_today += 1;
+    state.user.tokens_remaining = res.tokens_remaining;
     updateLimitBanner();
+    showAlert(`Analiz tamamlandı. ${res.token_cost} token kullanıldı.`, "success");
   } catch (err) {
     showAlert(err.message, "error");
   }

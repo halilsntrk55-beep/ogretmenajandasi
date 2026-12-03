@@ -89,17 +89,12 @@
         <button class="btn btn-secondary tab-btn" data-tab="tab-links" type="button">Faydalı Linkler</button>
       </nav>
       <div class="grid-12 dashboard-summary">
-        <div id="limit-banner" class="card-white dashboard-metrics col-8" aria-label="Kullanım bilgileri">
-          <div class="dashboard-stat">
-            <strong>Aylık Token Bakiyesi</strong>
-            <span id="token-status">1000 / 1000</span>
-            <p class="text-secondary">Yeni etkinlik oluşturma 5 Token tüketir.</p>
+        <div class="card-white teacher-leaderboard col-8" aria-label="Ayın öğretmenleri">
+          <div class="leaderboard-heading">
+            <div><h2>Ayın Öğretmenleri</h2><p id="leaderboard-month" class="text-secondary"></p></div>
+            <div class="leaderboard-own-score"><span>Bu ayki puanınız</span><strong id="leaderboard-own-points">0</strong></div>
           </div>
-          <div class="dashboard-stat">
-            <strong>Günlük AI Analiz Hakkı</strong>
-            <span id="ai-status">0 / 1</span>
-            <p class="text-secondary">Her gün otomatik olarak yenilenir.</p>
-          </div>
+          <ol id="teacher-leaderboard" class="teacher-leaderboard-list"><li class="text-secondary">Sıralama yükleniyor...</li></ol>
         </div>
         <aside id="event-countdown" class="card-white event-countdown-card col-4" aria-label="Yaklaşan etkinlik geri sayımı">
           <h2>Yaklaşan Etkinlikler</h2>
@@ -114,10 +109,6 @@
           </p>
         </aside>
       </div>
-      <div id="token-warning" class="alert alert-warning hidden">
-        Uyarı: Aylık token kullanımınız %80 seviyesini aştı.
-      </div>
-
       <!-- Classes Tab -->
       <div id="tab-classes" class="tab-panel grid-12">
         <div class="col-4 card">
@@ -161,7 +152,7 @@
       <!-- Events Tab -->
       <div id="tab-events" class="tab-panel grid-12 hidden">
         <div class="col-4 card">
-          <h2 id="event-form-heading">Yeni Etkinlik (5 Token)</h2>
+          <h2 id="event-form-heading">Yeni Etkinlik</h2>
           <form id="event-form">
             <div class="form-group">
               <label class="form-label" for="event-title">Etkinlik Başlığı</label>
@@ -223,7 +214,12 @@
       <div id="tab-ai" class="tab-panel grid-12 hidden">
         <div class="col-6 card">
           <h2>AI Ders &amp; Sınıf Analizi</h2>
-          <p class="text-secondary">Günde 1 kez sınıfınız veya ders planınız hakkında Gemini destekli öneri alabilirsiniz.</p>
+          <div class="ai-token-balance" aria-live="polite">
+            <div><strong>AI Token Bakiyesi</strong><span id="token-status">1000 / 1000</span></div>
+            <p class="text-secondary">Aylık 1000 token. Her analiz 450 token kullanır.</p>
+          </div>
+          <div id="token-warning" class="alert alert-warning hidden">Token bakiyenizin %80'inden fazlasını kullandınız.</div>
+          <p class="text-secondary">Token bakiyeniz yettiği sürece analiz alabilirsiniz.</p>
           <form id="ai-form">
             <div class="form-group">
               <label class="form-label" for="ai-topic">Analiz Konusu</label>
