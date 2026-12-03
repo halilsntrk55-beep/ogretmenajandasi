@@ -1005,7 +1005,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 conn.close()
                 return self.send_json(404, {"error": "Öğretmen bulunamadı."})
             events = [dict(row) for row in conn.execute(
-                "SELECT id, title, event_date, event_time FROM events WHERE teacher_id = ? ORDER BY event_date DESC, event_time DESC LIMIT 100",
+                "SELECT id, title, event_date, event_time, description FROM events WHERE teacher_id = ? ORDER BY event_date DESC, event_time DESC LIMIT 100",
                 (teacher_id,),
             ).fetchall()]
             conn.close()

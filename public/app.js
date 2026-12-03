@@ -422,10 +422,20 @@ function renderTeacherProfileCalendar() {
   for (let day = 1; day <= daysInMonth; day += 1) {
     const key = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     const events = state.teacherProfileCalendarEvents.filter((event) => String(event.event_date).slice(0, 10) === key);
-    cells.push(`<div class="teacher-calendar-day${events.length ? " has-event" : ""}"><span class="teacher-calendar-date">${day}</span>${events.map((event) => `<span class="teacher-calendar-event" title="${escapeHtml(event.title)}">${escapeHtml(event.title)}${event.event_time ? ` · ${escapeHtml(event.event_time)}` : ""}</span>`).join("")}</div>`);
+    cells.push(`<div class="teacher-calendar-day${events.length ? " has-event" : ""}"><span class="teacher-calendar-date">${day}</span>${events.map((event) => `<button class="teacher-calendar-event" type="button" title="${escapeHtml(event.title)} ayrıntılarını aç" onclick="showTeacherProfileEvent(${Number(event.id)})">${escapeHtml(event.title)}${event.event_time ? ` · ${escapeHtml(event.event_time)}` : ""}</button>`).join("")}</div>`);
   }
-  list.innerHTML = `<div class="teacher-calendar-heading"><button class="btn btn-secondary btn-sm" type="button" aria-label="Önceki ay" onclick="changeTeacherProfileMonth(-1)">‹</button><strong>${month.toLocaleDateString("tr-TR", { month: "long", year: "numeric" })}</strong><button class="btn btn-secondary btn-sm" type="button" aria-label="Sonraki ay" onclick="changeTeacherProfileMonth(1)">›</button></div><div class="teacher-calendar-grid teacher-calendar-weekdays">${["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"].map((day) => `<span>${day}</span>`).join("")}</div><div class="teacher-calendar-grid">${cells.join("")}</div>${state.teacherProfileCalendarEvents.length ? "" : "<p class='text-secondary'>Bu öğretmen henüz etkinlik paylaşmamış.</p>"}`;
+  list.innerHTML = `<div class="teacher-calendar-heading"><button class="btn btn-secondary btn-sm" type="button" aria-label="Önceki ay" onclick="changeTeacherProfileMonth(-1)">‹</button><strong>${month.toLocaleDateString("tr-TR", { month: "long", year: "numeric" })}</strong><button class="btn btn-secondary btn-sm" type="button" aria-label="Sonraki ay" onclick="changeTeacherProfileMonth(1)">›</button></div><div class="teacher-calendar-grid teacher-calendar-weekdays">${["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"].map((day) => `<span>${day}</span>`).join("")}</div><div class="teacher-calendar-grid">${cells.join("")}</div><div id="teacher-profile-event-detail" class="teacher-profile-event-detail hidden" aria-live="polite"></div>${state.teacherProfileCalendarEvents.length ? "" : "<p class='text-secondary'>Bu öğretmen henüz etkinlik paylaşmamış.</p>"}`;
 }
+
+window.showTeacherProfileEvent = (eventId) => {
+  const event = state.teacherProfileCalendarEvents.find((item) => Number(item.id) === Number(eventId));
+  const detail = document.getElementById("teacher-profile-event-detail");
+  if (!event || !detail) return;
+  const eventDate = new Date(`${String(event.event_date).slice(0, 10)}T00:00:00`).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
+  detail.innerHTML = `<strong>${escapeHtml(event.title)}</strong><p>${eventDate}${event.event_time ? ` · ${escapeHtml(event.event_time)}` : ""}</p><p>${escapeHtml(event.description || "Etkinlik açıklaması eklenmemiş.")}</p>`;
+  detail.classList.remove("hidden");
+  detail.scrollIntoView({ behavior: "smooth", block: "nearest" });
+};
 
 window.changeTeacherProfileMonth = (offset) => {
   state.teacherProfileCalendarMonth = new Date(state.teacherProfileCalendarMonth.getFullYear(), state.teacherProfileCalendarMonth.getMonth() + offset, 1);
