@@ -24,6 +24,9 @@ const state = {
   siteSearchSeq: 0,
   friendRequestIds: null,
   friendRequestPoll: null,
+  currentMessageTeacherId: null,
+  messageUnreadCount: null,
+  messagePoll: null,
   teacherProfileCalendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   teacherProfileCalendarEvents: [],
 };
@@ -217,7 +220,9 @@ async function checkAuth() {
       fillProfileForm(me);
       loadTeacherFriendRequests();
       loadTeacherFriends();
+      loadTeacherConversations();
       if (!state.friendRequestPoll) state.friendRequestPoll = setInterval(loadTeacherFriendRequests, 30000);
+      if (!state.messagePoll) state.messagePoll = setInterval(loadTeacherConversations, 30000);
       updateLimitBanner();
       loadClasses();
       loadSchedule();
@@ -380,8 +385,73 @@ function teacherProfileActions(profile) {
   else if (profile.friendship_status === "pending_sent") friendshipAction = `<button class="btn btn-secondary" type="button" disabled>İstek Gönderildi</button><button class="btn btn-secondary" type="button" onclick="removeTeacherFriend(${profile.teacher.id})">İsteği Geri Çek</button>`;
   else if (profile.friendship_status === "pending_received") friendshipAction = `<button class="btn btn-primary" type="button" onclick="respondTeacherFriendRequest(${profile.teacher.id},'accept')">İsteği Kabul Et</button><button class="btn btn-secondary" type="button" onclick="respondTeacherFriendRequest(${profile.teacher.id},'decline')">Reddet</button>`;
   else friendshipAction = `<span class="teacher-friend-status">Arkadaşsınız</span><button class="btn btn-secondary" type="button" onclick="removeTeacherFriend(${profile.teacher.id})">Arkadaşlıktan Çıkar</button>`;
-  return `<div class="teacher-profile-actions"><button class="btn ${following ? "btn-secondary" : "btn-primary"}" type="button" onclick="toggleProfileTeacherFollow(${profile.teacher.id},${following})">${following ? "Takibi Bırak" : "Takip Et"}</button>${friendshipAction}</div>`;
+  return `<div class="teacher-profile-actions"><button class="btn ${following ? "btn-secondary" : "btn-primary"}" type="button" onclick="toggleProfileTeacherFollow(${profile.teacher.id},${following})">${following ? "Takibi Bırak" : "Takip Et"}</button>${friendshipAction}<button class="btn btn-secondary" type="button" onclick="openTeacherMessage(${profile.teacher.id})">Mesaj Gönder</button></div>`;
 }
+
+window.openTeacherMessage = async (teacherId) => {
+  document.getElementById("teacher-profile-dialog")?.close();
+  document.querySelector('.tab-btn[data-tab="tab-messages"]')?.click();
+  await loadTeacherConversation(Number(teacherId));
+};
+
+async function loadTeacherConversations(refreshOpenThread = true) {
+  const root = document.getElementById("teacher-conversations-list");
+  if (!root || state.user?.role !== "teacher") return;
+  try {
+    const data = await api("/api/teacher-messages");
+    const count = Number(data.unread_count || 0);
+    if (state.messageUnreadCount !== null && count > state.messageUnreadCount) showAlert("Yeni mesajınız var.", "success");
+    state.messageUnreadCount = count;
+    const badge = document.getElementById("teacher-message-badge");
+    badge.textContent = String(count);
+    badge.classList.toggle("hidden", count === 0);
+    document.getElementById("messages-unread-summary").textContent = count ? `${count} okunmamış` : "";
+    const conversations = data.conversations || [];
+    root.innerHTML = conversations.length ? conversations.map((teacher) => `<button class="direct-message-conversation${Number(state.currentMessageTeacherId) === Number(teacher.teacher_id) ? " is-active" : ""}" type="button" onclick="loadTeacherConversation(${teacher.teacher_id})">${teacherAvatarMarkup({ ...teacher, id: teacher.teacher_id }, "direct-message-avatar")}<span class="direct-message-conversation-copy"><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.last_message)}</small></span>${teacher.unread_count ? `<span class="message-count-badge">${teacher.unread_count}</span>` : ""}</button>`).join("") : "<p class='text-secondary'>Henüz mesajınız yok. Bir öğretmenin profilinden Mesaj Gönder düğmesine basabilirsiniz.</p>";
+    if (refreshOpenThread && state.currentMessageTeacherId && conversations.some((item) => Number(item.teacher_id) === Number(state.currentMessageTeacherId))) {
+      await loadTeacherConversation(state.currentMessageTeacherId, false);
+    }
+  } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
+}
+
+window.loadTeacherConversation = async (teacherId, refreshList = true) => {
+  const thread = document.getElementById("direct-message-thread");
+  const form = document.getElementById("direct-message-form");
+  if (!thread || !Number.isInteger(Number(teacherId))) return;
+  state.currentMessageTeacherId = Number(teacherId);
+  thread.innerHTML = "<p class='text-secondary'>Mesajlar yükleniyor…</p>";
+  try {
+    const data = await api(`/api/teacher-messages/${Number(teacherId)}`);
+    document.getElementById("direct-message-heading").textContent = data.teacher.name;
+    form.classList.remove("hidden");
+    thread.innerHTML = data.messages.length ? data.messages.map((message) => {
+      const own = Number(message.sender_id) === Number(state.user.id);
+      const date = new Date(message.created_at).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
+      return `<div class="direct-message-row${own ? " own" : ""}"><div class="direct-message-bubble">${escapeHtml(message.content)}<small>${date}</small></div></div>`;
+    }).join("") : "<p class='text-secondary'>Henüz mesaj yok. İlk mesajı siz gönderin.</p>";
+    thread.scrollTop = thread.scrollHeight;
+    if (refreshList) await loadTeacherConversations(false);
+  } catch (error) {
+    form.classList.add("hidden");
+    document.getElementById("direct-message-heading").textContent = "Mesajlar";
+    thread.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`;
+  }
+};
+
+document.getElementById("direct-message-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = document.getElementById("direct-message-content");
+  const content = input.value.trim();
+  if (!content || !state.currentMessageTeacherId) return;
+  const button = event.currentTarget.querySelector("button[type=submit]");
+  button.disabled = true;
+  try {
+    await api("/api/teacher-messages", "POST", { teacher_id: state.currentMessageTeacherId, content });
+    input.value = "";
+    await loadTeacherConversation(state.currentMessageTeacherId);
+  } catch (error) { showAlert(error.message, "error"); }
+  finally { button.disabled = false; }
+});
 
 window.openTeacherProfile = async (teacherId) => {
   if (!state.user) return showAlert("Öğretmen profillerini görmek için giriş yapın.", "error");
@@ -488,7 +558,7 @@ async function loadTeacherFriends() {
   if (!root || state.user?.role !== "teacher") return;
   try {
     const data = await api("/api/teacher-friends");
-    root.innerHTML = data.friends.length ? data.friends.map((teacher) => `<div class="teacher-friend-card">${teacherAvatarMarkup(teacher)}<div class="teacher-friend-copy"><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.specialty || "Öğretmen")}</small></div><div class="teacher-friend-actions"><button class="btn btn-secondary btn-sm" type="button" onclick="openTeacherProfile(${teacher.id})">Profili Aç</button><button class="btn btn-secondary btn-sm" type="button" onclick="toggleTeacherFriend(${teacher.id},'remove')">Arkadaşlıktan Çıkar</button></div></div>`).join("") : "<p class='text-secondary'>Henüz arkadaş eklemediniz. Ayın Öğretmenleri listesinden arkadaşlık isteği gönderebilirsiniz.</p>";
+    root.innerHTML = data.friends.length ? data.friends.map((teacher) => `<div class="teacher-friend-card">${teacherAvatarMarkup(teacher)}<div class="teacher-friend-copy"><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.specialty || "Öğretmen")}</small></div><div class="teacher-friend-actions"><button class="btn btn-secondary btn-sm" type="button" onclick="openTeacherProfile(${teacher.id})">Profili Aç</button><button class="btn btn-secondary btn-sm" type="button" onclick="openTeacherMessage(${teacher.id})">Mesaj Gönder</button><button class="btn btn-secondary btn-sm" type="button" onclick="toggleTeacherFriend(${teacher.id},'remove')">Arkadaşlıktan Çıkar</button></div></div>`).join("") : "<p class='text-secondary'>Henüz arkadaş eklemediniz. Ayın Öğretmenleri listesinden arkadaşlık isteği gönderebilirsiniz.</p>";
   } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
 }
 
@@ -676,7 +746,7 @@ async function loadLeaderboard() {
           <button class="leaderboard-name leaderboard-profile-link" type="button" title="${escapeHtml(teacher.name)} profilini aç" onclick="openTeacherProfile(${teacher.id})">${escapeHtml(teacher.name)}${isMe ? " (Siz)" : ""}</button>
           <strong>${teacher.points} puan</strong>
           <div class="leaderboard-actions">
-            ${isMe ? "" : `<button class="btn ${isFollowing ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleTeacherFollow(${teacher.id}, ${isFollowing})">${isFollowing ? "Takibi Bırak" : "Takip Et"}</button>${friendshipButton}${isFollowing ? `<button class="btn btn-secondary btn-sm" type="button" onclick="showTeacherEvents(${teacher.id})">Etkinlikler</button>` : ""}`}
+            ${isMe ? "" : `<button class="btn ${isFollowing ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleTeacherFollow(${teacher.id}, ${isFollowing})">${isFollowing ? "Takibi Bırak" : "Takip Et"}</button>${friendshipButton}<button class="btn btn-secondary btn-sm" type="button" onclick="openTeacherMessage(${teacher.id})">Mesaj Gönder</button>${isFollowing ? `<button class="btn btn-secondary btn-sm" type="button" onclick="showTeacherEvents(${teacher.id})">Etkinlikler</button>` : ""}`}
           </div>
         </div>
         ${isFollowing ? `<div id="teacher-events-${teacher.id}" class="teacher-events-list hidden"></div>` : ""}

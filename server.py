@@ -481,6 +481,16 @@ def init_db(seed_admin=True):
             PRIMARY KEY (requester_id, recipient_id),
             CHECK (requester_id <> recipient_id)
         )""",
+        """CREATE TABLE IF NOT EXISTS direct_messages (
+            id SERIAL PRIMARY KEY,
+            sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            content TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            read_at TEXT,
+            CHECK (sender_id <> recipient_id)
+        )""",
+        "CREATE INDEX IF NOT EXISTS direct_messages_pair_idx ON direct_messages (sender_id, recipient_id, id DESC)",
         """CREATE TABLE IF NOT EXISTS app_migrations (
             name TEXT PRIMARY KEY,
             applied_at TEXT NOT NULL
@@ -947,6 +957,68 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"teachers": teachers, "topics": []})
             conn.close()
             return self.send_json(200, {"teachers": teachers, "topics": topics})
+
+        if path == "/api/teacher-messages":
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            conn = get_db()
+            rows = conn.execute(
+                """SELECT m.id, m.sender_id, m.recipient_id, m.content, m.created_at, m.read_at,
+                          u.id AS teacher_id, u.name, u.username, u.specialty,
+                          CASE WHEN length(u.profile_image) <= 280000 THEN u.profile_image ELSE '' END AS profile_image
+                   FROM direct_messages m
+                   JOIN users u ON u.id = CASE WHEN m.sender_id = ? THEN m.recipient_id ELSE m.sender_id END
+                   WHERE m.sender_id = ? OR m.recipient_id = ?
+                   ORDER BY m.id DESC LIMIT 500""",
+                (sess["user_id"], sess["user_id"], sess["user_id"]),
+            ).fetchall()
+            conn.close()
+            conversations = {}
+            unread_count = 0
+            for row in rows:
+                item = dict(row)
+                other_id = item["teacher_id"]
+                if item["recipient_id"] == sess["user_id"] and not item["read_at"]:
+                    unread_count += 1
+                if other_id not in conversations:
+                    conversations[other_id] = {
+                        "teacher_id": other_id, "name": item["name"], "username": item["username"],
+                        "specialty": item["specialty"], "profile_image": item["profile_image"],
+                        "last_message": item["content"], "created_at": item["created_at"],
+                        "unread_count": 0,
+                    }
+                if item["recipient_id"] == sess["user_id"] and not item["read_at"]:
+                    conversations[other_id]["unread_count"] += 1
+            return self.send_json(200, {"conversations": list(conversations.values()), "unread_count": unread_count})
+
+        message_thread_match = re.fullmatch(r"/api/teacher-messages/(\d+)", path)
+        if message_thread_match:
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            teacher_id = int(message_thread_match.group(1))
+            if teacher_id == sess["user_id"]:
+                return self.send_json(400, {"error": "Kendinize mesaj gönderemezsiniz."})
+            conn = get_db()
+            teacher = conn.execute(
+                "SELECT id, name, username, specialty, CASE WHEN length(profile_image) <= 280000 THEN profile_image ELSE '' END AS profile_image FROM users WHERE id = ? AND role = 'teacher' AND status = 'approved'",
+                (teacher_id,),
+            ).fetchone()
+            if not teacher:
+                conn.close()
+                return self.send_json(404, {"error": "Öğretmen bulunamadı."})
+            conn.execute("UPDATE direct_messages SET read_at = ? WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL", (datetime.now().isoformat(), teacher_id, sess["user_id"]))
+            conn.commit()
+            rows = conn.execute(
+                """SELECT id, sender_id, recipient_id, content, created_at
+                   FROM direct_messages WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
+                   ORDER BY id DESC LIMIT 200""",
+                (sess["user_id"], teacher_id, teacher_id, sess["user_id"]),
+            ).fetchall()
+            conn.close()
+            messages = [dict(row) for row in reversed(rows)]
+            return self.send_json(200, {"teacher": dict(teacher), "messages": messages})
 
         friend_requests_match = path == "/api/teacher-friend-requests"
         if friend_requests_match:
@@ -1490,6 +1562,29 @@ class AppHandler(BaseHTTPRequestHandler):
             return self.send_json(401, {"error": "Oturum süresi doldu."})
         if not self.verify_csrf(sess):
             return self.send_json(403, {"error": "CSRF doğrulaması başarısız."})
+
+        if path == "/api/teacher-messages":
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            try:
+                teacher_id = int(data.get("teacher_id"))
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "Bir öğretmen seçin."})
+            content = str(data.get("content") or "").strip()
+            if teacher_id == sess["user_id"]:
+                return self.send_json(400, {"error": "Kendinize mesaj gönderemezsiniz."})
+            if not content or len(content) > 2000:
+                return self.send_json(400, {"error": "Mesaj 1–2000 karakter arasında olmalıdır."})
+            conn = get_db()
+            teacher = conn.execute("SELECT id FROM users WHERE id = ? AND role = 'teacher' AND status = 'approved'", (teacher_id,)).fetchone()
+            if not teacher:
+                conn.close()
+                return self.send_json(404, {"error": "Öğretmen bulunamadı."})
+            created_at = datetime.now().isoformat()
+            conn.execute("INSERT INTO direct_messages (sender_id, recipient_id, content, created_at) VALUES (?, ?, ?, ?)", (sess["user_id"], teacher_id, content, created_at))
+            conn.commit()
+            conn.close()
+            return self.send_json(201, {"message": "Mesaj gönderildi."})
 
         if path == "/api/teachers/follow":
             if sess["role"] != "teacher":

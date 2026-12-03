@@ -141,6 +141,7 @@
       <nav class="nav-links dashboard-tabs" aria-label="Öğretmen paneli menüsü">
         <button class="btn btn-secondary tab-btn" data-tab="tab-profile" type="button">Profilim</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-friends" type="button">Arkadaşlarım</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-messages" type="button">Mesajlar <span id="teacher-message-badge" class="message-count-badge hidden">0</span></button>
         <button class="btn btn-primary tab-btn" data-tab="tab-classes" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#users"></use></svg> Sınıflar</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-schedule" type="button">Ders Programı</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg> Etkinlikler</button>
@@ -558,6 +559,22 @@
         <h2>Arkadaşlarım</h2>
         <p class="text-secondary">Arkadaşlık isteğini kabul ettiğiniz öğretmenler burada görünür.</p>
         <div id="teacher-friends-list"><p class="text-secondary">Arkadaşlar yükleniyor…</p></div>
+      </section>
+
+      <section id="tab-messages" class="tab-panel hidden grid-12 teacher-messages-panel">
+        <div class="col-4 card-white">
+          <h2>Mesajlar <span id="messages-unread-summary" class="text-secondary"></span></h2>
+          <div id="teacher-conversations-list"><p class="text-secondary">Mesajlar yükleniyor…</p></div>
+        </div>
+        <div class="col-8 card-white direct-message-panel">
+          <h2 id="direct-message-heading">Bir öğretmen seçin</h2>
+          <div id="direct-message-thread" class="direct-message-thread" aria-live="polite"><p class="text-secondary">Mesajlaşmak için soldaki öğretmenlerden birini seçin.</p></div>
+          <form id="direct-message-form" class="hidden">
+            <label class="form-label" for="direct-message-content">Mesajınız</label>
+            <textarea class="form-control" id="direct-message-content" maxlength="2000" rows="3" required></textarea>
+            <button class="btn btn-primary" type="submit">Gönder</button>
+          </form>
+        </div>
       </section>
     </section>
 
