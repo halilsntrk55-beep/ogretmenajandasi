@@ -698,9 +698,9 @@
       </div>
       <nav class="mobile-tabbar" aria-label="Mobil uygulama menüsü">
         <button class="mobile-tab" type="button" data-mobile-tab="tab-notes"><span aria-hidden="true">📅</span>Takvim</button>
-        <button class="mobile-tab" type="button" data-mobile-tab="tab-classes"><span aria-hidden="true">👥</span>Sınıf</button>
-        <button class="mobile-tab" type="button" data-mobile-tab="tab-messages"><span aria-hidden="true">💬</span>Mesaj<span id="mobile-message-badge" class="message-count-badge hidden">0</span></button>
-        <button class="mobile-tab" type="button" data-mobile-tab="tab-forum"><span aria-hidden="true">🏫</span>Oda</button>
+        <button class="mobile-tab" type="button" data-mobile-tab="tab-friends"><span aria-hidden="true">👥</span><span class="mobile-tab-caption">Arkadaşlarım</span></button>
+        <button class="mobile-tab" type="button" data-mobile-tab="tab-ai-contents"><span aria-hidden="true">✨</span><span class="mobile-tab-caption">AI İçeriklerim</span></button>
+        <button class="mobile-tab" type="button" data-mobile-tab="tab-profile"><span aria-hidden="true">👤</span><span class="mobile-tab-caption">Profilim</span></button>
         <button id="mobile-more-btn" class="mobile-tab" type="button" aria-expanded="false" aria-controls="mobile-more-sheet"><span aria-hidden="true">☰</span>Menü</button>
       </nav>
       <div id="mobile-more-sheet" class="mobile-more-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="mobile-more-title">
@@ -708,15 +708,15 @@
         <div class="mobile-more-panel">
           <div class="mobile-more-heading"><h2 id="mobile-more-title">Tüm bölümler</h2><button id="mobile-more-close" class="btn btn-secondary" type="button">Kapat</button></div>
           <div class="mobile-more-grid">
-            <button class="mobile-more-link" type="button" data-mobile-tab="tab-profile">Profilim</button>
-            <button class="mobile-more-link" type="button" data-mobile-tab="tab-schedule">Ders Programı</button>
-            <button class="mobile-more-link" type="button" data-mobile-tab="tab-events">Etkinlikler</button>
             <button class="mobile-more-link" type="button" data-mobile-tab="tab-ai">AI Analiz</button>
-            <button class="mobile-more-link" type="button" data-mobile-tab="tab-ai-contents">AI İçeriklerim</button>
-            <button class="mobile-more-link" type="button" data-mobile-tab="tab-friends">Arkadaşlarım</button>
+            <button class="mobile-more-link" type="button" data-mobile-tab="tab-messages">Mesajlar <span id="mobile-message-badge" class="message-count-badge hidden">0</span></button>
             <button class="mobile-more-link" type="button" data-mobile-tab="tab-groups">Gruplarım</button>
             <button class="mobile-more-link" type="button" data-mobile-tab="tab-colleagues">Zümrem</button>
+            <button class="mobile-more-link" type="button" data-mobile-tab="tab-classes">Sınıflar</button>
+            <button class="mobile-more-link" type="button" data-mobile-tab="tab-schedule">Ders Programı</button>
+            <button class="mobile-more-link" type="button" data-mobile-tab="tab-events">Etkinlikler</button>
             <button class="mobile-more-link" type="button" data-mobile-tab="tab-links">Faydalı Linkler</button>
+            <button class="mobile-more-link" type="button" data-mobile-tab="tab-forum">Öğretmenler Odası</button>
             <button class="mobile-more-link" type="button" data-mobile-tab="tab-meetings">Veli Görüşmeleri</button>
             <button class="mobile-more-link" type="button" data-mobile-tab="tab-suggestions">Öneri / İstek</button>
             <button class="mobile-more-link" type="button" data-mobile-tab="tab-contacts">İletişim</button>
@@ -807,6 +807,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=mobile-nav-2026-12-03"></script>
+  <script src="/app.js?v=mobile-menu-order-2026-12-03"></script>
 </body>
 </html>
