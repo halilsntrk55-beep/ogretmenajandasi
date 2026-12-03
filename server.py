@@ -10,6 +10,7 @@ import re
 from datetime import datetime, date
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
+from urllib.request import Request, urlopen
 import mimetypes
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -587,6 +588,31 @@ def generate_quick_analysis(topic):
 
 def generate_teacher_material(kind, grade, topic, duration):
     minutes = int(duration)
+    api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("Gemini_API_Key")
+    if api_key:
+        material_names = {"lesson_plan": "ders planı", "rubric": "değerlendirme rubriği", "quiz": "5 soruluk mini quiz"}
+        prompt = (
+            "Türkçe, kısa ve sınıfta uygulanabilir bir öğretmen içeriği hazırla. "
+            f"Tür: {material_names.get(kind, 'ders içeriği')}. Sınıf düzeyi: {grade}. "
+            f"Konu/kazanım: {topic}. Süre: {minutes} dakika. "
+            "Öğrenci veya veli kişisel bilgisi kullanma. Quiz ise tam 5 soru ve kısa cevap anahtarı ver. "
+            "Ders planı ise süreleri toplam ders süresine uydur. Sadece içeriği döndür."
+        )
+        request = Request(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+            data=json.dumps({"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.3, "maxOutputTokens": 1400}}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=5) as response:
+                generated = json.loads(response.read().decode("utf-8"))
+            text_parts = generated.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+            material = "\n".join(part.get("text", "") for part in text_parts).strip()
+            if material:
+                return material[:12000]
+        except Exception:
+            pass
     start = max(4, round(minutes * 0.15))
     teach = round(minutes * 0.4)
     practice = round(minutes * 0.3)
