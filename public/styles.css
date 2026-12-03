@@ -1014,9 +1014,10 @@ main {
   white-space: nowrap;
 }
 .dashboard-tabs {
-  margin-top: 10px;
+  margin-top: 18px;
   margin-bottom: var(--space-2);
   overflow: visible;
+  justify-content: center;
   flex-wrap: wrap;
   gap: 8px;
   padding-bottom: 2px;
