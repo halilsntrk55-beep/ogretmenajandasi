@@ -369,7 +369,7 @@ class AppHandler(BaseHTTPRequestHandler):
             conn = get_db()
             rows = [dict(r) for r in conn.execute(
                 """SELECT e.*, c.name as class_name FROM events e
-                   LEFT JOIN classes c ON e.class_id = c.id
+                   LEFT JOIN classes c ON e.class_id = c.id AND c.teacher_id = e.teacher_id
                    WHERE e.teacher_id = ? ORDER BY e.event_date ASC, e.event_time ASC""",
                 (sess["user_id"],),
             ).fetchall()]
@@ -618,7 +618,18 @@ class AppHandler(BaseHTTPRequestHandler):
             student_number = (data.get("student_number") or "").strip()
             if not class_id or not name:
                 return self.send_json(400, {"error": "Sınıf ve öğrenci adı zorunludur."})
+            try:
+                class_id = int(class_id)
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "Seçilen sınıf geçersiz."})
             conn = get_db()
+            valid_class = conn.execute(
+                "SELECT id FROM classes WHERE id = ? AND teacher_id = ?",
+                (class_id, sess["user_id"]),
+            ).fetchone()
+            if not valid_class:
+                conn.close()
+                return self.send_json(400, {"error": "Seçilen sınıf bulunamadı."})
             conn.execute(
                 "INSERT INTO students (teacher_id, class_id, name, student_number, notes, created_at) VALUES (?, ?, ?, ?, '', ?)",
                 (sess["user_id"], class_id, name, student_number, datetime.now().isoformat()),
@@ -636,8 +647,21 @@ class AppHandler(BaseHTTPRequestHandler):
             class_id = data.get("class_id") or None
             if not title or not event_date:
                 return self.send_json(400, {"error": "Etkinlik başlığı ve tarihi zorunludur."})
+            if class_id is not None:
+                try:
+                    class_id = int(class_id)
+                except (TypeError, ValueError):
+                    return self.send_json(400, {"error": "Seçilen sınıf geçersiz."})
 
             conn = get_db()
+            if class_id is not None:
+                valid_class = conn.execute(
+                    "SELECT id FROM classes WHERE id = ? AND teacher_id = ?",
+                    (class_id, sess["user_id"]),
+                ).fetchone()
+                if not valid_class:
+                    conn.close()
+                    return self.send_json(400, {"error": "Seçilen sınıf bulunamadı."})
             user = conn.execute("SELECT * FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
             tokens_rem, _ = reset_user_limits_if_needed(conn, user)
 
@@ -800,6 +824,19 @@ class AppHandler(BaseHTTPRequestHandler):
             sid = path.split("/")[-1]
             class_id = data.get("class_id")
             name = (data.get("name") or "").strip()
+            if class_id:
+                try:
+                    class_id = int(class_id)
+                except (TypeError, ValueError):
+                    conn.close()
+                    return self.send_json(400, {"error": "Seçilen sınıf geçersiz."})
+                valid_class = conn.execute(
+                    "SELECT id FROM classes WHERE id = ? AND teacher_id = ?",
+                    (class_id, sess["user_id"]),
+                ).fetchone()
+                if not valid_class:
+                    conn.close()
+                    return self.send_json(400, {"error": "Seçilen sınıf bulunamadı."})
             if class_id and name:
                 conn.execute("UPDATE students SET class_id = ?, name = ? WHERE id = ? AND teacher_id = ?", (class_id, name, sid, sess["user_id"]))
             elif class_id:
