@@ -890,9 +890,9 @@ class AppHandler(BaseHTTPRequestHandler):
                           END AS friendship_status
                    FROM users u LEFT JOIN teacher_monthly_points p
                      ON p.teacher_id = u.id AND p.month = ?
-                   WHERE u.role = 'teacher' AND u.status = 'approved'
+                   WHERE u.role = 'teacher' AND (u.status = 'approved' OR u.id = ?)
                    ORDER BY points DESC, u.name ASC LIMIT 10""",
-                (sess["user_id"], sess["user_id"], sess["user_id"], sess["user_id"], sess["user_id"], month),
+                (sess["user_id"], sess["user_id"], sess["user_id"], sess["user_id"], sess["user_id"], month, sess["user_id"]),
             ).fetchall()
             own = conn.execute(
                 "SELECT COALESCE(points, 0) AS points FROM teacher_monthly_points WHERE teacher_id = ? AND month = ?",
@@ -1424,8 +1424,8 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(403, {"error": "Bu panel yalnızca moderatörler içindir."})
             if not is_admin_portal and not is_moderator_portal and user["role"] in ("admin", "moderator"):
                 return self.send_json(403, {"error": "Bu hesap için ayrılmış giriş adresini kullanın."})
-            if user["role"] not in ("admin", "moderator") and user["status"] != "approved":
-                return self.send_json(403, {"error": f"Hesap durumunuz: {user['status']}. Yönetici onayı gereklidir."})
+            if user["role"] not in ("admin", "moderator") and user["status"] not in ("approved", "pending"):
+                return self.send_json(403, {"error": f"Hesap durumunuz: {user['status']}. Yönetici onayı olmadan giriş yapılamaz."})
 
             clear_login_limit(login_bucket)
 
@@ -2092,6 +2092,7 @@ class AppHandler(BaseHTTPRequestHandler):
     def do_PUT(self):
         if not self.check_rate_limit():
             return
+        ip = self.client_address[0]
         sess = self.get_session()
         if not sess or not self.verify_csrf(sess):
             return self.send_json(401, {"error": "Yetkisiz işlem."})

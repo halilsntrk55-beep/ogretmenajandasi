@@ -203,6 +203,9 @@ async function checkAuth() {
       loadAdminOverview();
     } else {
       document.getElementById("teacher-view").classList.remove("hidden");
+      const accountReviewBanner = document.getElementById("account-review-banner");
+      accountReviewBanner.textContent = "Hesabınız yönetici onayı bekliyor. Onay sürecinde siteyi ve öğretmen özelliklerini kullanabilirsiniz.";
+      accountReviewBanner.classList.toggle("hidden", me.status !== "pending");
       loadTeacherContent(me.id);
       fillProfileForm(me);
       loadTeacherFriendRequests();
