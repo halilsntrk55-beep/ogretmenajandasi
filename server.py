@@ -90,6 +90,121 @@ def get_db():
     return PGConn(conn)
 
 
+def _seed_forum_content(conn):
+    if conn.execute("SELECT COUNT(*) AS cnt FROM forum_topics").fetchone()["cnt"] > 0:
+        return
+    author = conn.execute("SELECT id FROM users ORDER BY id ASC LIMIT 1").fetchone()
+    if not author:
+        return
+    uid = author["id"]
+    now_str = datetime.now().isoformat()
+    sample_topics = [
+        (
+            "Ders ve Etkinlik Paylaşımı",
+            "5. Sınıf Matematik: Kesirlerle Oyunlaştırma Etkinliği",
+            "Öğrencilerin kesirleri somutlaştırması için sınıfı 4 gruba ayırıp 'Kesir Pizzası' istasyonları kurdum. Her grup karton pizzaları eşit parçalara bölüp rakip gruba kesir sorusu soruyor. 40 dakikalık derste katılım %100'e çıktı.",
+            "#matematik #oyunlaştırma #kesirler",
+            48,
+            12,
+            "Harika bir fikir! Ben de 6. sınıflarda benzerini ondalık gösterimler için uyguladım, çok verimli oldu.",
+        ),
+        (
+            "Yapay Zekâ ve Teknoloji",
+            "Ders Planı Hazırlarken Yapay Zekâdan En Verimli Nasıl Yararlanılır?",
+            "Kazanım kodunu, sınıf düzeyini ve süreyi (40 dk) net yazıp 'farklılaştırılmış 3 etkinlik öner' dediğinizde çok uygulanabilir taslaklar çıkıyor. Ardından kendi sınıf dinamiklerinize göre uyarlamak 5 dakika sürüyor.",
+            "#yapayzeka #dersplanı #teknoloji",
+            64,
+            19,
+            "Özellikle rubrik oluşturmada ve veli bilgilendirme taslaklarında ciddi zaman kazandırıyor.",
+        ),
+        (
+            "Materyal Bankası",
+            "8. Sınıf LGS Paragraf ve Sözel Mantık Çalışma Kâğıdı",
+            "Yeni nesil sorulara geçiş için 12 soruluk kademeli bir çalışma kâğıdı hazırladım. İlk 4 soru temel anlama, sonraki 8 soru çıkarım ve sözel mantık odaklı. Cevap anahtarı da ektedir.",
+            "#türkçe #lgs #materyal",
+            55,
+            15,
+            "Emeğinize sağlık hocam, özellikle kademeli zorluk sıralaması öğrenciler için çok motive edici.",
+        ),
+        (
+            "Materyal Bankası",
+            "Proje ve Performans Görevi Değerlendirme Rubriği (4 Düzeyli)",
+            "Tüm branşlara uyarlanabilen 4 düzeyli (Başlangıç, Gelişmekte, Yeterli, İleri) analitik rubrik şablonunu paylaşıyorum. Ölçütler: Araştırma, Sunum, Yaratıcılık ve Zaman Yönetimi.",
+            "#rubrik #ölçmedeğerlendirme #materyal",
+            39,
+            10,
+            "Sene başı zümre toplantısında bu şablonu temel aldık, çok işimize yaradı.",
+        ),
+        (
+            "Sınıf Yönetimi",
+            "Ders Başlangıcında Dikkat Toplama İçin 2 Dakikalık Rutinler",
+            "Teneffüs dönüşü sınıfı hızlıca derse odaklamak için 'Günün Sorusu' veya '30 Saniye Sessiz Nefes + Hedef Belirleme' rutinini kullanıyorum. İlk 2 haftada alışkanlığa dönüşüyor.",
+            "#sınıfyönetimi #rutin #odaklanma",
+            42,
+            11,
+            "Günün Sorusu yöntemini sabah ilk derslerde uyguluyorum, gerçekten çok etkili.",
+        ),
+        (
+            "Branş Grupları",
+            "Fen Bilimleri: Basit Malzemelerle STEM Köprü Tasarımı",
+            "Abeslang çubukları ve kâğıt bant kullanarak en fazla yük taşıyan köprü yarışması yaptık. Öğrenciler hem kuvvet-denge kavramlarını pekiştirdi hem de takım çalışması yaptı.",
+            "#fenbilimleri #stem #deney",
+            33,
+            9,
+            None,
+        ),
+        (
+            "Duyurular",
+            "TÜBİTAK 4006 Bilim Fuarları Başvuru ve Hazırlık İpuçları",
+            "Bu dönem okul olarak 15 alt proje ile başvuruyoruz. Proje özetlerinde araştırma sorusunun netliği ve yöntem kısmının ölçülebilir olması değerlendirmede büyük fark yaratıyor.",
+            "#tübitak #proje #duyuru",
+            51,
+            14,
+            "Başvuracak öğretmen arkadaşlara başarılar! Özgünlük vurgusu çok önemli.",
+        ),
+        (
+            "Öğretmenler Odası",
+            "Dönem Ortası Öğrenci Motivasyonunu Yüksek Tutmak İçin Neler Yapıyorsunuz?",
+            "Sınav haftaları yaklaştıkça öğrencilerde yorgunluk ve kaygı artabiliyor. Sınıf içi küçük başarı kutlamaları ve bireysel gelişim geri bildirimleri çok iyi geliyor. Sizin yöntemleriniz neler?",
+            "#motivasyon #öğretmenlerodası #rehberlik",
+            29,
+            8,
+            "Her cuma son derste 'Haftanın Küçük Zaferi' paylaşımı yapıyoruz, sınıfın enerjisini yeniliyor.",
+        ),
+        (
+            "Öneri ve Geliştirme Alanı",
+            "Öğretmen Ajandası Forumuna Eklenmesini İstediğiniz Özellikler",
+            "Forum alanımız yayında! Branş bazlı alt başlıklar, dosya paylaşımı veya takvim entegrasyonu gibi geliştirme önerilerinizi bu başlık altında paylaşabilirsiniz.",
+            "#öneri #geliştirme",
+            25,
+            7,
+            None,
+        ),
+        (
+            "Ders ve Etkinlik Paylaşımı",
+            "İngilizce Dersinde Kelime Öğretimi İçin 'Tabu' ve 'Bingo' Kartları",
+            "5. ve 6. sınıflarda ünite kelimelerini pekiştirmek için 15 dakikalık İngilizce Tabu oyunu oynatıyorum. Öğrenciler konuşmaktan çekinmeden eğlenerek tekrar yapıyor.",
+            "#ingilizce #etkinlik #oyun",
+            31,
+            9,
+            None,
+        ),
+    ]
+    for cat, title, content, tags, views, likes, reply_text in sample_topics:
+        row = conn.execute(
+            """INSERT INTO forum_topics (teacher_id, title, content, category, tags, views, likes_count, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
+            (uid, title, content, cat, tags, views, likes, now_str),
+        ).fetchone()
+        if reply_text and row:
+            conn.execute(
+                """INSERT INTO forum_replies (topic_id, teacher_id, content, is_helpful, created_at)
+                   VALUES (?, ?, ?, TRUE, ?)""",
+                (row["id"], uid, reply_text, now_str),
+            )
+    conn.commit()
+
+
 def init_db(seed_admin=True):
     conn = get_db()
     ddl_statements = [
@@ -246,6 +361,12 @@ def init_db(seed_admin=True):
     for stmt in ddl_statements:
         conn.execute(stmt)
     conn.execute("ALTER TABLE user_links ADD COLUMN IF NOT EXISTS is_default BOOLEAN NOT NULL DEFAULT FALSE")
+    conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT")
+    conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS specialty TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS institution TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_image TEXT NOT NULL DEFAULT ''")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_username_ci_unique ON users (lower(username)) WHERE username IS NOT NULL AND username <> ''")
 
     token_migration = conn.execute(
         "INSERT INTO app_migrations (name, applied_at) VALUES (?, ?) ON CONFLICT (name) DO NOTHING RETURNING name",
@@ -256,6 +377,8 @@ def init_db(seed_admin=True):
             "UPDATE users SET tokens_remaining = ?, tokens_monthly_limit = ?, token_reset_month = ? WHERE role = 'teacher'",
             (MONTHLY_TOKEN_GRANT, MONTHLY_TOKEN_GRANT, datetime.now().strftime("%Y-%m")),
         )
+
+    _seed_forum_content(conn)
 
     if seed_admin:
         # Seed the local demo admin only for direct/local server startup.
@@ -505,6 +628,11 @@ class AppHandler(BaseHTTPRequestHandler):
                 "id": user["id"],
                 "name": user["name"],
                 "email": user["email"],
+                "username": user["username"],
+                "specialty": user["specialty"],
+                "phone": user["phone"],
+                "institution": user["institution"],
+                "profile_image": user["profile_image"],
                 "role": user["role"],
                 "status": user["status"],
                 "tokens_remaining": tokens_rem,
@@ -1374,6 +1502,70 @@ class AppHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         data = self.read_json_body()
         conn = get_db()
+
+        if path == "/api/profile":
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Bu profil işlemi öğretmen hesaplarına açıktır."})
+            name = (data.get("name") or "").strip()
+            username = (data.get("username") or "").strip()
+            email = (data.get("email") or "").strip().lower()
+            specialty = (data.get("specialty") or "").strip()
+            phone = (data.get("phone") or "").strip()
+            institution = (data.get("institution") or "").strip()
+            profile_image = data.get("profile_image") or ""
+            new_password = data.get("new_password") or ""
+            current_password = data.get("current_password") or ""
+            if not name or len(name) > 120:
+                conn.close()
+                return self.send_json(400, {"error": "Ad soyad 1-120 karakter olmalıdır."})
+            if not re.fullmatch(r"[\w.-]{3,32}", username, flags=re.UNICODE):
+                conn.close()
+                return self.send_json(400, {"error": "Kullanıcı adı 3-32 karakter olmalı; harf, rakam, nokta, tire ve alt çizgi kullanabilirsiniz."})
+            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+                conn.close()
+                return self.send_json(400, {"error": "Geçerli bir e-posta adresi girin."})
+            if len(specialty) > 120 or len(phone) > 40 or len(institution) > 160:
+                conn.close()
+                return self.send_json(400, {"error": "Branş, telefon veya kurum bilgisi çok uzun."})
+            if profile_image:
+                image_match = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)", profile_image)
+                if not image_match or len(profile_image) > 1_500_000:
+                    conn.close()
+                    return self.send_json(400, {"error": "Profil fotoğrafı geçersiz veya çok büyük (en fazla 1 MB)."})
+                try:
+                    image_bytes = base64.b64decode(image_match.group(2), validate=True)
+                except Exception:
+                    conn.close()
+                    return self.send_json(400, {"error": "Profil fotoğrafı çözümlenemedi."})
+                mime = image_match.group(1)
+                valid_signature = (mime == "png" and image_bytes.startswith(b"\x89PNG\r\n\x1a\n")) or (mime == "jpeg" and image_bytes.startswith(b"\xff\xd8\xff")) or (mime == "webp" and image_bytes.startswith(b"RIFF") and image_bytes[8:12] == b"WEBP")
+                if not valid_signature:
+                    conn.close()
+                    return self.send_json(400, {"error": "Yalnızca geçerli PNG, JPEG veya WebP görselleri kabul edilir."})
+            if new_password and len(new_password) < 8:
+                conn.close()
+                return self.send_json(400, {"error": "Yeni şifre en az 8 karakter olmalıdır."})
+            current = conn.execute("SELECT password_hash FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
+            if new_password and (not current_password or not verify_password(current_password, current["password_hash"])):
+                conn.close()
+                return self.send_json(400, {"error": "Şifreyi değiştirmek için mevcut şifrenizi doğru girin."})
+            try:
+                conn.execute(
+                    """UPDATE users SET name = ?, username = ?, email = ?, specialty = ?, phone = ?,
+                       institution = ?, profile_image = ? WHERE id = ?""",
+                    (name, username, email, specialty, phone, institution, profile_image, sess["user_id"]),
+                )
+                if new_password:
+                    conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new_password), sess["user_id"]))
+                conn.execute("UPDATE sessions SET name = ?, email = ? WHERE user_id = ?", (name, email, sess["user_id"]))
+                conn.commit()
+            except psycopg.errors.UniqueViolation:
+                conn.close()
+                return self.send_json(400, {"error": "Bu kullanıcı adı veya e-posta başka bir hesapta kullanılıyor."})
+            conn.close()
+            log_audit(sess["user_id"], email, "PROFILE_UPDATED", "Öğretmen profil bilgileri güncellendi", ip)
+            return self.send_json(200, {"message": "Profiliniz güncellendi."})
 
         if path.startswith("/api/links/"):
             link_id = path.split("/")[-1]
