@@ -280,6 +280,20 @@ p {
   max-width: 70ch;
 }
 
+.landing-intro {
+  padding: 16px 0 8px;
+  text-align: center;
+}
+.landing-intro h1 {
+  margin-bottom: 12px;
+  font-size: clamp(36px, 5vw, 54px);
+}
+.landing-intro p {
+  max-width: 780px;
+  margin: 0 auto var(--space-2);
+  font-size: clamp(16px, 2vw, 19px);
+}
+
 a {
   color: var(--color-primary);
 }
