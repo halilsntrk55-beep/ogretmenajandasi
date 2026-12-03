@@ -201,6 +201,7 @@ async function checkAuth() {
       document.getElementById("teacher-view").classList.remove("hidden");
       loadTeacherContent(me.id);
       fillProfileForm(me);
+      loadTeacherFriendRequests();
       updateLimitBanner();
       loadClasses();
       loadSchedule();
@@ -281,7 +282,7 @@ function renderSiteSearchResults(query, serverResults = { teachers: [], topics: 
   group("Öğretmenler Odası paylaşımları", (serverResults.topics || []).map((item) => `<button class="site-search-item" type="button" onclick="openForumTab(${item.id})"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.author_name)} · ${escapeHtml(item.category || "Paylaşım")}</small></span></button>`).join(""));
   group("Etkinlikleriniz", events.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('event','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.event_date)}</small></span></button>`).join(""));
   group("Takvim notlarınız", notes.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('note','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.note_date)}</small></span></button>`).join(""));
-  group("Öğretmenler", (serverResults.teachers || []).map((teacher) => `<div class="site-search-teacher"><div class="site-search-item"><span class="site-search-item-copy"><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.specialty || "Öğretmen")}</small></span><button class="btn ${teacher.is_following ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleSearchTeacherFollow(${teacher.id}, ${Boolean(teacher.is_following)})">${teacher.is_following ? "Takibi Bırak" : "Takip Et"}</button></div>${teacher.is_following ? `<div id="site-search-teacher-events-${teacher.id}" class="teacher-events-list hidden"></div>` : ""}</div>`).join(""));
+  group("Öğretmenler", (serverResults.teachers || []).map((teacher) => `<div class="site-search-item site-search-teacher-row"><button class="site-search-teacher-profile" type="button" onclick="openTeacherProfile(${teacher.id})"><span class="site-search-item-copy"><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.specialty || "Öğretmen")} · Profili aç</small></span></button><button class="btn ${teacher.is_following ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleSearchTeacherFollow(${teacher.id}, ${Boolean(teacher.is_following)})">${teacher.is_following ? "Takibi Bırak" : "Takip Et"}</button></div>`).join(""));
   if (!sections.length) {
     resultBox.innerHTML = `<p class="site-search-empty">“${escapeHtml(query)}” için sonuç bulunamadı.${state.user ? "" : " Öğretmen ve paylaşım aramak için giriş yapın."}</p>`;
   } else {
@@ -348,6 +349,77 @@ window.toggleSearchTeacherFollow = async (teacherId, isFollowing) => {
     showAlert(error.message, "error");
   }
 };
+
+function teacherProfileActions(profile) {
+  const following = profile.is_following;
+  let friendshipAction = "";
+  if (profile.friendship_status === "none") friendshipAction = `<button class="btn btn-primary" type="button" onclick="sendTeacherFriendRequest(${profile.teacher.id})">Arkadaş Ekle</button>`;
+  else if (profile.friendship_status === "pending_sent") friendshipAction = `<button class="btn btn-secondary" type="button" disabled>İstek Gönderildi</button><button class="btn btn-secondary" type="button" onclick="removeTeacherFriend(${profile.teacher.id})">İsteği Geri Çek</button>`;
+  else if (profile.friendship_status === "pending_received") friendshipAction = `<button class="btn btn-primary" type="button" onclick="respondTeacherFriendRequest(${profile.teacher.id},'accept')">İsteği Kabul Et</button><button class="btn btn-secondary" type="button" onclick="respondTeacherFriendRequest(${profile.teacher.id},'decline')">Reddet</button>`;
+  else friendshipAction = `<span class="teacher-friend-status">Arkadaşsınız</span><button class="btn btn-secondary" type="button" onclick="removeTeacherFriend(${profile.teacher.id})">Arkadaşlıktan Çıkar</button>`;
+  return `<div class="teacher-profile-actions"><button class="btn ${following ? "btn-secondary" : "btn-primary"}" type="button" onclick="toggleProfileTeacherFollow(${profile.teacher.id},${following})">${following ? "Takibi Bırak" : "Takip Et"}</button>${friendshipAction}</div>`;
+}
+
+window.openTeacherProfile = async (teacherId) => {
+  if (!state.user) return showAlert("Öğretmen profillerini görmek için giriş yapın.", "error");
+  const dialog = document.getElementById("teacher-profile-dialog");
+  const content = document.getElementById("teacher-profile-content");
+  document.getElementById("site-search-results").classList.add("hidden");
+  content.innerHTML = "<p class='text-secondary'>Profil yükleniyor…</p>";
+  if (!dialog.open) dialog.showModal();
+  try {
+    const profile = await api(`/api/teachers/${teacherId}/profile`);
+    const teacher = profile.teacher;
+    document.getElementById("teacher-profile-title").textContent = teacher.name;
+    content.innerHTML = `<div class="teacher-profile-summary">${teacher.profile_image ? `<img class="profile-photo" src="${escapeHtml(teacher.profile_image)}" alt="${escapeHtml(teacher.name)} profil fotoğrafı">` : `<div class="teacher-profile-placeholder" aria-hidden="true">${escapeHtml((teacher.name || "Ö").slice(0, 1).toLocaleUpperCase("tr-TR"))}</div>`}<div><h3>${escapeHtml(teacher.name)}</h3><p>${escapeHtml(teacher.specialty || "Branş belirtilmemiş")}</p><p>${escapeHtml(teacher.institution || "Kurum belirtilmemiş")}</p></div></div>${teacher.username ? `<p class="text-secondary">${escapeHtml(teacher.username)}</p>` : ""}${teacherProfileActions(profile)}<section class="teacher-profile-events"><h3>Etkinlikleri</h3><div id="teacher-profile-event-list"><p class="text-secondary">Etkinlikleri görmek için öğretmeni takip edin.</p></div></section>`;
+    if (profile.is_following) await loadTeacherProfileEvents(teacherId);
+  } catch (error) {
+    content.innerHTML = `<p class="text-secondary">${escapeHtml(error.message)}</p>`;
+  }
+};
+
+async function loadTeacherProfileEvents(teacherId) {
+  const list = document.getElementById("teacher-profile-event-list");
+  if (!list) return;
+  list.innerHTML = "<p class='text-secondary'>Etkinlikler yükleniyor…</p>";
+  try {
+    const data = await api(`/api/teachers/${teacherId}/events`);
+    list.innerHTML = data.events.length ? `<ul>${data.events.map((event) => `<li><strong>${escapeHtml(event.title)}</strong><span>${new Date(`${String(event.event_date).slice(0, 10)}T00:00:00`).toLocaleDateString("tr-TR")}${event.event_time ? ` · ${escapeHtml(event.event_time)}` : ""}</span></li>`).join("")}</ul>` : "<p class='text-secondary'>Henüz etkinlik paylaşılmamış.</p>";
+  } catch (error) { list.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
+}
+
+window.toggleProfileTeacherFollow = async (teacherId, following) => {
+  try {
+    if (following) await api(`/api/teachers/follow/${teacherId}`, "DELETE");
+    else await api("/api/teachers/follow", "POST", { teacher_id: teacherId });
+    await openTeacherProfile(teacherId);
+    if (!following) await loadTeacherProfileEvents(teacherId);
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
+window.sendTeacherFriendRequest = async (teacherId) => {
+  try { const result = await api("/api/teachers/friends", "POST", { teacher_id: teacherId }); showAlert(result.message, "success"); await openTeacherProfile(teacherId); await loadTeacherFriendRequests(); }
+  catch (error) { showAlert(error.message, "error"); }
+};
+window.respondTeacherFriendRequest = async (teacherId, action) => {
+  try { const result = await api(`/api/teachers/friends/${teacherId}`, "PUT", { action }); showAlert(result.message, "success"); await loadTeacherFriendRequests(); await openTeacherProfile(teacherId); }
+  catch (error) { showAlert(error.message, "error"); }
+};
+window.removeTeacherFriend = async (teacherId) => {
+  try { await api(`/api/teachers/friends/${teacherId}`, "DELETE"); showAlert("Arkadaşlık isteği veya bağlantısı kaldırıldı.", "success"); await openTeacherProfile(teacherId); await loadTeacherFriendRequests(); }
+  catch (error) { showAlert(error.message, "error"); }
+};
+
+async function loadTeacherFriendRequests() {
+  const root = document.getElementById("teacher-friend-requests");
+  if (!root || state.user?.role !== "teacher") return;
+  try {
+    const data = await api("/api/teacher-friend-requests");
+    root.innerHTML = data.requests.length ? data.requests.map((teacher) => `<div class="teacher-friend-request"><div><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.specialty || "Öğretmen")}</small></div><button class="btn btn-primary btn-sm" type="button" onclick="respondTeacherFriendRequest(${teacher.id},'accept')">Kabul Et</button><button class="btn btn-secondary btn-sm" type="button" onclick="respondTeacherFriendRequest(${teacher.id},'decline')">Reddet</button></div>`).join("") : "<p class='text-secondary'>Bekleyen arkadaşlık isteği yok.</p>";
+  } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
+}
+
+document.getElementById("teacher-profile-close").addEventListener("click", () => document.getElementById("teacher-profile-dialog").close());
 
 window.showSearchTeacherEvents = async (teacherId) => {
   const list = document.getElementById(`site-search-teacher-events-${teacherId}`);

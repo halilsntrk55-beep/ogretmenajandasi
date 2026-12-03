@@ -222,6 +222,7 @@ body {
     position: relative;
     z-index: 1;
   }
+  .site-header { z-index: 100; }
 }
 
 @media (max-width: 767px) {
@@ -414,6 +415,9 @@ a {
 .site-search-item-copy strong, .site-search-item-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .site-search-item-copy small { margin-top: 2px; color: var(--color-text-secondary); font-size: 12px; }
 .site-search-item .btn { flex: 0 0 auto; }
+.site-search-teacher-row { cursor: auto; }
+.site-search-teacher-profile { display: block; flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.site-search-teacher-profile:hover strong, .site-search-teacher-profile:focus-visible strong { text-decoration: underline; }
 .site-search-empty { margin: 6px; color: var(--color-text-secondary); font-size: 13px; }
 
 .nav-links {
@@ -986,6 +990,29 @@ main {
   border-top: 1px solid var(--color-divider);
   margin: var(--space-3) 0;
 }
+.teacher-profile-dialog {
+  width: min(560px, calc(100vw - 28px));
+  max-height: min(82vh, 760px);
+  overflow: auto;
+  padding: 22px;
+  border: 1px solid var(--color-divider);
+  border-radius: 14px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  box-shadow: 0 20px 60px rgba(35, 25, 19, .3);
+}
+.teacher-profile-dialog::backdrop { background: rgba(35, 25, 19, .55); }
+.teacher-profile-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.teacher-profile-dialog-header h2 { margin: 0; }
+.teacher-profile-summary { display: flex; align-items: center; gap: 16px; margin: 18px 0; }
+.teacher-profile-summary h3, .teacher-profile-summary p { margin: 4px 0; }
+.teacher-profile-placeholder { width: 96px; height: 96px; display: grid; place-items: center; border-radius: 50%; background: var(--color-surface); color: var(--color-primary); font-size: 40px; font-weight: 700; }
+.teacher-profile-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
+.teacher-profile-events { padding-top: 12px; border-top: 1px solid var(--color-divider); }
+.teacher-profile-events li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--color-divider); }
+.teacher-friend-request { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--color-divider); }
+.teacher-friend-request > div { flex: 1; min-width: 140px; }
+.teacher-friend-request small { display: block; color: var(--color-text-secondary); }
 @media (max-width: 540px) {
   .profile-photo-row { align-items: flex-start; flex-direction: column; }
   .profile-photo { width: 104px; height: 104px; flex-basis: 104px; }
