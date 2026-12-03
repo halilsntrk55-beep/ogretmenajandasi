@@ -832,7 +832,7 @@ async function loadMyAIContents() {
   root.innerHTML = "<p class='text-secondary'>İçerikler yükleniyor…</p>";
   try {
     const data = await api("/api/my-ai-contents");
-    root.innerHTML = data.contents.length ? data.contents.map((item) => `<article class="teacher-ai-content-row"><div><h3>${escapeHtml(item.title)}</h3><a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.url)}</a>${item.description ? `<p>${escapeHtml(item.description)}</p>` : ""}</div><button class="btn btn-danger btn-sm" type="button" onclick="deleteMyAIContent(${item.id})">Sil</button></article>`).join("") : "<p class='text-secondary'>Henüz AI içeriği kaydetmediniz.</p>";
+    root.innerHTML = data.contents.length ? data.contents.map((item) => `<article class="teacher-ai-content-row"><div><h3>${escapeHtml(item.title)}</h3><a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.url)}</a>${item.description ? `<p>${escapeHtml(item.description)}</p>` : ""}</div><div class="ai-content-row-actions"><button class="btn btn-secondary btn-sm" type="button" onclick="editMyAIContent(${item.id})">Düzenle</button><button class="btn btn-danger btn-sm" type="button" onclick="deleteMyAIContent(${item.id})">Sil</button></div></article>`).join("") : "<p class='text-secondary'>Henüz AI içeriği kaydetmediniz.</p>";
   } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
 }
 
@@ -854,21 +854,52 @@ window.deleteMyAIContent = async (contentId) => {
   } catch (error) { showAlert(error.message, "error"); }
 };
 
+window.editMyAIContent = async (contentId) => {
+  try {
+    const data = await api("/api/my-ai-contents");
+    const item = data.contents.find((content) => Number(content.id) === Number(contentId));
+    if (!item) throw new Error("Düzenlenecek AI içerik kaydı bulunamadı.");
+    document.getElementById("teacher-ai-content-edit-id").value = item.id;
+    document.getElementById("teacher-ai-content-title").value = item.title;
+    document.getElementById("teacher-ai-content-url").value = item.url;
+    document.getElementById("teacher-ai-content-description").value = item.description || "";
+    document.getElementById("teacher-ai-content-heading").textContent = "AI İçeriğini Düzenle";
+    document.getElementById("teacher-ai-content-submit").textContent = "Değişiklikleri Kaydet";
+    document.getElementById("teacher-ai-content-cancel").classList.remove("hidden");
+    document.getElementById("teacher-ai-content-status").textContent = "";
+    document.getElementById("teacher-ai-content-editor").scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById("teacher-ai-content-title").focus({ preventScroll: true });
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
+function resetMyAIContentEditor() {
+  const form = document.getElementById("teacher-ai-content-form");
+  form.reset();
+  document.getElementById("teacher-ai-content-edit-id").value = "";
+  document.getElementById("teacher-ai-content-heading").textContent = "AI İçeriği Ekle";
+  document.getElementById("teacher-ai-content-submit").textContent = "AI İçeriği Kaydet";
+  document.getElementById("teacher-ai-content-cancel").classList.add("hidden");
+  document.getElementById("teacher-ai-content-status").textContent = "";
+}
+
+document.getElementById("teacher-ai-content-cancel")?.addEventListener("click", resetMyAIContentEditor);
+
 document.getElementById("teacher-ai-content-form")?.addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   const button = form.querySelector('button[type="submit"]');
   const status = document.getElementById("teacher-ai-content-status");
+  const editId = document.getElementById("teacher-ai-content-edit-id").value;
   button.disabled = true;
   status.textContent = "Kaydediliyor…";
   try {
-    const result = await api("/api/my-ai-contents", "POST", {
+    const result = await api(editId ? `/api/my-ai-contents/${Number(editId)}` : "/api/my-ai-contents", editId ? "PUT" : "POST", {
       title: document.getElementById("teacher-ai-content-title").value,
       url: document.getElementById("teacher-ai-content-url").value,
       description: document.getElementById("teacher-ai-content-description").value,
     });
+    resetMyAIContentEditor();
     status.textContent = result.message;
-    form.reset();
     await loadMyAIContents();
   } catch (error) { status.textContent = error.message; }
   finally { button.disabled = false; }

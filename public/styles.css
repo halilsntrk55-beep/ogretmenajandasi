@@ -930,8 +930,9 @@ main {
   font-size: 14px;
   white-space: normal;
 }
-.teacher-dashboard-heading .suggestion-menu-shortcut { margin-left:auto; flex:0 0 auto; min-height:42px; box-shadow:0 6px 18px color-mix(in srgb,var(--color-accent) 20%,transparent); }
-@media (max-width: 700px) { .teacher-dashboard-heading .suggestion-menu-shortcut { width:100%; margin-left:0; } }
+.dashboard-heading-shortcuts { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-left:auto; }
+.teacher-dashboard-heading .suggestion-menu-shortcut { flex:0 0 auto; min-height:42px; box-shadow:0 6px 18px color-mix(in srgb,var(--color-accent) 20%,transparent); }
+@media (max-width: 700px) { .dashboard-heading-shortcuts { width:100%; margin-left:0; } .teacher-dashboard-heading .suggestion-menu-shortcut { flex:1 1 auto; } }
 .teacher-friend-card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--color-divider); }
 .teacher-friend-copy { flex: 1; min-width: 0; }
 .teacher-friend-copy strong, .teacher-friend-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1198,10 +1199,11 @@ main {
 .ai-content-panel .form-group { margin-bottom:10px; }
 .ai-content-panel textarea.form-control { min-height:72px; }
 .ai-content-panel #teacher-ai-content-status { margin:8px 0 0; }
+.ai-content-form-actions,.ai-content-row-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 .teacher-ai-content-row,.public-ai-content { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; padding:14px 0; border-bottom:1px solid var(--color-divider); }
 .teacher-ai-content-row { align-items:center; gap:16px; padding:10px 0; }
 .teacher-ai-content-row > div { flex:1 1 auto; min-width:0; }
-.teacher-ai-content-row .btn { flex:0 0 auto; }
+.teacher-ai-content-row .ai-content-row-actions { flex:0 0 auto; }
 .contacts-list { display:grid; gap:8px; margin-top:16px; }
 .contact-card { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 20px; padding:14px 16px; border:1px solid var(--color-divider); border-radius:9px; background:var(--color-bg); }
 .contact-card > div { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }

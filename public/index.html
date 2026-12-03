@@ -150,11 +150,11 @@
         <span id="message-notification-text">Mesajınız var.</span>
         <button class="btn btn-primary btn-sm" type="button" onclick="openTeacherMessages()">Mesajları Gör</button>
       </div>
-      <div class="teacher-dashboard-heading header-inner"><h1>Öğretmen Paneli</h1><button class="btn btn-primary tab-btn suggestion-menu-shortcut" data-tab="tab-suggestions" type="button">💡 Öneri / İstek</button></div>
+      <div class="teacher-dashboard-heading header-inner"><h1>Öğretmen Paneli</h1><div class="dashboard-heading-shortcuts"><button class="btn btn-primary tab-btn suggestion-menu-shortcut" data-tab="tab-suggestions" type="button">💡 Öneri / İstek</button><button class="btn btn-secondary tab-btn suggestion-menu-shortcut" data-tab="tab-contacts" type="button">İletişim</button></div></div>
       <nav class="nav-links dashboard-tabs" aria-label="Öğretmen paneli menüsü">
         <button class="btn btn-secondary tab-btn" data-tab="tab-profile" type="button">Profilim</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-contacts" type="button">İletişim</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-ai-contents" type="button">AI İçeriklerim</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-ai" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#sparkles"></use></svg> AI Analiz</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-friends" type="button">Arkadaşlarım</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-messages" type="button">Mesajlar <span id="teacher-message-badge" class="message-count-badge hidden">0</span></button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-groups" type="button">Gruplarım</button>
@@ -163,7 +163,6 @@
         <button class="btn btn-secondary tab-btn" data-tab="tab-schedule" type="button">Ders Programı</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg> Etkinlikler</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-notes" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#notebook-pen"></use></svg> Takvim &amp; Notlar</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-ai" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#sparkles"></use></svg> AI Analiz</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-links" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#bookmark"></use></svg> Faydalı Linkler</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-forum" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#messages-square"></use></svg> Öğretmenler Odası</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-meetings" type="button">Veli Görüşmeleri</button>
@@ -583,18 +582,19 @@
       </section>
 
       <section id="tab-ai-contents" class="tab-panel hidden ai-contents-layout">
-        <div class="card-white ai-content-panel">
-          <h2>AI İçeriği Ekle</h2>
+        <div class="card-white ai-content-panel"><h2>Kaydettiğim İçerikler</h2><div id="teacher-ai-contents-list"><p class="text-secondary">İçerikler yükleniyor…</p></div></div>
+        <div class="card-white ai-content-panel" id="teacher-ai-content-editor">
+          <h2 id="teacher-ai-content-heading">AI İçeriği Ekle</h2>
           <p class="text-secondary">Oluşturduğunuz içerik veya ürüne ait bağlantıyı kaydedin. Kaydettiğiniz içerikler öğretmen profilinizde diğer öğretmenlere görünür.</p>
           <form id="teacher-ai-content-form">
+            <input id="teacher-ai-content-edit-id" type="hidden" value="">
             <div class="form-group"><label class="form-label" for="teacher-ai-content-title">İçerik adı</label><input class="form-control" id="teacher-ai-content-title" maxlength="160" required placeholder="Örn. 5. sınıf kesirler çalışma kâğıdı"></div>
             <div class="form-group"><label class="form-label" for="teacher-ai-content-url">Web adresi</label><input class="form-control" id="teacher-ai-content-url" type="url" maxlength="2048" placeholder="https://" required></div>
             <div class="form-group"><label class="form-label" for="teacher-ai-content-description">Kısa açıklama <span class="text-secondary">(isteğe bağlı)</span></label><textarea class="form-control" id="teacher-ai-content-description" maxlength="1000" rows="3" placeholder="İçeriğin ne için olduğunu kısaca açıklayın"></textarea></div>
-            <button class="btn btn-primary" type="submit">AI İçeriği Kaydet</button>
+            <div class="ai-content-form-actions"><button class="btn btn-primary" type="submit" id="teacher-ai-content-submit">AI İçeriği Kaydet</button><button class="btn btn-secondary hidden" type="button" id="teacher-ai-content-cancel">Vazgeç</button></div>
             <p id="teacher-ai-content-status" class="text-secondary" role="status"></p>
           </form>
         </div>
-        <div class="card-white ai-content-panel"><h2>Kaydettiğim İçerikler</h2><div id="teacher-ai-contents-list"><p class="text-secondary">İçerikler yükleniyor…</p></div></div>
       </section>
 
       <section id="tab-contacts" class="tab-panel hidden">

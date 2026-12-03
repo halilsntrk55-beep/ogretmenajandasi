@@ -2609,6 +2609,33 @@ class AppHandler(BaseHTTPRequestHandler):
         data = self.read_json_body()
         conn = get_db()
 
+        ai_content_match = re.fullmatch(r"/api/my-ai-contents/(\d+)", path)
+        if ai_content_match:
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "AI içeriklerinizi öğretmen hesabı düzenleyebilir."})
+            try:
+                title = str(data.get("title") or "").strip()
+                url = str(data.get("url") or "").strip()
+                description = str(data.get("description") or "").strip()
+                parsed_url = urlparse(url)
+            except (AttributeError, TypeError):
+                conn.close()
+                return self.send_json(400, {"error": "AI içerik bilgileri geçersiz."})
+            if not 3 <= len(title) <= 160 or len(url) > 2048 or parsed_url.scheme not in ("http", "https") or not parsed_url.netloc or len(description) > 1000:
+                conn.close()
+                return self.send_json(400, {"error": "Başlık, geçerli http/https adresi ve en fazla 1000 karakterlik açıklama girin."})
+            updated = conn.execute(
+                "UPDATE teacher_ai_contents SET title = ?, url = ?, description = ? WHERE id = ? AND teacher_id = ? RETURNING id",
+                (title, url, description, int(ai_content_match.group(1)), sess["user_id"]),
+            ).fetchone()
+            if not updated:
+                conn.close()
+                return self.send_json(404, {"error": "AI içerik kaydı bulunamadı."})
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "AI içerik kaydı güncellendi."})
+
         friend_action_match = re.fullmatch(r"/api/teachers/friends/(\d+)", path)
         if friend_action_match:
             if sess["role"] != "teacher":
