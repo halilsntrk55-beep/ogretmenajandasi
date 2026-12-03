@@ -726,12 +726,13 @@ main {
 }
 .dashboard-tabs {
   margin-bottom: var(--space-2);
-  overflow-x: auto;
-  flex-wrap: nowrap;
+  overflow: visible;
+  flex-wrap: wrap;
   padding-bottom: 4px;
 }
 .dashboard-tabs .tab-btn {
-  flex: 0 0 auto;
+  flex: 1 1 160px;
+  white-space: normal;
 }
 .schedule-card { padding: var(--space-3); }
 .schedule-table-wrap { margin-top: var(--space-2); overflow-x: auto; }
