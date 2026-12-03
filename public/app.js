@@ -915,6 +915,11 @@ async function loadForumTopics() {
 }
 
 function openForumTab(topicId = null) {
+  if (!state.user) {
+    showAlert("Konu detaylarını görüntülemek ve yanıt yazmak için lütfen giriş yapın.", "error");
+    document.getElementById("login-form")?.scrollIntoView({ behavior: "smooth" });
+    return;
+  }
   const forumBtn = document.querySelector('.tab-btn[data-tab="tab-forum"]');
   if (forumBtn) forumBtn.click();
   if (topicId) {
@@ -922,6 +927,16 @@ function openForumTab(topicId = null) {
   } else {
     backToForumList();
   }
+}
+
+function openForumCategory(category) {
+  if (!state.user) {
+    showAlert(`"${category}" kategorisindeki konuları görmek için lütfen giriş yapın.`, "error");
+    document.getElementById("login-form")?.scrollIntoView({ behavior: "smooth" });
+    return;
+  }
+  openForumTab();
+  setForumCategory(category);
 }
 
 function backToForumList() {
@@ -1037,3 +1052,5 @@ document.getElementById("forum-reply-form")?.addEventListener("submit", async (e
     showAlert(err.message, "error");
   }
 });
+
+loadForumHome();

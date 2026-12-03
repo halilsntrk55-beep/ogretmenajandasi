@@ -89,6 +89,58 @@
       </div>
     </section>
 
+    <!-- Public Home Forum & Community Blocks (Visible before & after login) -->
+    <section class="card-white public-home-section" id="home-forum-card">
+      <div class="forum-header-row">
+        <h2>Öğretmen Topluluğu &amp; Günün Özeti</h2>
+        <button class="btn btn-secondary btn-sm" type="button" onclick="openForumTab()">Foruma Git</button>
+      </div>
+      <div id="home-categories-menu" class="home-categories-menu">
+        <button type="button" class="forum-filter-pill" onclick="openForumCategory('Ders ve Etkinlik Paylaşımı')">📚 Ders ve Etkinlik Paylaşımı</button>
+        <button type="button" class="forum-filter-pill" onclick="openForumCategory('Yapay Zekâ ve Teknoloji')">🤖 Yapay Zekâ ve Teknoloji</button>
+        <button type="button" class="forum-filter-pill" onclick="openForumCategory('Öğretmenler Odası')">👩‍🏫 Öğretmenler Odası</button>
+        <button type="button" class="forum-filter-pill" onclick="openForumCategory('Materyal Bankası')">📝 Materyal Bankası</button>
+        <button type="button" class="forum-filter-pill" onclick="openForumCategory('Sınıf Yönetimi')">🏫 Sınıf Yönetimi</button>
+        <button type="button" class="forum-filter-pill" onclick="openForumCategory('Branş Grupları')">🎯 Branş Grupları</button>
+        <button type="button" class="forum-filter-pill" onclick="openForumCategory('Duyurular')">📢 Duyurular</button>
+        <button type="button" class="forum-filter-pill" onclick="openForumCategory('Öneri ve Geliştirme Alanı')">💡 Öneri ve Geliştirme Alanı</button>
+      </div>
+      <div class="home-blocks-grid">
+        <div class="home-block">
+          <h3>🕒 Son Açılan 10 Konu</h3>
+          <div id="home-recent-topics" class="home-block-list"></div>
+        </div>
+        <div class="home-block">
+          <h3>👁️ En Çok Okunan Konular</h3>
+          <div id="home-most-viewed" class="home-block-list"></div>
+        </div>
+        <div class="home-block">
+          <h3>💬 En Son Yorum Yapılanlar</h3>
+          <div id="home-latest-replied" class="home-block-list"></div>
+        </div>
+        <div class="home-block">
+          <h3>🔥 Haftanın Popüler İçeriği</h3>
+          <div id="home-weekly-popular" class="home-block-list"></div>
+        </div>
+        <div class="home-block">
+          <h3>🏆 Aktif Öğretmenler</h3>
+          <div id="home-active-teachers" class="home-block-list"></div>
+        </div>
+        <div class="home-block">
+          <h3>📅 Yaklaşan Etkinlikler</h3>
+          <div id="home-upcoming-events" class="home-block-list"></div>
+        </div>
+        <div class="home-block home-block-ai">
+          <h3>🤖 Günün Yapay Zekâ İpucu</h3>
+          <p id="home-ai-tip" class="home-ai-tip-text"></p>
+        </div>
+        <div class="home-block">
+          <h3>📝 Yeni Eklenen Materyaller</h3>
+          <div id="home-materials" class="home-block-list"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- Teacher Dashboard -->
     <section id="teacher-view" class="hidden">
       <div class="teacher-dashboard-heading"><h1>Öğretmen Paneli</h1></div>
@@ -159,47 +211,6 @@
           <h2>Sınıflar ve Öğrenciler</h2>
           <div id="classes-list"></div>
         </div>
-      <!-- Home Forum & Community Blocks -->
-      <div class="col-12 card-white" id="home-forum-card">
-        <div class="forum-header-row">
-          <h2>Öğretmen Topluluğu &amp; Günün Özeti</h2>
-          <button class="btn btn-secondary btn-sm" type="button" onclick="openForumTab()">Foruma Git</button>
-        </div>
-        <div class="home-blocks-grid">
-          <div class="home-block">
-            <h3>🕒 Son Açılan 10 Konu</h3>
-            <div id="home-recent-topics" class="home-block-list"></div>
-          </div>
-          <div class="home-block">
-            <h3>👁️ En Çok Okunan Konular</h3>
-            <div id="home-most-viewed" class="home-block-list"></div>
-          </div>
-          <div class="home-block">
-            <h3>💬 En Son Yorum Yapılanlar</h3>
-            <div id="home-latest-replied" class="home-block-list"></div>
-          </div>
-          <div class="home-block">
-            <h3>🔥 Haftanın Popüler İçeriği</h3>
-            <div id="home-weekly-popular" class="home-block-list"></div>
-          </div>
-          <div class="home-block">
-            <h3>🏆 Aktif Öğretmenler</h3>
-            <div id="home-active-teachers" class="home-block-list"></div>
-          </div>
-          <div class="home-block">
-            <h3>📅 Yaklaşan Etkinlikler</h3>
-            <div id="home-upcoming-events" class="home-block-list"></div>
-          </div>
-          <div class="home-block home-block-ai">
-            <h3>🤖 Günün Yapay Zekâ İpucu</h3>
-            <p id="home-ai-tip" class="home-ai-tip-text"></p>
-          </div>
-          <div class="home-block">
-            <h3>📝 Yeni Eklenen Materyaller</h3>
-            <div id="home-materials" class="home-block-list"></div>
-          </div>
-        </div>
-      </div>
       </div>
 
       <!-- Events Tab -->

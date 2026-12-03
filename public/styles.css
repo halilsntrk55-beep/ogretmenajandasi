@@ -1030,3 +1030,15 @@ main {
   color: #15803d;
   font-weight: 600;
 }
+
+.public-home-section {
+  margin-top: 24px;
+}
+
+.home-categories-menu {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 18px;
+}

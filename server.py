@@ -550,9 +550,6 @@ class AppHandler(BaseHTTPRequestHandler):
             })
 
         if path == "/api/forum/topics":
-            sess = self.get_session()
-            if not sess:
-                return self.send_json(401, {"error": "Yetkisiz erişim."})
             qs = parse_qs(parsed.query)
             category = (qs.get("category", [None])[0] or "").strip()
             tag = (qs.get("tag", [None])[0] or "").strip().lower()
@@ -583,8 +580,6 @@ class AppHandler(BaseHTTPRequestHandler):
 
         if path == "/api/forum/home":
             sess = self.get_session()
-            if not sess:
-                return self.send_json(401, {"error": "Yetkisiz erişim."})
             conn = get_db()
             base_select = """
                 SELECT t.id, t.title, t.category, t.tags, t.views, t.likes_count, t.created_at,
@@ -626,10 +621,12 @@ class AppHandler(BaseHTTPRequestHandler):
                    LIMIT 5"""
             ).fetchall()]
             today_str = date.today().isoformat()
-            upcoming_events = [dict(r) for r in conn.execute(
-                "SELECT id, title, event_date FROM events WHERE teacher_id = ? AND event_date >= ? ORDER BY event_date ASC LIMIT 5",
-                (sess["user_id"], today_str),
-            ).fetchall()]
+            upcoming_events = []
+            if sess:
+                upcoming_events = [dict(r) for r in conn.execute(
+                    "SELECT id, title, event_date FROM events WHERE teacher_id = ? AND event_date >= ? ORDER BY event_date ASC LIMIT 5",
+                    (sess["user_id"], today_str),
+                ).fetchall()]
             conn.close()
             return self.send_json(200, {
                 "recent_topics": recent_topics,
@@ -958,9 +955,6 @@ class AppHandler(BaseHTTPRequestHandler):
             return self.send_json(201, {"message": "Öğrenci eklendi."})
 
         if path == "/api/forum/topics":
-            sess = self.get_session()
-            if not sess:
-                return self.send_json(401, {"error": "Yetkisiz erişim."})
             qs = parse_qs(parsed.query)
             category = (qs.get("category", [None])[0] or "").strip()
             tag = (qs.get("tag", [None])[0] or "").strip().lower()
@@ -991,8 +985,6 @@ class AppHandler(BaseHTTPRequestHandler):
 
         if path == "/api/forum/home":
             sess = self.get_session()
-            if not sess:
-                return self.send_json(401, {"error": "Yetkisiz erişim."})
             conn = get_db()
             base_select = """
                 SELECT t.id, t.title, t.category, t.tags, t.views, t.likes_count, t.created_at,
@@ -1034,10 +1026,12 @@ class AppHandler(BaseHTTPRequestHandler):
                    LIMIT 5"""
             ).fetchall()]
             today_str = date.today().isoformat()
-            upcoming_events = [dict(r) for r in conn.execute(
-                "SELECT id, title, event_date FROM events WHERE teacher_id = ? AND event_date >= ? ORDER BY event_date ASC LIMIT 5",
-                (sess["user_id"], today_str),
-            ).fetchall()]
+            upcoming_events = []
+            if sess:
+                upcoming_events = [dict(r) for r in conn.execute(
+                    "SELECT id, title, event_date FROM events WHERE teacher_id = ? AND event_date >= ? ORDER BY event_date ASC LIMIT 5",
+                    (sess["user_id"], today_str),
+                ).fetchall()]
             conn.close()
             return self.send_json(200, {
                 "recent_topics": recent_topics,
