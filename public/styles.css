@@ -72,10 +72,6 @@
   border-radius: 10px;
   background: #000;
 }
-.intro-video-audio-start {
-  display: block;
-  margin: 12px auto 0;
-}
 @media (max-width: 540px) {
   .intro-video-backdrop { padding: 10px; }
   .intro-video-modal { padding: 58px 12px 12px; border-radius: 12px; }
