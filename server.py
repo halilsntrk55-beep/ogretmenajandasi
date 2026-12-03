@@ -963,6 +963,23 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.close()
             return self.send_json(200, {"requests": [dict(row) for row in rows]})
 
+        if path == "/api/teacher-friends":
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            conn = get_db()
+            rows = conn.execute(
+                """SELECT u.id, u.name, u.username, u.specialty,
+                          CASE WHEN length(u.profile_image) <= 280000 THEN u.profile_image ELSE '' END AS profile_image
+                   FROM teacher_friendships f
+                   JOIN users u ON u.id = CASE WHEN f.requester_id = ? THEN f.recipient_id ELSE f.requester_id END
+                   WHERE (f.requester_id = ? OR f.recipient_id = ?) AND f.status = 'accepted' AND u.role = 'teacher'
+                   ORDER BY lower(u.name) ASC""",
+                (sess["user_id"], sess["user_id"], sess["user_id"]),
+            ).fetchall()
+            conn.close()
+            return self.send_json(200, {"friends": [dict(row) for row in rows]})
+
         teacher_profile_match = re.fullmatch(r"/api/teachers/(\d+)/profile", path)
         if teacher_profile_match:
             sess = self.get_session()

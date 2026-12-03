@@ -137,9 +137,10 @@
         <span id="friend-request-notification-text"></span>
         <button class="btn btn-primary btn-sm" type="button" onclick="openFriendRequests()">İstekleri Gör</button>
       </div>
-      <div class="teacher-dashboard-heading header-inner"><h1>Öğretmen Paneli</h1><button id="print-current-btn" class="btn btn-secondary" type="button">Yazdır / PDF</button></div>
+      <div class="teacher-dashboard-heading header-inner"><h1>Öğretmen Paneli</h1></div>
       <nav class="nav-links dashboard-tabs" aria-label="Öğretmen paneli menüsü">
         <button class="btn btn-secondary tab-btn" data-tab="tab-profile" type="button">Profilim</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-friends" type="button">Arkadaşlarım</button>
         <button class="btn btn-primary tab-btn" data-tab="tab-classes" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#users"></use></svg> Sınıflar</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-schedule" type="button">Ders Programı</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg> Etkinlikler</button>
@@ -549,6 +550,12 @@
         <hr>
         <h3>Arkadaşlık İstekleri</h3>
         <div id="teacher-friend-requests"><p class="text-secondary">İstekler yükleniyor…</p></div>
+      </section>
+
+      <section id="tab-friends" class="tab-panel hidden card-white teacher-friends-panel">
+        <h2>Arkadaşlarım</h2>
+        <p class="text-secondary">Arkadaşlık isteğini kabul ettiğiniz öğretmenler burada görünür.</p>
+        <div id="teacher-friends-list"><p class="text-secondary">Arkadaşlar yükleniyor…</p></div>
       </section>
     </section>
 

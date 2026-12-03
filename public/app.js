@@ -216,6 +216,7 @@ async function checkAuth() {
       loadTeacherContent(me.id);
       fillProfileForm(me);
       loadTeacherFriendRequests();
+      loadTeacherFriends();
       if (!state.friendRequestPoll) state.friendRequestPoll = setInterval(loadTeacherFriendRequests, 30000);
       updateLimitBanner();
       loadClasses();
@@ -451,15 +452,15 @@ window.toggleProfileTeacherFollow = async (teacherId, following) => {
 };
 
 window.sendTeacherFriendRequest = async (teacherId) => {
-  try { const result = await api("/api/teachers/friends", "POST", { teacher_id: teacherId }); showAlert(result.message, "success"); await openTeacherProfile(teacherId); await loadTeacherFriendRequests(); }
+  try { const result = await api("/api/teachers/friends", "POST", { teacher_id: teacherId }); showAlert(result.message, "success"); await openTeacherProfile(teacherId); await loadTeacherFriendRequests(); await loadTeacherFriends(); }
   catch (error) { showAlert(error.message, "error"); }
 };
 window.respondTeacherFriendRequest = async (teacherId, action) => {
-  try { const result = await api(`/api/teachers/friends/${teacherId}`, "PUT", { action }); showAlert(result.message, "success"); await loadTeacherFriendRequests(); await openTeacherProfile(teacherId); }
+  try { const result = await api(`/api/teachers/friends/${teacherId}`, "PUT", { action }); showAlert(result.message, "success"); await loadTeacherFriendRequests(); await loadTeacherFriends(); await openTeacherProfile(teacherId); }
   catch (error) { showAlert(error.message, "error"); }
 };
 window.removeTeacherFriend = async (teacherId) => {
-  try { await api(`/api/teachers/friends/${teacherId}`, "DELETE"); showAlert("Arkadaşlık isteği veya bağlantısı kaldırıldı.", "success"); await openTeacherProfile(teacherId); await loadTeacherFriendRequests(); }
+  try { await api(`/api/teachers/friends/${teacherId}`, "DELETE"); showAlert("Arkadaşlık isteği veya bağlantısı kaldırıldı.", "success"); await openTeacherProfile(teacherId); await loadTeacherFriendRequests(); await loadTeacherFriends(); }
   catch (error) { showAlert(error.message, "error"); }
 };
 
@@ -479,6 +480,15 @@ async function loadTeacherFriendRequests() {
     notificationText.textContent = requestIds.length === 1 ? "Yeni bir arkadaşlık isteğiniz var." : `${requestIds.length} bekleyen arkadaşlık isteğiniz var.`;
     notification.classList.toggle("hidden", requestIds.length === 0);
     root.innerHTML = data.requests.length ? data.requests.map((teacher) => `<div class="teacher-friend-request"><div><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.specialty || "Öğretmen")}</small></div><button class="btn btn-primary btn-sm" type="button" onclick="respondTeacherFriendRequest(${teacher.id},'accept')">Kabul Et</button><button class="btn btn-secondary btn-sm" type="button" onclick="respondTeacherFriendRequest(${teacher.id},'decline')">Reddet</button></div>`).join("") : "<p class='text-secondary'>Bekleyen arkadaşlık isteği yok.</p>";
+  } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
+}
+
+async function loadTeacherFriends() {
+  const root = document.getElementById("teacher-friends-list");
+  if (!root || state.user?.role !== "teacher") return;
+  try {
+    const data = await api("/api/teacher-friends");
+    root.innerHTML = data.friends.length ? data.friends.map((teacher) => `<div class="teacher-friend-card">${teacherAvatarMarkup(teacher)}<div class="teacher-friend-copy"><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.specialty || "Öğretmen")}</small></div><div class="teacher-friend-actions"><button class="btn btn-secondary btn-sm" type="button" onclick="openTeacherProfile(${teacher.id})">Profili Aç</button><button class="btn btn-secondary btn-sm" type="button" onclick="toggleTeacherFriend(${teacher.id},'remove')">Arkadaşlıktan Çıkar</button></div></div>`).join("") : "<p class='text-secondary'>Henüz arkadaş eklemediniz. Ayın Öğretmenleri listesinden arkadaşlık isteği gönderebilirsiniz.</p>";
   } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
 }
 
@@ -701,6 +711,7 @@ window.toggleTeacherFriend = async (teacherId, action) => {
       showAlert("Öğretmen arkadaş listenizden çıkarıldı.", "success");
     }
     await loadLeaderboard();
+    await loadTeacherFriends();
   } catch (error) {
     showAlert(error.message, "error");
   }
@@ -869,14 +880,6 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     document.querySelectorAll(".tab-panel").forEach((p) => p.classList.add("hidden"));
     document.getElementById(btn.dataset.tab).classList.remove("hidden");
   });
-});
-
-document.getElementById("print-current-btn").addEventListener("click", () => {
-  const activePanel = document.querySelector("#teacher-view .tab-panel:not(.hidden)");
-  if (!activePanel) return showAlert("Yazdırılacak bir panel açık değil.", "error");
-  activePanel.classList.add("print-report-active");
-  document.body.classList.add("print-report-mode");
-  window.print();
 });
 
 window.addEventListener("afterprint", () => {
