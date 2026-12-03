@@ -2658,10 +2658,10 @@ document.getElementById("forum-reply-form")?.addEventListener("submit", async (e
 });
 
 loadForumHome();
-initMobileApp();
 
 const mobilePrimaryTabs = new Set(["tab-notes", "tab-classes", "tab-messages", "tab-forum"]);
 let deferredInstallPrompt = null;
+initMobileApp();
 
 function syncMobileNav(tabId) {
   document.querySelectorAll("[data-mobile-tab]").forEach((button) => {
