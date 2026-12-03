@@ -276,7 +276,8 @@ function initTheme() {
   document.documentElement.dataset.accent = palette;
   document.querySelectorAll(".theme-clover-leaf").forEach((button) => {
     const choice = button.dataset.themeChoice;
-    button.setAttribute("aria-pressed", String(choice === (enabled ? "dark" : palette)));
+    const selectedChoice = enabled ? "charcoal" : palette;
+    button.setAttribute("aria-pressed", String(choice === selectedChoice));
   });
 }
 
@@ -806,8 +807,9 @@ document.getElementById("teacher-content-grid").addEventListener("click", (event
 document.querySelectorAll(".theme-clover-leaf").forEach((button) => {
   button.addEventListener("click", () => {
     const choice = button.dataset.themeChoice;
-    if (choice === "dark") {
+    if (choice === "charcoal") {
       localStorage.setItem("oa_theme", "dark");
+      localStorage.setItem("oa_palette", "charcoal");
     } else {
       localStorage.setItem("oa_theme", "light");
       localStorage.setItem("oa_palette", choice);
