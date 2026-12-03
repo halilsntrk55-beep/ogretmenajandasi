@@ -383,6 +383,20 @@ a {
   white-space: nowrap;
 }
 
+.moderator-badge { display:inline-flex; align-items:center; gap:6px; margin:4px 0 14px; padding:6px 12px; border:1px solid #8b5cf6; border-radius:999px; background:linear-gradient(110deg,#34245d,#201b36,#34245d); background-size:220% 100%; color:#eadcff; font-size:11px; font-weight:900; letter-spacing:1.3px; text-shadow:0 0 9px #c4a7ff; box-shadow:0 0 15px #8b5cf655,inset 0 0 10px #c4a7ff20; animation:moderator-shimmer 3s ease-in-out infinite; }
+#nav-moderator-badge { margin:0; white-space:nowrap; }
+.moderator-badge::before { content:"✦"; animation:moderator-spark 1.8s ease-in-out infinite alternate; }
+@keyframes moderator-shimmer { 50% { background-position:100% 0; box-shadow:0 0 22px #8b5cf688,inset 0 0 14px #c4a7ff35; } }
+@keyframes moderator-spark { to { transform:rotate(25deg) scale(1.2); text-shadow:0 0 12px #fff; } }
+.moderator-suggestions-panel { margin-top:24px; }
+.suggestion-message-card { display:grid; gap:9px; padding:16px; margin:12px 0; border:1px solid var(--color-divider); border-radius:10px; background:var(--color-bg); }
+.suggestion-message-card.is-new { border-color:#bd8e4e; box-shadow:inset 3px 0 #bd8e4e; }
+.suggestion-message-heading { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.suggestion-type-badge,.suggestion-status { padding:3px 8px; border-radius:999px; background:var(--color-surface); color:var(--color-primary); font-size:11px; font-weight:700; }
+.suggestion-message-card p { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.suggestion-message-card small { color:var(--color-text-secondary); }
+@media (prefers-reduced-motion: reduce) { .moderator-badge,.moderator-badge::before { animation:none; } }
+
 .header-inner {
   display: flex;
   flex-wrap: wrap;
@@ -916,6 +930,8 @@ main {
   font-size: 14px;
   white-space: normal;
 }
+.teacher-dashboard-heading .suggestion-menu-shortcut { margin-left:auto; flex:0 0 auto; min-height:42px; box-shadow:0 6px 18px color-mix(in srgb,var(--color-accent) 20%,transparent); }
+@media (max-width: 700px) { .teacher-dashboard-heading .suggestion-menu-shortcut { width:100%; margin-left:0; } }
 .teacher-friend-card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--color-divider); }
 .teacher-friend-copy { flex: 1; min-width: 0; }
 .teacher-friend-copy strong, .teacher-friend-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1175,6 +1191,18 @@ main {
 .teacher-profile-summary h3, .teacher-profile-summary p { margin: 4px 0; }
 .teacher-profile-placeholder { width: 96px; height: 96px; display: grid; place-items: center; border-radius: 50%; background: var(--color-surface); color: var(--color-primary); font-size: 40px; font-weight: 700; }
 .teacher-profile-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
+.teacher-ai-content-row,.public-ai-content { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; padding:14px 0; border-bottom:1px solid var(--color-divider); }
+.contacts-list { display:grid; gap:8px; margin-top:16px; }
+.contact-card { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 20px; padding:14px 16px; border:1px solid var(--color-divider); border-radius:9px; background:var(--color-bg); }
+.contact-card > div { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.contact-card a { overflow-wrap:anywhere; color:var(--color-accent-dark); font-weight:650; }
+.contact-role { display:inline-flex; padding:3px 9px; border-radius:999px; background:var(--color-surface); color:var(--color-primary); font-size:12px; font-weight:700; }
+.teacher-ai-content-row h3,.public-ai-content h4 { margin:0 0 5px; color:var(--color-primary); font-size:16px; }
+.teacher-ai-content-row a { display:inline-block; max-width:100%; overflow-wrap:anywhere; color:var(--color-accent-dark); }
+.teacher-ai-content-row p,.public-ai-content p { margin:6px 0 0; white-space:pre-wrap; }
+.public-ai-content { align-items:center; }
+.public-ai-content > div { min-width:0; }
+.public-ai-content > a { flex:0 0 auto; }
 .teacher-profile-events { padding-top: 12px; border-top: 1px solid var(--color-divider); }
 .teacher-calendar-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0; text-transform: capitalize; }
 .teacher-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
@@ -1432,6 +1460,9 @@ main {
 .forum-header-row h2 {
   margin-bottom: 0;
 }
+
+.forum-inner-tabs { display:flex; flex-wrap:wrap; gap:8px; }
+.forum-content-view { min-width:0; }
 
 .forum-list {
   display: flex;

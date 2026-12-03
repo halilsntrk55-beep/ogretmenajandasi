@@ -218,6 +218,7 @@ async function checkAuth() {
     const navUserName = document.getElementById("nav-user-name");
     navUserName.textContent = me.username || me.name || me.email;
     navUserName.classList.remove("hidden");
+    document.getElementById("nav-moderator-badge").classList.toggle("hidden", me.role !== "moderator");
     document.getElementById("site-search-form").classList.toggle("hidden", me.role !== "teacher");
     document.getElementById("auth-view").classList.add("hidden");
 
@@ -225,7 +226,10 @@ async function checkAuth() {
       document.getElementById("admin-view").classList.remove("hidden");
       document.getElementById("admin-view").classList.toggle("moderator-mode", me.role === "moderator");
       document.getElementById("admin-view-heading").textContent = me.role === "moderator" ? "Moderatör Paneli" : "Yönetici Paneli";
+      document.getElementById("moderator-suggestions-panel").classList.remove("hidden");
       loadAdminOverview();
+      loadModeratorSuggestions();
+      if (!state.moderatorSuggestionPoll) state.moderatorSuggestionPoll = setInterval(loadModeratorSuggestions, 60000);
     } else {
       document.getElementById("teacher-view").classList.remove("hidden");
       const accountReviewBanner = document.getElementById("account-review-banner");
@@ -233,6 +237,7 @@ async function checkAuth() {
       accountReviewBanner.classList.toggle("hidden", me.status !== "pending");
       loadTeacherContent(me.id);
       fillProfileForm(me);
+      document.getElementById("profile-moderator-badge").classList.toggle("hidden", me.role !== "moderator");
       loadTeacherProfileRecords();
       loadTeacherFriendRequests();
       loadTeacherFriends();
@@ -369,7 +374,8 @@ window.openSiteSearchItem = (type, id) => {
     return;
   }
   if (type === "guide") {
-    document.querySelector('.tab-btn[data-tab="tab-teacher-content"]').click();
+    document.querySelector('.tab-btn[data-tab="tab-forum"]').click();
+    showForumSection("teacher-content");
     const item = teacherContentItems.find((guide) => guide.id === id);
     document.getElementById("teacher-content-search").value = item?.title || "";
     renderTeacherContent();
@@ -409,7 +415,7 @@ function teacherProfileActions(profile) {
   else if (profile.friendship_status === "pending_sent") friendshipAction = `<button class="btn btn-secondary" type="button" disabled>İstek Gönderildi</button><button class="btn btn-secondary" type="button" onclick="removeTeacherFriend(${profile.teacher.id})">İsteği Geri Çek</button>`;
   else if (profile.friendship_status === "pending_received") friendshipAction = `<button class="btn btn-primary" type="button" onclick="respondTeacherFriendRequest(${profile.teacher.id},'accept')">İsteği Kabul Et</button><button class="btn btn-secondary" type="button" onclick="respondTeacherFriendRequest(${profile.teacher.id},'decline')">Reddet</button>`;
   else friendshipAction = `<span class="teacher-friend-status">Arkadaşsınız</span><button class="btn btn-secondary" type="button" onclick="removeTeacherFriend(${profile.teacher.id})">Arkadaşlıktan Çıkar</button>`;
-  return `<div class="teacher-profile-actions"><button class="btn ${following ? "btn-secondary" : "btn-primary"}" type="button" onclick="toggleProfileTeacherFollow(${profile.teacher.id},${following})">${following ? "Takibi Bırak" : "Takip Et"}</button>${friendshipAction}<button class="btn btn-secondary" type="button" onclick="openTeacherMessage(${profile.teacher.id})">Mesaj Gönder</button></div>`;
+  return `<div class="teacher-profile-actions"><button class="btn ${following ? "btn-secondary" : "btn-primary"}" type="button" onclick="toggleProfileTeacherFollow(${profile.teacher.id},${following})">${following ? "Takibi Bırak" : "Takip Et"}</button>${friendshipAction}<button class="btn btn-secondary" type="button" onclick="openTeacherMessage(${profile.teacher.id})">Mesaj Gönder</button><button class="btn btn-secondary" type="button" onclick="toggleProfileAIContents(${profile.teacher.id})">AI İçerikler</button></div>`;
 }
 
 window.openTeacherMessage = async (teacherId) => {
@@ -497,7 +503,7 @@ window.openTeacherProfile = async (teacherId) => {
     const profile = await api(`/api/teachers/${teacherId}/profile`);
     const teacher = profile.teacher;
     document.getElementById("teacher-profile-title").textContent = teacher.name;
-    content.innerHTML = `<div class="teacher-profile-summary">${teacher.profile_image ? `<img class="profile-photo" src="${escapeHtml(teacher.profile_image)}" alt="${escapeHtml(teacher.name)} profil fotoğrafı">` : `<div class="teacher-profile-placeholder" aria-hidden="true">${escapeHtml((teacher.name || "Ö").slice(0, 1).toLocaleUpperCase("tr-TR"))}</div>`}<div><h3>${escapeHtml(teacher.name)}</h3><p>${escapeHtml(teacher.specialty || "Branş belirtilmemiş")}</p><p>${escapeHtml(teacher.institution || "Kurum belirtilmemiş")}</p></div></div>${teacher.username ? `<p class="text-secondary">${escapeHtml(teacher.username)}</p>` : ""}${teacherProfileActions(profile)}<section class="teacher-profile-events"><h3>Paylaşılan Etkinlik Takvimi</h3><div id="teacher-profile-event-list"><p class="text-secondary">Takvim yükleniyor…</p></div></section>`;
+    content.innerHTML = `<div class="teacher-profile-summary">${teacher.profile_image ? `<img class="profile-photo" src="${escapeHtml(teacher.profile_image)}" alt="${escapeHtml(teacher.name)} profil fotoğrafı">` : `<div class="teacher-profile-placeholder" aria-hidden="true">${escapeHtml((teacher.name || "Ö").slice(0, 1).toLocaleUpperCase("tr-TR"))}</div>`}<div><h3>${escapeHtml(teacher.name)}</h3><p>${escapeHtml(teacher.specialty || "Branş belirtilmemiş")}</p><p>${escapeHtml(teacher.institution || "Kurum belirtilmemiş")}</p></div></div>${teacher.username ? `<p class="text-secondary">${escapeHtml(teacher.username)}</p>` : ""}${teacherProfileActions(profile)}<section class="teacher-profile-events"><h3>Paylaşılan Etkinlik Takvimi</h3><div id="teacher-profile-event-list"><p class="text-secondary">Takvim yükleniyor…</p></div></section><section id="teacher-profile-ai-contents" class="teacher-profile-events hidden"><h3>AI İçerikler</h3><div id="teacher-profile-ai-content-list"></div></section>`;
     state.teacherProfileCalendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
     await loadTeacherProfileEvents(teacherId);
   } catch (error) {
@@ -515,6 +521,42 @@ async function loadTeacherProfileEvents(teacherId) {
     renderTeacherProfileCalendar();
   } catch (error) { list.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
 }
+
+function renderPublicAIContents(root, teacherName, contents) {
+  if (!contents.length) {
+    root.innerHTML = `<p class="text-secondary">${escapeHtml(teacherName)} henüz AI içeriği paylaşmamış.</p>`;
+    return;
+  }
+  root.innerHTML = contents.map((item) => `<article class="public-ai-content"><h4>${escapeHtml(item.title)}</h4>${item.description ? `<p>${escapeHtml(item.description)}</p>` : ""}<a class="btn btn-secondary btn-sm" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">İçeriği Aç ↗</a></article>`).join("");
+}
+
+async function loadPublicAIContents(teacherId, root) {
+  if (!root) return;
+  root.innerHTML = "<p class='text-secondary'>AI içerikler yükleniyor…</p>";
+  try {
+    const data = await api(`/api/teachers/${Number(teacherId)}/ai-contents`);
+    renderPublicAIContents(root, data.teacher.name, data.contents || []);
+  } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
+}
+
+window.toggleProfileAIContents = async (teacherId) => {
+  const section = document.getElementById("teacher-profile-ai-contents");
+  if (!section) return;
+  const opening = section.classList.contains("hidden");
+  section.classList.toggle("hidden", !opening);
+  if (opening) {
+    await loadPublicAIContents(teacherId, document.getElementById("teacher-profile-ai-content-list"));
+    section.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+};
+
+window.showTeacherAIContents = async (teacherId) => {
+  const list = document.getElementById(`teacher-ai-contents-${teacherId}`);
+  if (!list) return;
+  const opening = list.classList.contains("hidden");
+  list.classList.toggle("hidden", !opening);
+  if (opening) await loadPublicAIContents(teacherId, list);
+};
 
 function renderTeacherProfileCalendar() {
   const list = document.getElementById("teacher-profile-event-list");
@@ -773,6 +815,7 @@ document.getElementById("theme-palette").addEventListener("change", (event) => {
 });
 
 function fillProfileForm(user) {
+  document.getElementById("profile-moderator-badge")?.classList.toggle("hidden", user.role !== "moderator");
   document.getElementById("profile-name").value = user.name || "";
   document.getElementById("profile-username").value = user.username || "";
   document.getElementById("profile-email").value = user.email || "";
@@ -782,6 +825,54 @@ function fillProfileForm(user) {
   state.profileImageData = user.profile_image || "";
   setProfilePhotoPreview(state.profileImageData);
 }
+
+async function loadMyAIContents() {
+  const root = document.getElementById("teacher-ai-contents-list");
+  if (!root || state.user?.role !== "teacher") return;
+  root.innerHTML = "<p class='text-secondary'>İçerikler yükleniyor…</p>";
+  try {
+    const data = await api("/api/my-ai-contents");
+    root.innerHTML = data.contents.length ? data.contents.map((item) => `<article class="teacher-ai-content-row"><div><h3>${escapeHtml(item.title)}</h3><a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.url)}</a>${item.description ? `<p>${escapeHtml(item.description)}</p>` : ""}</div><button class="btn btn-danger btn-sm" type="button" onclick="deleteMyAIContent(${item.id})">Sil</button></article>`).join("") : "<p class='text-secondary'>Henüz AI içeriği kaydetmediniz.</p>";
+  } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
+}
+
+async function loadContacts() {
+  const root = document.getElementById("contacts-list");
+  if (!root) return;
+  root.innerHTML = "<p class='text-secondary'>Kullanıcılar yükleniyor…</p>";
+  try {
+    const data = await api("/api/contacts");
+    root.innerHTML = data.contacts.length ? data.contacts.map((contact) => `<article class="contact-card"><div><strong>${escapeHtml(contact.name)}</strong><span class="contact-role">${escapeHtml(contact.role_label)}</span></div><a href="mailto:${escapeHtml(contact.email)}">${escapeHtml(contact.email)}</a></article>`).join("") : "<p class='text-secondary'>Listelenecek kullanıcı bulunamadı.</p>";
+  } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
+}
+
+window.deleteMyAIContent = async (contentId) => {
+  try {
+    await api(`/api/my-ai-contents/${Number(contentId)}`, "DELETE");
+    await loadMyAIContents();
+    showAlert("AI içerik kaydı silindi.", "success");
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
+document.getElementById("teacher-ai-content-form")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  const status = document.getElementById("teacher-ai-content-status");
+  button.disabled = true;
+  status.textContent = "Kaydediliyor…";
+  try {
+    const result = await api("/api/my-ai-contents", "POST", {
+      title: document.getElementById("teacher-ai-content-title").value,
+      url: document.getElementById("teacher-ai-content-url").value,
+      description: document.getElementById("teacher-ai-content-description").value,
+    });
+    status.textContent = result.message;
+    form.reset();
+    await loadMyAIContents();
+  } catch (error) { status.textContent = error.message; }
+  finally { button.disabled = false; }
+});
 
 const teacherProfileRecordModules = {
   experience: { title: "Özgeçmiş", field: "Görev / görev unvanı", institution: "Kurum / görev yeri", description: "Görev ve deneyim özeti", placeholder: "Örn. Sınıf Öğretmeni" },
@@ -902,6 +993,7 @@ function showAuthView() {
   document.getElementById("admin-view").classList.add("hidden");
   document.getElementById("nav-logout-btn").classList.add("hidden");
   document.getElementById("nav-user-name").classList.add("hidden");
+  document.getElementById("nav-moderator-badge").classList.add("hidden");
   document.getElementById("nav-login-btn").classList.remove("hidden");
   document.getElementById("nav-register-btn").classList.toggle("hidden", state.isAdminPortal || state.isModeratorPortal);
   document.getElementById("site-search-form").classList.add("hidden");
@@ -947,10 +1039,11 @@ async function loadLeaderboard() {
           <div class="leaderboard-teacher-info"><button class="leaderboard-name leaderboard-profile-link" type="button" title="${escapeHtml(teacher.name)} profilini aç" onclick="openTeacherProfile(${teacher.id})">${escapeHtml(teacher.name)}${isMe ? " (Siz)" : ""}</button><small>${teacherDetails}</small></div>
           <strong>${teacher.points} puan</strong>
           <div class="leaderboard-actions">
-            ${isMe ? "" : `<button class="btn ${isFollowing ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleTeacherFollow(${teacher.id}, ${isFollowing})">${isFollowing ? "Takibi Bırak" : "Takip Et"}</button>${friendshipButton}<button class="btn btn-secondary btn-sm" type="button" onclick="openTeacherMessage(${teacher.id})">Mesaj Gönder</button>${isFollowing ? `<button class="btn btn-secondary btn-sm" type="button" onclick="showTeacherEvents(${teacher.id})">Etkinlikler</button>` : ""}`}
+            ${isMe ? "" : `<button class="btn ${isFollowing ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleTeacherFollow(${teacher.id}, ${isFollowing})">${isFollowing ? "Takibi Bırak" : "Takip Et"}</button>${friendshipButton}<button class="btn btn-secondary btn-sm" type="button" onclick="openTeacherMessage(${teacher.id})">Mesaj Gönder</button>${isFollowing ? `<button class="btn btn-secondary btn-sm" type="button" onclick="showTeacherEvents(${teacher.id})">Etkinlikler</button>` : ""}<button class="btn btn-secondary btn-sm" type="button" onclick="showTeacherAIContents(${teacher.id})">AI İçerikler</button>`}
           </div>
         </div>
         ${isFollowing ? `<div id="teacher-events-${teacher.id}" class="teacher-events-list hidden"></div>` : ""}
+        ${isMe ? "" : `<div id="teacher-ai-contents-${teacher.id}" class="teacher-events-list hidden"></div>`}
       </li>
     `;
   }).join("");
@@ -1149,6 +1242,31 @@ document.getElementById("nav-register-btn").addEventListener("click", () => {
   document.getElementById("reg-name")?.focus({ preventScroll: true });
 });
 
+// Keep the teacher guides inside the Teacher Room instead of showing them as a top-level tab.
+const teacherContentPanel = document.getElementById("tab-teacher-content");
+const teacherForum = document.getElementById("tab-forum");
+if (teacherContentPanel && teacherForum) {
+  teacherContentPanel.classList.remove("tab-panel");
+  teacherContentPanel.classList.add("forum-content-view");
+  teacherForum.append(teacherContentPanel);
+}
+
+function showForumSection(section) {
+  const showGuides = section === "teacher-content";
+  document.querySelectorAll("#tab-forum .forum-community-module").forEach((module) => module.classList.toggle("hidden", showGuides));
+  document.getElementById("tab-teacher-content")?.classList.toggle("hidden", !showGuides);
+  document.querySelectorAll("#tab-forum .forum-section-btn").forEach((button) => {
+    const active = button.dataset.forumSection === section;
+    button.classList.toggle("btn-primary", active);
+    button.classList.toggle("btn-secondary", !active);
+  });
+  if (!showGuides) backToForumList();
+}
+
+document.querySelectorAll(".forum-section-btn").forEach((button) => {
+  button.addEventListener("click", () => showForumSection(button.dataset.forumSection));
+});
+
 // Tabs
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -1160,9 +1278,13 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.classList.add("btn-primary");
     document.querySelectorAll(".tab-panel").forEach((p) => p.classList.add("hidden"));
     document.getElementById(btn.dataset.tab).classList.remove("hidden");
+    if (btn.dataset.tab === "tab-forum") showForumSection("community");
     if (btn.dataset.tab === "tab-colleagues") loadTeacherColleagues(state.selectedTeacherSpecialty);
     if (btn.dataset.tab === "tab-groups") loadTeacherGroups();
     if (btn.dataset.tab === "tab-profile") loadTeacherProfileRecords();
+    if (btn.dataset.tab === "tab-contacts") loadContacts();
+    if (btn.dataset.tab === "tab-ai-contents") loadMyAIContents();
+    if (btn.dataset.tab === "tab-suggestions") loadMySuggestions();
   });
 });
 
@@ -2053,6 +2175,62 @@ async function loadAdminOverview() {
     .map((l) => `<p class="text-secondary">${escapeHtml(l.created_at.slice(0, 19))} - ${escapeHtml(l.action)} (${escapeHtml(l.actor_email || "-")})</p>`)
     .join("");
 }
+
+async function loadModeratorSuggestions() {
+  const panel = document.getElementById("moderator-suggestions-panel");
+  if (!panel || !state.user || !["admin", "moderator"].includes(state.user.role)) return;
+  const root = document.getElementById("moderator-suggestions-list");
+  root.innerHTML = "<p class='text-secondary'>Mesajlar yükleniyor…</p>";
+  try {
+    const data = await api("/api/moderator/suggestions");
+    root.innerHTML = data.messages.length ? data.messages.map((item) => `
+      <article class="suggestion-message-card ${item.status === "new" ? "is-new" : ""}">
+        <div class="suggestion-message-heading"><span class="suggestion-type-badge">${escapeHtml(item.category)}</span><strong>${escapeHtml(item.subject)}</strong><span class="suggestion-status">${item.status === "new" ? "Yeni" : "Okundu"}</span></div>
+        <p>${escapeHtml(item.message).replace(/\n/g, "<br>")}</p>
+        <small>${escapeHtml(item.sender_name)} · ${escapeHtml(item.sender_email)} · ${escapeHtml(formatForumDate(item.created_at))}</small>
+        ${item.status === "new" ? `<button class="btn btn-secondary btn-sm" type="button" onclick="markSuggestionRead(${item.id})">Okundu olarak işaretle</button>` : ""}
+      </article>`).join("") : "<p class='text-secondary'>Henüz öneri veya istek gönderilmemiş.</p>";
+  } catch (error) { root.innerHTML = `<p class="text-secondary">${escapeHtml(error.message)}</p>`; }
+}
+
+window.markSuggestionRead = async (messageId) => {
+  try {
+    await api("/api/moderator/suggestions/read", "POST", { message_id: messageId });
+    await loadModeratorSuggestions();
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
+document.getElementById("moderator-suggestions-refresh")?.addEventListener("click", loadModeratorSuggestions);
+
+async function loadMySuggestions() {
+  const root = document.getElementById("my-suggestions-list");
+  if (!root) return;
+  root.innerHTML = "<p class='text-secondary'>Mesajlar yükleniyor…</p>";
+  try {
+    const data = await api("/api/suggestions");
+    root.innerHTML = data.messages.length ? data.messages.map((item) => `<article class="suggestion-message-card"><div class="suggestion-message-heading"><span class="suggestion-type-badge">${escapeHtml(item.category)}</span><strong>${escapeHtml(item.subject)}</strong><span class="suggestion-status">${item.status === "new" ? "İletildi" : "Okundu"}</span></div><p>${escapeHtml(item.message).replace(/\n/g, "<br>")}</p><small>${escapeHtml(formatForumDate(item.created_at))}</small></article>`).join("") : "<p class='text-secondary'>Henüz mesaj göndermediniz.</p>";
+  } catch (error) { root.innerHTML = `<p class="text-secondary">${escapeHtml(error.message)}</p>`; }
+}
+
+document.getElementById("suggestion-form")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  const status = document.getElementById("suggestion-submit-status");
+  button.disabled = true;
+  status.textContent = "Gönderiliyor…";
+  try {
+    const result = await api("/api/suggestions", "POST", {
+      category: document.getElementById("suggestion-category").value,
+      subject: document.getElementById("suggestion-subject").value,
+      message: document.getElementById("suggestion-message").value,
+    });
+    status.textContent = result.message;
+    form.reset();
+    await loadMySuggestions();
+  } catch (error) { status.textContent = error.message; }
+  finally { button.disabled = false; }
+});
 
 window.adminUserAction = async (user_id, action, amount = 0) => {
   try {

@@ -389,6 +389,17 @@ def init_db(seed_admin=True):
             likes_count INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL
         )""",
+        """CREATE TABLE IF NOT EXISTS suggestion_messages (
+            id SERIAL PRIMARY KEY,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            category TEXT NOT NULL CHECK (category IN ('Öneri', 'İstek')),
+            subject TEXT NOT NULL,
+            message TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'read')),
+            created_at TEXT NOT NULL,
+            read_at TEXT
+        )""",
+        "CREATE INDEX IF NOT EXISTS suggestion_messages_created_idx ON suggestion_messages (status, id DESC)",
         "ALTER TABLE forum_topics ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'Öğretmenler Odası'",
         "ALTER TABLE forum_topics ADD COLUMN IF NOT EXISTS tags TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE forum_topics ADD COLUMN IF NOT EXISTS views INTEGER NOT NULL DEFAULT 0",
@@ -518,6 +529,15 @@ def init_db(seed_admin=True):
             created_at TEXT NOT NULL
         )""",
         "CREATE INDEX IF NOT EXISTS teacher_profile_records_owner_idx ON teacher_profile_records (teacher_id, category, start_date DESC, id DESC)",
+        """CREATE TABLE IF NOT EXISTS teacher_ai_contents (
+            id SERIAL PRIMARY KEY,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            url TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX IF NOT EXISTS teacher_ai_contents_owner_idx ON teacher_ai_contents (teacher_id, id DESC)",
         """CREATE TABLE IF NOT EXISTS app_migrations (
             name TEXT PRIMARY KEY,
             applied_at TEXT NOT NULL
@@ -845,6 +865,26 @@ class AppHandler(BaseHTTPRequestHandler):
                 "ai_daily_limit": user["ai_daily_limit"],
                 "csrf_token": sess["csrf_token"],
             })
+
+        if path == "/api/contacts":
+            sess = self.get_session()
+            if not sess or sess["role"] not in ("teacher", "moderator", "admin"):
+                return self.send_json(401, {"error": "İletişim listesini görmek için giriş yapın."})
+            conn = get_db()
+            contacts = [dict(row) for row in conn.execute(
+                """SELECT CASE WHEN role = 'admin' THEN 'Halil ŞENTÜRK' ELSE name END AS name,
+                          email,
+                          CASE role WHEN 'admin' THEN 'Site Yöneticisi'
+                                    WHEN 'moderator' THEN 'Moderatör'
+                                    ELSE 'Öğretmen' END AS role_label
+                   FROM users
+                   WHERE role IN ('admin', 'moderator')
+                      OR (role = 'teacher' AND status IN ('approved', 'pending'))
+                   ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'moderator' THEN 1 ELSE 2 END,
+                            lower(name), id"""
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {"contacts": contacts})
 
         if path == "/api/classes":
             sess = self.get_session()
@@ -1206,6 +1246,39 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.close()
             return self.send_json(200, {"teacher": dict(teacher), "is_following": following, "friendship_status": friendship_status})
 
+        teacher_ai_contents_match = re.fullmatch(r"/api/teachers/(\d+)/ai-contents", path)
+        if teacher_ai_contents_match:
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "AI içerikleri görmek için öğretmen girişi gerekli."})
+            teacher_id = int(teacher_ai_contents_match.group(1))
+            conn = get_db()
+            teacher = conn.execute(
+                "SELECT id, name FROM users WHERE id = ? AND role = 'teacher' AND status IN ('approved', 'pending')",
+                (teacher_id,),
+            ).fetchone()
+            if not teacher:
+                conn.close()
+                return self.send_json(404, {"error": "Öğretmen bulunamadı."})
+            contents = [dict(row) for row in conn.execute(
+                "SELECT id, title, url, description, created_at FROM teacher_ai_contents WHERE teacher_id = ? ORDER BY id DESC LIMIT 100",
+                (teacher_id,),
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {"teacher": dict(teacher), "contents": contents})
+
+        if path == "/api/my-ai-contents":
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(403, {"error": "AI içeriklerinizi yönetmek için öğretmen girişi gerekli."})
+            conn = get_db()
+            contents = [dict(row) for row in conn.execute(
+                "SELECT id, title, url, description, created_at FROM teacher_ai_contents WHERE teacher_id = ? ORDER BY id DESC",
+                (sess["user_id"],),
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {"contents": contents})
+
         teacher_events_match = re.fullmatch(r"/api/teachers/(\d+)/events", path)
         if teacher_events_match:
             sess = self.get_session()
@@ -1399,6 +1472,32 @@ class AppHandler(BaseHTTPRequestHandler):
             ).fetchall()]
             conn.close()
             return self.send_json(200, {"links": rows})
+
+        if path == "/api/suggestions":
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Önerilerinizi görmek için öğretmen girişi gerekli."})
+            conn = get_db()
+            messages = [dict(row) for row in conn.execute(
+                "SELECT id, category, subject, message, status, created_at, read_at FROM suggestion_messages WHERE teacher_id = ? ORDER BY id DESC LIMIT 50",
+                (sess["user_id"],),
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {"messages": messages})
+
+        if path == "/api/moderator/suggestions":
+            sess = self.get_session()
+            if not sess or sess["role"] not in ("moderator", "admin"):
+                return self.send_json(403, {"error": "Öneri gelen kutusu moderatörlere açıktır."})
+            conn = get_db()
+            messages = [dict(row) for row in conn.execute(
+                """SELECT m.id, m.category, m.subject, m.message, m.status, m.created_at,
+                          m.read_at, u.name AS sender_name, u.email AS sender_email
+                   FROM suggestion_messages m JOIN users u ON u.id = m.teacher_id
+                   ORDER BY CASE WHEN m.status = 'new' THEN 0 ELSE 1 END, m.id DESC LIMIT 200"""
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {"messages": messages})
 
         if path == "/api/moderator/overview":
             sess = self.get_session()
@@ -1686,6 +1785,60 @@ class AppHandler(BaseHTTPRequestHandler):
             return self.send_json(401, {"error": "Oturum süresi doldu."})
         if not self.verify_csrf(sess):
             return self.send_json(403, {"error": "CSRF doğrulaması başarısız."})
+
+        if path == "/api/my-ai-contents":
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "AI içeriklerinizi öğretmen hesabı kaydedebilir."})
+            title = str(data.get("title") or "").strip()
+            url = str(data.get("url") or "").strip()
+            description = str(data.get("description") or "").strip()
+            parsed_url = urlparse(url)
+            if not 3 <= len(title) <= 160 or len(url) > 2048 or parsed_url.scheme not in ("http", "https") or not parsed_url.netloc or len(description) > 1000:
+                return self.send_json(400, {"error": "Başlık, geçerli http/https adresi ve en fazla 1000 karakterlik açıklama girin."})
+            conn = get_db()
+            result = conn.execute(
+                "INSERT INTO teacher_ai_contents (teacher_id, title, url, description, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id",
+                (sess["user_id"], title, url, description, datetime.now().isoformat()),
+            ).fetchone()
+            conn.commit()
+            conn.close()
+            return self.send_json(201, {"id": result["id"], "message": "AI içeriğiniz kaydedildi ve öğretmen profilinizde paylaşıldı."})
+
+        if path == "/api/suggestions":
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Öneri ve istekleri öğretmen hesabı gönderebilir."})
+            category = str(data.get("category") or "").strip()
+            subject = str(data.get("subject") or "").strip()
+            message = str(data.get("message") or "").strip()
+            if category not in ("Öneri", "İstek") or not 3 <= len(subject) <= 120 or not 5 <= len(message) <= 3000:
+                return self.send_json(400, {"error": "Tür, 3–120 karakterlik konu ve 5–3000 karakterlik mesaj girin."})
+            conn = get_db()
+            row = conn.execute(
+                """INSERT INTO suggestion_messages (teacher_id, category, subject, message, created_at)
+                   VALUES (?, ?, ?, ?, ?) RETURNING id""",
+                (sess["user_id"], category, subject, message, datetime.now().isoformat()),
+            ).fetchone()
+            conn.commit()
+            conn.close()
+            return self.send_json(201, {"id": row["id"], "message": "Mesajınız moderatörlere iletildi."})
+
+        if path == "/api/moderator/suggestions/read":
+            if sess["role"] not in ("moderator", "admin"):
+                return self.send_json(403, {"error": "Moderatör yetkisi gerekli."})
+            try:
+                message_id = int(data.get("message_id"))
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "Geçerli bir mesaj seçin."})
+            conn = get_db()
+            updated = conn.execute(
+                "UPDATE suggestion_messages SET status = 'read', read_at = ? WHERE id = ?",
+                (datetime.now().isoformat(), message_id),
+            ).rowcount
+            conn.commit()
+            conn.close()
+            if not updated:
+                return self.send_json(404, {"error": "Mesaj bulunamadı."})
+            return self.send_json(200, {"message": "Mesaj okundu olarak işaretlendi."})
 
         if path == "/api/profile-records":
             if sess["role"] != "teacher":
@@ -2409,7 +2562,7 @@ class AppHandler(BaseHTTPRequestHandler):
             b_path = os.path.join(BACKUP_DIR, b_name)
             conn = get_db()
             backup_data = {}
-            for tbl in ("users", "classes", "students", "weekly_schedule", "attendance_records", "homework_assignments", "homework_checks", "parent_meeting_notes", "events", "calendar_notes", "user_links", "teacher_link_settings", "token_logs", "ai_logs", "audit_logs"):
+            for tbl in ("users", "classes", "students", "weekly_schedule", "attendance_records", "homework_assignments", "homework_checks", "parent_meeting_notes", "events", "calendar_notes", "user_links", "teacher_link_settings", "token_logs", "ai_logs", "audit_logs", "suggestion_messages", "teacher_ai_contents"):
                 rows = conn.execute(f"SELECT * FROM {tbl}").fetchall()
                 backup_data[tbl] = [dict(r) for r in rows]
             conn.close()
@@ -2709,6 +2862,22 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.commit()
             conn.close()
             return self.send_json(200, {"message": "Kayıt silindi."})
+
+        ai_content_match = re.fullmatch(r"/api/my-ai-contents/(\d+)", path)
+        if ai_content_match:
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            deleted = conn.execute(
+                "DELETE FROM teacher_ai_contents WHERE id = ? AND teacher_id = ?",
+                (int(ai_content_match.group(1)), sess["user_id"]),
+            )
+            if not deleted.rowcount:
+                conn.close()
+                return self.send_json(404, {"error": "AI içerik kaydı bulunamadı."})
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "AI içerik kaydı silindi."})
 
         group_member_remove_match = re.fullmatch(r"/api/teacher-groups/(\d+)/members/(\d+)", path)
         if group_member_remove_match:

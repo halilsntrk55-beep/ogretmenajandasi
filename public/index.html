@@ -42,6 +42,7 @@
         <button id="nav-login-btn" class="btn btn-secondary hidden" type="button">Giriş Yap</button>
         <button id="nav-register-btn" class="btn btn-primary hidden" type="button">Kayıt Ol</button>
         <span id="nav-user-name" class="nav-user-name hidden"></span>
+        <span id="nav-moderator-badge" class="moderator-badge hidden">MODERATÖR</span>
         <button id="theme-toggle" class="btn btn-secondary" type="button" aria-pressed="false">Karanlık Mod</button>
         <label class="theme-palette-label" for="theme-palette">Renk</label><select id="theme-palette" class="form-control theme-palette-select" aria-label="Tema rengi"><option value="terracotta">Kiremit</option><option value="olive">Zeytin</option><option value="rose">Gül kurusu</option></select>
         <button id="nav-logout-btn" class="btn btn-secondary hidden" type="button">Çıkış Yap</button>
@@ -149,9 +150,11 @@
         <span id="message-notification-text">Mesajınız var.</span>
         <button class="btn btn-primary btn-sm" type="button" onclick="openTeacherMessages()">Mesajları Gör</button>
       </div>
-      <div class="teacher-dashboard-heading header-inner"><h1>Öğretmen Paneli</h1></div>
+      <div class="teacher-dashboard-heading header-inner"><h1>Öğretmen Paneli</h1><button class="btn btn-primary tab-btn suggestion-menu-shortcut" data-tab="tab-suggestions" type="button">💡 Öneri / İstek</button></div>
       <nav class="nav-links dashboard-tabs" aria-label="Öğretmen paneli menüsü">
         <button class="btn btn-secondary tab-btn" data-tab="tab-profile" type="button">Profilim</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-contacts" type="button">İletişim</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-ai-contents" type="button">AI İçeriklerim</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-friends" type="button">Arkadaşlarım</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-messages" type="button">Mesajlar <span id="teacher-message-badge" class="message-count-badge hidden">0</span></button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-groups" type="button">Gruplarım</button>
@@ -161,7 +164,6 @@
         <button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg> Etkinlikler</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-notes" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#notebook-pen"></use></svg> Takvim &amp; Notlar</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-ai" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#sparkles"></use></svg> AI Analiz</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-teacher-content" type="button">Öğretmen İçerikleri</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-links" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#bookmark"></use></svg> Faydalı Linkler</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-forum" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#messages-square"></use></svg> Öğretmenler Odası</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-meetings" type="button">Veli Görüşmeleri</button>
@@ -378,7 +380,7 @@
         </div>
       </div>
 
-      <section id="tab-teacher-content" class="tab-panel grid-12 hidden">
+      <section id="tab-teacher-content" class="col-12 forum-content-view grid-12 hidden">
         <div class="col-12 card-white teacher-content-intro">
           <h2>Öğretmen İçerikleri</h2>
           <p>Planlama, sınıf yönetimi, ölçme-değerlendirme, BEP ve veli iletişimi için kısa ve özgün rehberler. Resmî program ve plan belgeleri doğrudan MEB kaynaklarına bağlanır.</p>
@@ -425,7 +427,11 @@
 
       <!-- Forum Tab -->
       <div id="tab-forum" class="tab-panel grid-12 hidden">
-        <div class="col-4 card">
+        <div class="col-12 forum-inner-tabs" role="group" aria-label="Öğretmenler Odası bölümleri">
+          <button class="btn btn-primary forum-section-btn" data-forum-section="community" type="button">Öğretmenler Odası</button>
+          <button class="btn btn-secondary forum-section-btn" data-forum-section="teacher-content" type="button">Öğretmen İçerikleri</button>
+        </div>
+        <div class="col-4 card forum-community-module">
           <h2>Yeni Paylaşım</h2>
           <form id="forum-topic-form">
             <div class="form-group">
@@ -456,7 +462,7 @@
             <button class="btn btn-primary" type="submit">Paylaşımı Yayınla</button>
           </form>
         </div>
-        <div class="col-8 card-white">
+        <div class="col-8 card-white forum-community-module">
           <div id="forum-topics-view">
             <h2>Öğretmenler Odası</h2>
             <p class="text-secondary">Öğretmenlerin paylaşımlarını görün, deneyimlerinizi paylaşın ve gönderilere mesaj/yanıt yazın.</p>
@@ -477,7 +483,7 @@
             </form>
           </div>
         </div>
-        <div class="col-12 card-white" id="home-forum-card">
+        <div class="col-12 card-white forum-community-module" id="home-forum-card">
           <div class="forum-header-row">
             <h2>Öğretmen Topluluğu &amp; Günün Özeti</h2>
           </div>
@@ -536,6 +542,7 @@
 
       <section id="tab-profile" class="tab-panel hidden card-white profile-card">
         <h2>Profilim</h2>
+        <div id="profile-moderator-badge" class="moderator-badge hidden">MODERATÖR</div>
         <p class="text-secondary">Hesap ve iletişim bilgilerinizi buradan görüntüleyip güncelleyebilirsiniz. Şifreniz güvenlik nedeniyle görüntülenmez.</p>
         <form id="profile-form">
           <div class="profile-photo-row">
@@ -573,6 +580,44 @@
         <hr>
         <h3>Arkadaşlık İstekleri</h3>
         <div id="teacher-friend-requests"><p class="text-secondary">İstekler yükleniyor…</p></div>
+      </section>
+
+      <section id="tab-ai-contents" class="tab-panel hidden grid-12">
+        <div class="col-5 card-white">
+          <h2>AI İçeriği Ekle</h2>
+          <p class="text-secondary">Oluşturduğunuz içerik veya ürüne ait bağlantıyı kaydedin. Kaydettiğiniz içerikler öğretmen profilinizde diğer öğretmenlere görünür.</p>
+          <form id="teacher-ai-content-form">
+            <div class="form-group"><label class="form-label" for="teacher-ai-content-title">İçerik adı</label><input class="form-control" id="teacher-ai-content-title" maxlength="160" required placeholder="Örn. 5. sınıf kesirler çalışma kâğıdı"></div>
+            <div class="form-group"><label class="form-label" for="teacher-ai-content-url">Web adresi</label><input class="form-control" id="teacher-ai-content-url" type="url" maxlength="2048" placeholder="https://" required></div>
+            <div class="form-group"><label class="form-label" for="teacher-ai-content-description">Kısa açıklama <span class="text-secondary">(isteğe bağlı)</span></label><textarea class="form-control" id="teacher-ai-content-description" maxlength="1000" rows="3" placeholder="İçeriğin ne için olduğunu kısaca açıklayın"></textarea></div>
+            <button class="btn btn-primary" type="submit">AI İçeriği Kaydet</button>
+            <p id="teacher-ai-content-status" class="text-secondary" role="status"></p>
+          </form>
+        </div>
+        <div class="col-7 card-white"><h2>Kaydettiğim İçerikler</h2><div id="teacher-ai-contents-list"><p class="text-secondary">İçerikler yükleniyor…</p></div></div>
+      </section>
+
+      <section id="tab-contacts" class="tab-panel hidden">
+        <div class="card-white">
+          <h2>İletişim</h2>
+          <p class="text-secondary">Öğretmen Ajandası’ndaki yöneticilere, moderatörlere ve öğretmenlere e-posta ile ulaşın.</p>
+          <div id="contacts-list" class="contacts-list"><p class="text-secondary">Kullanıcılar yükleniyor…</p></div>
+        </div>
+      </section>
+
+      <section id="tab-suggestions" class="tab-panel hidden grid-12">
+        <div class="col-5 card-white">
+          <h2>Öneri / İstek Gönder</h2>
+          <p class="text-secondary">Öğretmen Ajandası için öneri veya isteğinizi moderatörlere özel olarak iletin.</p>
+          <form id="suggestion-form">
+            <div class="form-group"><label class="form-label" for="suggestion-category">Tür</label><select class="form-control" id="suggestion-category" required><option value="">Seçin</option><option>Öneri</option><option>İstek</option></select></div>
+            <div class="form-group"><label class="form-label" for="suggestion-subject">Konu</label><input class="form-control" id="suggestion-subject" maxlength="120" required placeholder="Kısaca başlık yazın"></div>
+            <div class="form-group"><label class="form-label" for="suggestion-message">Mesajınız</label><textarea class="form-control" id="suggestion-message" maxlength="3000" rows="6" required placeholder="Öneri veya isteğinizi yazın…"></textarea></div>
+            <button class="btn btn-primary" type="submit">Moderatörlere Gönder</button>
+            <p id="suggestion-submit-status" class="text-secondary" role="status"></p>
+          </form>
+        </div>
+        <div class="col-7 card-white"><h2>Gönderdiklerim</h2><div id="my-suggestions-list"><p class="text-secondary">Mesajlar yükleniyor…</p></div></div>
       </section>
 
       <section id="tab-friends" class="tab-panel hidden card-white teacher-friends-panel">
@@ -649,6 +694,11 @@
             <tbody id="admin-users-tbody"></tbody>
           </table>
         </div>
+      </div>
+
+      <div id="moderator-suggestions-panel" class="card-white moderator-suggestions-panel">
+        <div class="section-heading-row"><div><h2>Öneri / İstek Gelen Kutusu</h2><p class="text-secondary">Öğretmenlerin özel olarak moderatörlere ilettiği mesajlar.</p></div><button id="moderator-suggestions-refresh" class="btn btn-secondary" type="button">Yenile</button></div>
+        <div id="moderator-suggestions-list"><p class="text-secondary">Mesajlar yükleniyor…</p></div>
       </div>
 
       <div class="grid-12">
