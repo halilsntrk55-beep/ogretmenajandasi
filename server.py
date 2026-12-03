@@ -2420,16 +2420,28 @@ class AppHandler(BaseHTTPRequestHandler):
             if len(content) > 2000:
                 return self.send_json(400, {"error": "Yanıt en fazla 2000 karakter olabilir."})
             conn = get_db()
-            exists = conn.execute("SELECT id FROM forum_topics WHERE id = ?", (int(topic_id),)).fetchone()
-            if not exists:
+            try:
+                exists = conn.execute("SELECT id FROM forum_topics WHERE id = ?", (int(topic_id),)).fetchone()
+                if not exists:
+                    conn.close()
+                    return self.send_json(404, {"error": "Konu bulunamadı."})
+                now_str = datetime.now().isoformat()
+                conn.execute(
+                    "INSERT INTO forum_replies (topic_id, teacher_id, content, created_at) VALUES (?, ?, ?, ?)",
+                    (int(topic_id), sess["user_id"], content, now_str),
+                )
+                conn.commit()
+            except Exception as error:
+                conn.rollback()
+                diagnostic = getattr(error, "diag", None)
+                print(
+                    "Forum reply save failed: "
+                    f"type={type(error).__name__} "
+                    f"sqlstate={getattr(error, 'sqlstate', None)} "
+                    f"constraint={getattr(diagnostic, 'constraint_name', None)}"
+                )
                 conn.close()
-                return self.send_json(404, {"error": "Konu bulunamadı."})
-            now_str = datetime.now().isoformat()
-            conn.execute(
-                "INSERT INTO forum_replies (topic_id, teacher_id, content, created_at) VALUES (?, ?, ?, ?)",
-                (int(topic_id), sess["user_id"], content, now_str),
-            )
-            conn.commit()
+                return self.send_json(500, {"error": "Yanıt kaydedilemedi. Lütfen yeniden deneyin."})
             conn.close()
             return self.send_json(201, {"message": "Yanıt eklendi."})
 

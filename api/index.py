@@ -31,17 +31,30 @@ class handler(AppHandler):
                 return False
 
     def do_GET(self):
-        if self._initialize_database():
-            super().do_GET()
+        self._handle_api_request("do_GET")
 
     def do_POST(self):
-        if self._initialize_database():
-            super().do_POST()
+        self._handle_api_request("do_POST")
 
     def do_PUT(self):
-        if self._initialize_database():
-            super().do_PUT()
+        self._handle_api_request("do_PUT")
 
     def do_DELETE(self):
-        if self._initialize_database():
-            super().do_DELETE()
+        self._handle_api_request("do_DELETE")
+
+    def _handle_api_request(self, method_name):
+        try:
+            if self._initialize_database():
+                getattr(super(), method_name)()
+        except Exception as error:
+            diagnostic = getattr(error, "diag", None)
+            print(
+                f"Unhandled {method_name} API failure for {self.path}: "
+                f"type={type(error).__name__} "
+                f"sqlstate={getattr(error, 'sqlstate', None)} "
+                f"constraint={getattr(diagnostic, 'constraint_name', None)}"
+            )
+            try:
+                self.send_json(500, {"error": "Sunucu isteği tamamlayamadı. Lütfen yeniden deneyin."})
+            except Exception:
+                pass
