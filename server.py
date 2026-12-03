@@ -491,6 +491,21 @@ def init_db(seed_admin=True):
             CHECK (sender_id <> recipient_id)
         )""",
         "CREATE INDEX IF NOT EXISTS direct_messages_pair_idx ON direct_messages (sender_id, recipient_id, id DESC)",
+        """CREATE TABLE IF NOT EXISTS teacher_groups (
+            id SERIAL PRIMARY KEY,
+            owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS teacher_group_members (
+            group_id INTEGER NOT NULL REFERENCES teacher_groups(id) ON DELETE CASCADE,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            added_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            added_at TEXT NOT NULL,
+            PRIMARY KEY (group_id, teacher_id)
+        )""",
+        "CREATE INDEX IF NOT EXISTS teacher_group_members_teacher_idx ON teacher_group_members (teacher_id, group_id)",
         """CREATE TABLE IF NOT EXISTS app_migrations (
             name TEXT PRIMARY KEY,
             applied_at TEXT NOT NULL
@@ -957,6 +972,89 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"teachers": teachers, "topics": []})
             conn.close()
             return self.send_json(200, {"teachers": teachers, "topics": topics})
+
+        if path == "/api/teacher-colleagues":
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            requested_specialty = (parse_qs(parsed.query).get("branch", [""])[0] or "").strip()[:120]
+            all_specialties = requested_specialty == "__all__"
+            conn = get_db()
+            current_user = conn.execute("SELECT specialty FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
+            current_specialty = (current_user["specialty"] or "").strip() if current_user else ""
+            specialties = [row["specialty"] for row in conn.execute(
+                """SELECT DISTINCT trim(specialty) AS specialty FROM users
+                   WHERE role = 'teacher' AND status = 'approved' AND trim(specialty) <> ''
+                   ORDER BY 1"""
+            ).fetchall()]
+            selected_specialty = "__all__" if all_specialties else (requested_specialty or current_specialty or "__all__")
+            params = []
+            specialty_filter = ""
+            if selected_specialty != "__all__":
+                specialty_filter = "AND lower(trim(specialty)) = lower(?)"
+                params.append(selected_specialty)
+            teachers = [dict(row) for row in conn.execute(
+                f"""SELECT id, name, username, specialty, institution,
+                           CASE WHEN length(profile_image) <= 280000 THEN profile_image ELSE '' END AS profile_image
+                    FROM users WHERE role = 'teacher' AND status = 'approved' {specialty_filter}
+                    ORDER BY lower(name) ASC LIMIT 300""",
+                params,
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {
+                "specialties": specialties,
+                "current_specialty": current_specialty,
+                "selected_specialty": selected_specialty,
+                "teachers": teachers,
+            })
+
+        if path == "/api/teacher-groups":
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            conn = get_db()
+            rows = conn.execute(
+                """SELECT g.id, g.name, g.description, g.owner_id, g.created_at,
+                          (g.owner_id = ?) AS is_owner,
+                          COUNT(m.teacher_id) AS member_count
+                   FROM teacher_groups g
+                   JOIN teacher_group_members mine ON mine.group_id = g.id AND mine.teacher_id = ?
+                   LEFT JOIN teacher_group_members m ON m.group_id = g.id
+                   GROUP BY g.id
+                   ORDER BY g.created_at DESC, g.id DESC""",
+                (sess["user_id"], sess["user_id"]),
+            ).fetchall()
+            conn.close()
+            return self.send_json(200, {"groups": [dict(row) for row in rows]})
+
+        group_detail_match = re.fullmatch(r"/api/teacher-groups/(\d+)", path)
+        if group_detail_match:
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            group_id = int(group_detail_match.group(1))
+            conn = get_db()
+            group = conn.execute(
+                """SELECT g.id, g.name, g.description, g.owner_id, g.created_at,
+                          (g.owner_id = ?) AS is_owner
+                   FROM teacher_groups g
+                   JOIN teacher_group_members mine ON mine.group_id = g.id AND mine.teacher_id = ?
+                   WHERE g.id = ?""",
+                (sess["user_id"], sess["user_id"], group_id),
+            ).fetchone()
+            if not group:
+                conn.close()
+                return self.send_json(404, {"error": "Grup bulunamadı veya bu gruba üye değilsiniz."})
+            members = conn.execute(
+                """SELECT u.id, u.name, u.username, u.specialty, u.institution,
+                          CASE WHEN length(u.profile_image) <= 280000 THEN u.profile_image ELSE '' END AS profile_image,
+                          (u.id = ?) AS is_owner
+                   FROM teacher_group_members gm JOIN users u ON u.id = gm.teacher_id
+                   WHERE gm.group_id = ? ORDER BY is_owner DESC, lower(u.name) ASC""",
+                (group["owner_id"], group_id),
+            ).fetchall()
+            conn.close()
+            return self.send_json(200, {"group": dict(group), "members": [dict(row) for row in members]})
 
         if path == "/api/teacher-messages":
             sess = self.get_session()
@@ -1562,6 +1660,57 @@ class AppHandler(BaseHTTPRequestHandler):
             return self.send_json(401, {"error": "Oturum süresi doldu."})
         if not self.verify_csrf(sess):
             return self.send_json(403, {"error": "CSRF doğrulaması başarısız."})
+
+        if path == "/api/teacher-groups":
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            name = str(data.get("name") or "").strip()
+            description = str(data.get("description") or "").strip()
+            if not name or len(name) > 80 or len(description) > 300:
+                return self.send_json(400, {"error": "Grup adı 1–80, açıklama en fazla 300 karakter olmalıdır."})
+            conn = get_db()
+            created_at = datetime.now().isoformat()
+            row = conn.execute(
+                "INSERT INTO teacher_groups (owner_id, name, description, created_at) VALUES (?, ?, ?, ?) RETURNING id",
+                (sess["user_id"], name, description, created_at),
+            ).fetchone()
+            group_id = row["id"]
+            conn.execute(
+                "INSERT INTO teacher_group_members (group_id, teacher_id, added_by, added_at) VALUES (?, ?, ?, ?)",
+                (group_id, sess["user_id"], sess["user_id"], created_at),
+            )
+            conn.commit()
+            conn.close()
+            return self.send_json(201, {"id": group_id, "message": "Grup oluşturuldu."})
+
+        group_add_member_match = re.fullmatch(r"/api/teacher-groups/(\d+)/members", path)
+        if group_add_member_match:
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            group_id = int(group_add_member_match.group(1))
+            try:
+                teacher_id = int(data.get("teacher_id"))
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "Bir öğretmen seçin."})
+            conn = get_db()
+            group = conn.execute("SELECT id FROM teacher_groups WHERE id = ? AND owner_id = ?", (group_id, sess["user_id"])).fetchone()
+            if not group:
+                conn.close()
+                return self.send_json(404, {"error": "Grup bulunamadı veya grup sahibi değilsiniz."})
+            teacher = conn.execute("SELECT id FROM users WHERE id = ? AND role = 'teacher' AND status = 'approved'", (teacher_id,)).fetchone()
+            if not teacher:
+                conn.close()
+                return self.send_json(404, {"error": "Onaylı öğretmen bulunamadı."})
+            if conn.execute("SELECT 1 FROM teacher_group_members WHERE group_id = ? AND teacher_id = ?", (group_id, teacher_id)).fetchone():
+                conn.close()
+                return self.send_json(409, {"error": "Bu öğretmen zaten grupta."})
+            conn.execute(
+                "INSERT INTO teacher_group_members (group_id, teacher_id, added_by, added_at) VALUES (?, ?, ?, ?)",
+                (group_id, teacher_id, sess["user_id"], datetime.now().isoformat()),
+            )
+            conn.commit()
+            conn.close()
+            return self.send_json(201, {"message": "Öğretmen gruba eklendi."})
 
         if path == "/api/teacher-messages":
             if sess["role"] != "teacher":
@@ -2486,6 +2635,40 @@ class AppHandler(BaseHTTPRequestHandler):
             return self.send_json(401, {"error": "Yetkisiz işlem."})
         path = urlparse(self.path).path
         conn = get_db()
+
+        group_member_remove_match = re.fullmatch(r"/api/teacher-groups/(\d+)/members/(\d+)", path)
+        if group_member_remove_match:
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            group_id, teacher_id = map(int, group_member_remove_match.groups())
+            group = conn.execute("SELECT owner_id FROM teacher_groups WHERE id = ?", (group_id,)).fetchone()
+            if not group:
+                conn.close()
+                return self.send_json(404, {"error": "Grup bulunamadı."})
+            if sess["user_id"] != group["owner_id"] and sess["user_id"] != teacher_id:
+                conn.close()
+                return self.send_json(403, {"error": "Bu grup üyesini çıkarma yetkiniz yok."})
+            if teacher_id == group["owner_id"]:
+                conn.close()
+                return self.send_json(400, {"error": "Grup sahibi gruptan ayrılamaz; grubu silebilir."})
+            conn.execute("DELETE FROM teacher_group_members WHERE group_id = ? AND teacher_id = ?", (group_id, teacher_id))
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Üye gruptan çıkarıldı." if sess["user_id"] == group["owner_id"] else "Gruptan ayrıldınız."})
+
+        group_delete_match = re.fullmatch(r"/api/teacher-groups/(\d+)", path)
+        if group_delete_match:
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            deleted = conn.execute("DELETE FROM teacher_groups WHERE id = ? AND owner_id = ?", (int(group_delete_match.group(1)), sess["user_id"]))
+            if deleted.rowcount == 0:
+                conn.close()
+                return self.send_json(404, {"error": "Grup bulunamadı veya grup sahibi değilsiniz."})
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Grup silindi."})
 
         friend_remove_match = re.fullmatch(r"/api/teachers/friends/(\d+)", path)
         if friend_remove_match:

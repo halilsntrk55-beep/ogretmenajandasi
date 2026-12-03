@@ -835,6 +835,25 @@ main {
 .teacher-friend-copy strong, .teacher-friend-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .teacher-friend-copy small { margin-top: 3px; color: var(--color-text-secondary); }
 .teacher-friend-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.teacher-group-create-form { display: grid; gap: 8px; margin-bottom: 16px; }
+.teacher-group-list-item { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--color-divider); background: transparent; color: var(--color-text); text-align: left; cursor: pointer; }
+.teacher-group-list-item.is-active { border-radius: 8px; background: var(--color-bg); }
+.teacher-group-list-item small { color: var(--color-text-secondary); }
+.teacher-group-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.teacher-group-heading p { margin-bottom: 12px; }
+.teacher-group-members { display: grid; gap: 4px; }
+.teacher-group-member, .teacher-colleague-card { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--color-divider); }
+.teacher-group-member .teacher-friend-copy, .teacher-colleague-card .teacher-friend-copy { flex: 1; min-width: 120px; }
+.teacher-group-search-form { display: grid; gap: 8px; }
+.teacher-group-search-row { display: flex; gap: 8px; }
+.teacher-group-search-row .form-control { min-width: 0; flex: 1; }
+.teacher-group-search-results { margin-top: 8px; }
+.teacher-specialty-list { display: grid; gap: 4px; }
+.teacher-specialty-button { width: 100%; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--color-divider); border-radius: 6px; background: transparent; color: var(--color-text); text-align: left; cursor: pointer; }
+.teacher-specialty-button.is-active { background: var(--color-primary); color: #fff; font-weight: 700; }
+.teacher-colleague-name { padding: 0; border: 0; background: transparent; color: var(--color-primary); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.teacher-colleague-name:hover { text-decoration: underline; }
+.teacher-colleague-card .teacher-friend-copy small { display: block; margin-top: 3px; color: var(--color-text-secondary); }
 .message-count-badge { display: inline-flex; min-width: 20px; height: 20px; align-items: center; justify-content: center; padding: 0 6px; border-radius: 999px; background: var(--color-accent-dark); color: #fff; font-size: 12px; font-weight: 700; vertical-align: middle; }
 .teacher-messages-panel > .card-white { min-width: 0; }
 .direct-message-conversation { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 0; text-align: left; color: var(--color-text); background: transparent; border: 0; border-bottom: 1px solid var(--color-divider); cursor: pointer; }

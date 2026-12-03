@@ -27,6 +27,8 @@ const state = {
   currentMessageTeacherId: null,
   messageUnreadCount: null,
   messagePoll: null,
+  selectedTeacherGroupId: null,
+  selectedTeacherSpecialty: null,
   teacherProfileCalendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   teacherProfileCalendarEvents: [],
 };
@@ -221,6 +223,8 @@ async function checkAuth() {
       loadTeacherFriendRequests();
       loadTeacherFriends();
       loadTeacherConversations();
+      loadTeacherGroups();
+      loadTeacherColleagues();
       if (!state.friendRequestPoll) state.friendRequestPoll = setInterval(loadTeacherFriendRequests, 30000);
       if (!state.messagePoll) state.messagePoll = setInterval(loadTeacherConversations, 30000);
       updateLimitBanner();
@@ -570,6 +574,119 @@ async function loadTeacherFriends() {
     root.innerHTML = data.friends.length ? data.friends.map((teacher) => `<div class="teacher-friend-card">${teacherAvatarMarkup(teacher)}<div class="teacher-friend-copy"><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.specialty || "Öğretmen")}</small></div><div class="teacher-friend-actions"><button class="btn btn-secondary btn-sm" type="button" onclick="openTeacherProfile(${teacher.id})">Profili Aç</button><button class="btn btn-secondary btn-sm" type="button" onclick="openTeacherMessage(${teacher.id})">Mesaj Gönder</button><button class="btn btn-secondary btn-sm" type="button" onclick="toggleTeacherFriend(${teacher.id},'remove')">Arkadaşlıktan Çıkar</button></div></div>`).join("") : "<p class='text-secondary'>Henüz arkadaş eklemediniz. Ayın Öğretmenleri listesinden arkadaşlık isteği gönderebilirsiniz.</p>";
   } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
 }
+
+async function loadTeacherGroups() {
+  const root = document.getElementById("teacher-groups-list");
+  if (!root || state.user?.role !== "teacher") return;
+  try {
+    const data = await api("/api/teacher-groups");
+    const groups = data.groups || [];
+    root.innerHTML = groups.length ? groups.map((group) => `<button class="teacher-group-list-item${Number(group.id) === Number(state.selectedTeacherGroupId) ? " is-active" : ""}" type="button" onclick="openTeacherGroup(${group.id})"><strong>${escapeHtml(group.name)}</strong><small>${group.member_count} üye${group.is_owner ? " · Yönetici" : ""}</small></button>`).join("") : "<p class='text-secondary'>Henüz grubunuz yok. Bir grup oluşturun veya başka bir öğretmenden gruba eklemesini isteyin.</p>";
+    const selected = groups.find((group) => Number(group.id) === Number(state.selectedTeacherGroupId)) || groups[0];
+    if (selected) {
+      state.selectedTeacherGroupId = Number(selected.id);
+      await loadTeacherGroupDetail(selected.id, false);
+    } else {
+      state.selectedTeacherGroupId = null;
+      document.getElementById("teacher-group-detail").innerHTML = "<p class='text-secondary'>Bir grubu açın veya yeni grup oluşturun.</p>";
+    }
+  } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
+}
+
+async function loadTeacherColleagues(specialty = null) {
+  const categories = document.getElementById("teacher-specialty-list");
+  const list = document.getElementById("teacher-colleagues-list");
+  if (!categories || !list || state.user?.role !== "teacher") return;
+  try {
+    const query = specialty === null ? "" : `?branch=${encodeURIComponent(specialty)}`;
+    const data = await api(`/api/teacher-colleagues${query}`);
+    const selected = specialty === null ? data.selected_specialty : specialty;
+    state.selectedTeacherSpecialty = selected;
+    categories.innerHTML = `<button class="teacher-specialty-button${selected === "__all__" ? " is-active" : ""}" type="button" data-teacher-specialty="__all__">Tüm Branşlar</button>${data.specialties.map((item) => `<button class="teacher-specialty-button${item.toLocaleLowerCase("tr-TR") === String(selected).toLocaleLowerCase("tr-TR") ? " is-active" : ""}" type="button" data-teacher-specialty="${escapeHtml(item)}">${escapeHtml(item)}</button>`).join("")}`;
+    categories.onclick = (event) => {
+      const button = event.target.closest("[data-teacher-specialty]");
+      if (button) loadTeacherColleagues(button.dataset.teacherSpecialty);
+    };
+    document.getElementById("teacher-colleagues-heading").textContent = selected === "__all__" ? "Tüm branşlardan öğretmenler" : `${selected} zümresi`;
+    list.innerHTML = data.teachers.length ? data.teachers.map((teacher) => `<div class="teacher-colleague-card">${teacherAvatarMarkup(teacher)}<div class="teacher-friend-copy"><button class="teacher-colleague-name" type="button" onclick="openTeacherProfile(${teacher.id})">${escapeHtml(teacher.name)}</button><small>${escapeHtml([teacher.specialty, teacher.institution].filter(Boolean).join(" · ") || "Öğretmen")}</small></div>${Number(teacher.id) === Number(state.user.id) ? `<span class="text-secondary">Siz</span>` : `<div class="teacher-friend-actions"><button class="btn btn-secondary btn-sm" type="button" onclick="openTeacherProfile(${teacher.id})">Profili Aç</button><button class="btn btn-primary btn-sm" type="button" onclick="openTeacherMessage(${teacher.id})">Mesaj Gönder</button></div>`}</div>`).join("") : "<p class='text-secondary'>Bu branşta henüz öğretmen bulunmuyor.</p>";
+  } catch (error) {
+    categories.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`;
+    list.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`;
+  }
+}
+
+window.openTeacherGroup = async (groupId) => {
+  state.selectedTeacherGroupId = Number(groupId);
+  await loadTeacherGroups();
+};
+
+async function loadTeacherGroupDetail(groupId, refreshGroups = true) {
+  const root = document.getElementById("teacher-group-detail");
+  if (!root) return;
+  try {
+    const data = await api(`/api/teacher-groups/${Number(groupId)}`);
+    const group = data.group;
+    const isOwner = Boolean(group.is_owner);
+    const members = data.members || [];
+    root.innerHTML = `<header class="teacher-group-heading"><div><h2>${escapeHtml(group.name)}</h2><p class="text-secondary">${escapeHtml(group.description || "Açıklama eklenmemiş.")}</p></div>${isOwner ? `<button class="btn btn-danger btn-sm" type="button" onclick="deleteTeacherGroup(${group.id})">Grubu Sil</button>` : ""}</header><h3>Üyeler (${members.length})</h3><div class="teacher-group-members">${members.map((teacher) => `<div class="teacher-group-member">${teacherAvatarMarkup(teacher)}<div class="teacher-friend-copy"><strong>${escapeHtml(teacher.name)}${teacher.is_owner ? " · Grup sahibi" : ""}</strong><small>${escapeHtml([teacher.specialty, teacher.institution].filter(Boolean).join(" · ") || "Öğretmen")}</small></div>${isOwner && !teacher.is_owner ? `<button class="btn btn-secondary btn-sm" type="button" onclick="removeTeacherFromGroup(${group.id},${teacher.id})">Üyeyi Çıkar</button>` : !isOwner && Number(teacher.id) === Number(state.user.id) ? `<button class="btn btn-secondary btn-sm" type="button" onclick="removeTeacherFromGroup(${group.id},${teacher.id})">Gruptan Ayrıl</button>` : ""}</div>`).join("")}</div>${isOwner ? `<hr><h3>Öğretmen Ekle</h3><form class="teacher-group-search-form" onsubmit="searchTeachersForGroup(event,${group.id})"><label class="form-label" for="teacher-group-search-${group.id}">Ad, kullanıcı adı veya branş ara</label><div class="teacher-group-search-row"><input class="form-control" id="teacher-group-search-${group.id}" maxlength="80" required placeholder="Öğretmen ara"><button class="btn btn-secondary" type="submit">Ara</button></div></form><div id="teacher-group-search-results" class="teacher-group-search-results"></div>` : ""}`;
+    if (refreshGroups) await loadTeacherGroups();
+  } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
+}
+
+window.searchTeachersForGroup = async (event, groupId) => {
+  event.preventDefault();
+  const input = document.getElementById(`teacher-group-search-${groupId}`);
+  const results = document.getElementById("teacher-group-search-results");
+  const query = input.value.trim();
+  if (!query) return;
+  results.innerHTML = "<p class='text-secondary'>Öğretmenler aranıyor…</p>";
+  try {
+    const data = await api(`/api/search/teachers?q=${encodeURIComponent(query)}`);
+    results.innerHTML = data.teachers.length ? data.teachers.map((teacher) => `<div class="teacher-group-member">${teacherAvatarMarkup(teacher)}<div class="teacher-friend-copy"><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml([teacher.specialty, teacher.institution].filter(Boolean).join(" · ") || "Öğretmen")}</small></div><button class="btn btn-primary btn-sm" type="button" onclick="addTeacherToGroup(${groupId},${teacher.id})">Gruba Ekle</button></div>`).join("") : "<p class='text-secondary'>Bu aramayla eşleşen öğretmen bulunamadı.</p>";
+  } catch (error) { results.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
+};
+
+window.addTeacherToGroup = async (groupId, teacherId) => {
+  try {
+    const result = await api(`/api/teacher-groups/${groupId}/members`, "POST", { teacher_id: teacherId });
+    showAlert(result.message, "success");
+    await loadTeacherGroupDetail(groupId);
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
+window.removeTeacherFromGroup = async (groupId, teacherId) => {
+  try {
+    const result = await api(`/api/teacher-groups/${groupId}/members/${teacherId}`, "DELETE");
+    showAlert(result.message, "success");
+    await loadTeacherGroups();
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
+window.deleteTeacherGroup = async (groupId) => {
+  if (!window.confirm("Bu grup ve üyelikleri silinsin mi?")) return;
+  try {
+    const result = await api(`/api/teacher-groups/${groupId}`, "DELETE");
+    state.selectedTeacherGroupId = null;
+    showAlert(result.message, "success");
+    await loadTeacherGroups();
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
+document.getElementById("teacher-group-create-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = document.getElementById("teacher-group-name").value.trim();
+  const description = document.getElementById("teacher-group-description").value.trim();
+  const button = event.currentTarget.querySelector("button[type=submit]");
+  button.disabled = true;
+  try {
+    const result = await api("/api/teacher-groups", "POST", { name, description });
+    state.selectedTeacherGroupId = Number(result.id);
+    event.currentTarget.reset();
+    showAlert(result.message, "success");
+    await loadTeacherGroups();
+  } catch (error) { showAlert(error.message, "error"); }
+  finally { button.disabled = false; }
+});
 
 window.openFriendRequests = () => {
   document.querySelector('.tab-btn[data-tab="tab-profile"]')?.click();

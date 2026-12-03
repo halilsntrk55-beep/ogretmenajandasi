@@ -147,6 +147,8 @@
         <button class="btn btn-secondary tab-btn" data-tab="tab-profile" type="button">Profilim</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-friends" type="button">Arkadaşlarım</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-messages" type="button">Mesajlar <span id="teacher-message-badge" class="message-count-badge hidden">0</span></button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-groups" type="button">Gruplarım</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-colleagues" type="button">Zümrem</button>
         <button class="btn btn-primary tab-btn" data-tab="tab-classes" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#users"></use></svg> Sınıflar</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-schedule" type="button">Ders Programı</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg> Etkinlikler</button>
@@ -579,6 +581,33 @@
             <textarea class="form-control" id="direct-message-content" maxlength="2000" rows="3" required></textarea>
             <button class="btn btn-primary" type="submit">Gönder</button>
           </form>
+        </div>
+      </section>
+
+      <section id="tab-groups" class="tab-panel hidden grid-12 teacher-groups-panel">
+        <div class="col-4 card-white">
+          <h2>Gruplarım</h2>
+          <form id="teacher-group-create-form" class="teacher-group-create-form">
+            <label class="form-label" for="teacher-group-name">Yeni grup adı</label>
+            <input class="form-control" id="teacher-group-name" maxlength="80" required placeholder="Örn. 4-A Zümresi">
+            <label class="form-label" for="teacher-group-description">Açıklama <span class="text-secondary">(isteğe bağlı)</span></label>
+            <textarea class="form-control" id="teacher-group-description" maxlength="300" rows="2" placeholder="Grubun amacı"></textarea>
+            <button class="btn btn-primary" type="submit">Grup Oluştur</button>
+          </form>
+          <div id="teacher-groups-list"><p class="text-secondary">Gruplar yükleniyor…</p></div>
+        </div>
+        <div class="col-8 card-white" id="teacher-group-detail"><p class="text-secondary">Bir grubu açın veya yeni grup oluşturun.</p></div>
+      </section>
+
+      <section id="tab-colleagues" class="tab-panel hidden grid-12 teacher-colleagues-panel">
+        <div class="col-4 card-white">
+          <h2>Zümrem</h2>
+          <p class="text-secondary">Branş seçerek aynı alandaki öğretmenleri bulun.</p>
+          <div id="teacher-specialty-list" class="teacher-specialty-list"><p class="text-secondary">Branşlar yükleniyor…</p></div>
+        </div>
+        <div class="col-8 card-white">
+          <h2 id="teacher-colleagues-heading">Zümre öğretmenleri</h2>
+          <div id="teacher-colleagues-list"><p class="text-secondary">Öğretmenler yükleniyor…</p></div>
         </div>
       </section>
     </section>
