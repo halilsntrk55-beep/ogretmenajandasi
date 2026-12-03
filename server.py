@@ -731,7 +731,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 conn.execute("DELETE FROM users WHERE id = ? AND role = 'teacher'", (target_id,))
             elif action == "add_tokens":
                 amount = int(data.get("amount", 0))
-                conn.execute("UPDATE users SET tokens_remaining = MAX(0, tokens_remaining + ?) WHERE id = ?", (amount, target_id))
+                conn.execute("UPDATE users SET tokens_remaining = GREATEST(0, tokens_remaining + ?) WHERE id = ?", (amount, target_id))
                 conn.execute(
                     "INSERT INTO token_logs (user_id, amount, action, created_at) VALUES (?, ?, 'ADMIN_ADJUSTMENT', ?)",
                     (target_id, amount, datetime.now().isoformat()),
