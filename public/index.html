@@ -102,6 +102,7 @@
         <button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg> Etkinlikler</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-notes" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#notebook-pen"></use></svg> Takvim &amp; Notlar</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-ai" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#sparkles"></use></svg> AI Analiz</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-teacher-content" type="button">Öğretmen İçerikleri</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-links" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#bookmark"></use></svg> Faydalı Linkler</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-forum" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#messages-square"></use></svg> Forum</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-meetings" type="button">Veli Görüşmeleri</button>
@@ -300,6 +301,28 @@
           <pre id="ai-material-result" class="ai-result-box" aria-live="polite">Hazırlanan içerik burada gösterilir.</pre>
         </div>
       </div>
+
+      <section id="tab-teacher-content" class="tab-panel grid-12 hidden">
+        <div class="col-12 card-white teacher-content-intro">
+          <h2>Öğretmen İçerikleri</h2>
+          <p>Planlama, sınıf yönetimi, ölçme-değerlendirme, BEP ve veli iletişimi için kısa ve özgün rehberler. Resmî program ve plan belgeleri doğrudan MEB kaynaklarına bağlanır.</p>
+          <div class="official-resource-links">
+            <a class="btn btn-secondary" href="https://mufredat.meb.gov.tr/Programlar.aspx/Default.aspx" target="_blank" rel="noopener noreferrer">MEB Öğretim Programları</a>
+            <a class="btn btn-secondary" href="https://tymm.meb.gov.tr/taslak-cerceve-planlari/temel-egitim" target="_blank" rel="noopener noreferrer">MEB Temel Eğitim Yıllık Planları</a>
+            <a class="btn btn-secondary" href="https://tymm.meb.gov.tr/taslak-cerceve-planlari/ortaogretim" target="_blank" rel="noopener noreferrer">MEB Ortaöğretim Yıllık Planları</a>
+          </div>
+          <p class="text-secondary">Müfredat ve taslak planlar güncellenebilir; sınıf, ders ve eğitim yılına uygunluğu resmî kaynaktan kontrol edin.</p>
+        </div>
+        <div class="col-12 card-white teacher-content-filters">
+          <div class="teacher-content-filter-row">
+            <div class="form-group"><label class="form-label" for="teacher-content-search">İçerik ara</label><input id="teacher-content-search" class="form-control" type="search" placeholder="Örn. BEP, zümre, rubrik..."></div>
+            <div class="form-group"><label class="form-label" for="teacher-content-category">Kategori</label><select id="teacher-content-category" class="form-control"><option value="all">Tüm kategoriler</option><option>Planlama</option><option>BEP ve farklılaştırma</option><option>Ölçme-değerlendirme</option><option>Sınıf yönetimi</option><option>Veli iletişimi</option><option>Öğretmen dosyası</option></select></div>
+            <label class="checkbox-row teacher-content-favorites-filter"><input type="checkbox" id="teacher-content-favorites-only"><span>Yalnızca favorilerim</span></label>
+          </div>
+          <p id="teacher-content-count" class="text-secondary" aria-live="polite"></p>
+        </div>
+        <div id="teacher-content-grid" class="col-12 teacher-content-grid"></div>
+      </section>
 
       <!-- Useful Links Tab -->
       <div id="tab-links" class="tab-panel grid-12 hidden">
