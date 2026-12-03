@@ -174,11 +174,11 @@
       <div class="teacher-workspace-grid">
         <aside class="teacher-workspace-left">
           <div class="card-white teacher-leaderboard" aria-label="Ayın öğretmenleri">
-          <div class="leaderboard-heading">
-            <div><h2>Ayın Öğretmenleri</h2><p id="leaderboard-month" class="text-secondary"></p></div>
-            <div class="leaderboard-own-score"><span>Bu ayki puanınız</span><strong id="leaderboard-own-points">0</strong></div>
-          </div>
-          <ol id="teacher-leaderboard" class="teacher-leaderboard-list"><li class="text-secondary">Sıralama yükleniyor...</li></ol>
+            <div class="leaderboard-heading">
+              <div><h2>Ayın Öğretmenleri</h2><p id="leaderboard-month" class="text-secondary"></p></div>
+              <div class="leaderboard-own-score"><span>Bu ayki puanınız</span><strong id="leaderboard-own-points">0</strong></div>
+            </div>
+            <ol id="teacher-leaderboard" class="teacher-leaderboard-list"><li class="text-secondary">Sıralama yükleniyor...</li></ol>
           </div>
         </aside>
         <div class="teacher-workspace-center">
@@ -195,179 +195,6 @@
               <label class="form-label" for="class-grade">Kademe / Şube</label>
               <input class="form-control" type="text" id="class-grade">
             </div>
-            <button class="btn btn-primary" type="submit">Sınıf Oluştur</button>
-          </form>
-          <div id="classes-list"></div>
-        </div>
-        <div class="col-8 card">
-          <h2 id="class-detail-heading">Sınıf Detayı</h2>
-          <div id="class-detail"><p class="text-secondary">Bir sınıf seçin veya yeni sınıf oluşturun.</p></div>
-        </div>
-      </div>
-      <!-- Schedule Tab -->
-      <section id="tab-schedule" class="tab-panel hidden">
-        <div class="card-white">
-          <div class="section-heading-row"><div><h2>Ders Programım</h2><p class="text-secondary">Haftalık ders programınızı oluşturup kaydedin.</p></div><div class="schedule-actions"><button id="schedule-add-row" class="btn btn-secondary btn-sm" type="button">Ders Saati Ekle</button><button id="schedule-save" class="btn btn-primary btn-sm" type="button">Programı Kaydet</button><button id="schedule-export" class="btn btn-secondary btn-sm" type="button">CSV İndir</button></div></div>
-          <p id="schedule-save-status" class="text-secondary" role="status"></p>
-          <div id="schedule-grid"></div>
-        </div>
-      </section>
-      <!-- Events Tab -->
-      <section id="tab-events" class="tab-panel grid-12 hidden">
-        <div class="col-4 card">
-          <h2>Etkinlik Ekle</h2>
-          <form id="event-form">
-            <div class="form-group"><label class="form-label" for="event-title">Etkinlik Adı</label><input class="form-control" type="text" id="event-title" required></div>
-            <div class="form-group"><label class="form-label" for="event-date">Tarih</label><input class="form-control" type="date" id="event-date" required></div>
-            <div class="form-group"><label class="form-label" for="event-description">Açıklama</label><textarea class="form-control" id="event-description"></textarea></div>
-            <button class="btn btn-primary" type="submit">Etkinlik Kaydet</button>
-          </form>
-        </div>
-        <div class="col-8 card">
-          <h2>Etkinliklerim</h2>
-          <div id="events-list"></div>
-        </div>
-      </section>
-      <!-- Notes Tab -->
-      <section id="tab-notes" class="tab-panel grid-12 hidden">
-        <div class="col-4 card">
-          <h2>Not Ekle</h2>
-          <form id="note-form">
-            <div class="form-group"><label class="form-label" for="note-title">Başlık</label><input class="form-control" type="text" id="note-title" required></div>
-            <div class="form-group"><label class="form-label" for="note-content">Not</label><textarea class="form-control" id="note-content" required></textarea></div>
-            <button class="btn btn-primary" type="submit">Not Kaydet</button>
-          </form>
-        </div>
-        <div class="col-8 card">
-          <div class="section-heading-row"><h2>Takvim &amp; Notlarım</h2><div id="notes-calendar-controls" class="notes-calendar-controls"></div></div>
-          <div id="notes-calendar" class="notes-calendar-card"></div>
-          <div id="notes-list"></div>
-        </div>
-      </section>
-      <!-- AI Tab -->
-      <div id="tab-ai" class="tab-panel grid-12 hidden">
-        <div class="col-4 card">
-          <h2>AI Analiz</h2>
-          <p class="text-secondary">Yazdığınız metni düzenleyin, özetleyin veya seviyeye göre uyarlayın.</p>
-          <form id="ai-form">
-            <div class="form-group"><label class="form-label" for="ai-tool">İşlem</label><select id="ai-tool" class="form-control"><option value="proofread">Metni Düzenle</option><option value="summarize">Özetle</option><option value="simplify">Sadeleştir</option><option value="quiz">Soru Hazırla</option><option value="translate">İngilizceye Çevir</option></select></div>
-            <div class="form-group"><label class="form-label" for="ai-grade">Sınıf Seviyesi (isteğe bağlı)</label><input id="ai-grade" class="form-control" type="text" placeholder="Örn. 6. Sınıf"></div>
-            <div class="form-group"><label class="form-label" for="ai-input">Metin</label><textarea id="ai-input" class="form-control" rows="8" maxlength="6000" required placeholder="Analiz edilecek metni buraya yazın..."></textarea><div id="ai-char-count" class="ai-char-count text-secondary">0 / 6000</div></div>
-            <button class="btn btn-primary" type="submit">Analizi Başlat</button>
-          </form>
-          <div class="ai-token-balance"><div class="ai-token-balance-header"><span>Kalan kelime</span><strong><span id="token-count">0</span> Kelime</strong></div><div class="token-bar-track"><div id="token-bar" class="token-bar-fill"></div></div><p class="text-secondary">Ayda 150 kelime ücretsiz olarak tanımlanır. Kelime paketleri için <a href="mailto:ogretmenajandasi@admin">iletişime geçin</a>.</p></div>
-        </div>
-        <div class="col-8 card">
-          <div class="section-heading-row"><h2>Sonuç</h2><div class="ai-result-actions"><button id="ai-copy" class="btn btn-secondary btn-sm hidden" type="button">Kopyala</button><button id="ai-download" class="btn btn-secondary btn-sm hidden" type="button">İndir (.txt)</button></div></div>
-          <div id="ai-result" class="ai-result-box"><p class="text-secondary">Sonuç burada görüntülenecek.</p></div>
-        </div>
-      </div>
-      <!-- Useful Links Tab -->
-      <div id="tab-links" class="tab-panel grid-12 hidden">
-        <div class="col-4 card">
-          <h2>Yeni Link Ekle</h2>
-          <form id="link-form">
-            <div class="form-group"><label class="form-label" for="link-title">Başlık</label><input class="form-control" type="text" id="link-title" required></div>
-            <div class="form-group"><label class="form-label" for="link-url">URL</label><input class="form-control" type="url" id="link-url" required></div>
-            <div class="form-group"><label class="form-label" for="link-description">Açıklama</label><textarea class="form-control" id="link-description"></textarea></div>
-            <button class="btn btn-primary" type="submit">Link Kaydet</button>
-          </form>
-        </div>
-        <div class="col-8 card">
-          <h2>Linklerim</h2>
-          <div id="links-list"></div>
-        </div>
-      </div>
-      <!-- Forum Tab -->
-      <div id="tab-forum" class="tab-panel grid-12 hidden">
-        <aside class="col-4 card forum-sidebar"><h2>Öğretmenler Odası</h2><p class="text-secondary">Meslektaşlarınızla paylaşın, danışın ve birlikte çözüm üretin.</p><div class="forum-sidebar-menu"><button class="btn btn-primary forum-section-btn" data-forum-section="community" type="button">💬 Forum</button><button class="btn btn-secondary forum-section-btn" data-forum-section="events" type="button">📅 Etkinlik Paylaşımları</button><button class="btn btn-secondary forum-section-btn" data-forum-section="ideas" type="button">💡 Öneri ve Fikirler</button></div></aside>
-        <div class="col-8 card forum-community-view">
-          <div id="forum-community-section">
-            <h2>Öğretmenler Odası Forum</h2>
-            <p class="text-secondary">Öğretmenlerin sorularını yanıtlayın, deneyimlerinizi paylaşın ve meslektaşlarınızla yardımlaşın.</p>
-            <form id="forum-topic-form" class="forum-topic-form">
-              <div class="form-group"><label class="form-label" for="forum-topic-category">Kategori</label><select class="form-control" id="forum-topic-category"><option>Öğretmenler Odası</option><option>Sınıf Yönetimi</option><option>Ders Materyali</option><option>Mevzuat ve Duyurular</option><option>Teknoloji ve Yapay Zekâ</option></select></div>
-              <div class="form-group"><label class="form-label" for="forum-topic-title">Konu başlığı</label><input class="form-control" id="forum-topic-title" maxlength="160" required placeholder="Konunuzu kısa ve açıklayıcı yazın"></div>
-              <div class="form-group"><label class="form-label" for="forum-topic-tags">Etiketler (isteğe bağlı)</label><input class="form-control" id="forum-topic-tags" maxlength="200" placeholder="#sınıfyönetimi #materyal"></div>
-              <div class="form-group"><label class="form-label" for="forum-topic-content">Mesajınız</label><textarea class="form-control" id="forum-topic-content" maxlength="5000" rows="4" required placeholder="Sorunuzu veya paylaşımınızı yazın"></textarea></div>
-              <button class="btn btn-primary" type="submit">Konu Yayınla</button>
-            </form>
-            <div id="forum-categories" class="forum-categories"></div>
-            <div class="forum-layout">
-              <div><div class="section-heading-row"><h3>Forum Konuları</h3><select id="forum-sort" class="form-control forum-sort"><option value="recent">En Yeni</option><option value="popular">En Popüler</option><option value="unanswered">Yanıt Bekleyenler</option></select></div><div id="forum-topics-list" class="forum-topics-list"><p class="text-secondary">Konular yükleniyor…</p></div></div>
-              <aside class="forum-sidebar-extra"><div class="card-white"><h3>Yardımlaşma</h3><p class="text-secondary">Nazik, yapıcı ve meslektaş dayanışmasını güçlendiren paylaşımlar yapın.</p></div><div class="card-white"><h3>Forum İstatistikleri</h3><div id="forum-stats"><p class="text-secondary">İstatistikler yükleniyor…</p></div></div></aside>
-            </div>
-            <div id="forum-topics-view"></div>
-            <div id="forum-detail-view" class="hidden"><button class="btn btn-secondary btn-sm" type="button" onclick="backToForumList()">← Konulara dön</button><div id="forum-topic-detail" class="forum-topic-detail"></div><div id="forum-replies-list" class="forum-replies-list"></div><form id="forum-reply-form" class="forum-reply-form"><label class="form-label" for="forum-reply-content">Yanıtınız</label><textarea id="forum-reply-content" class="form-control" maxlength="2000" rows="3" required placeholder="Yanıtınızı yazın..."></textarea><button class="btn btn-primary" type="submit">Mesaj Gönder</button></form></div>
-          </div>
-          <div id="forum-events-section" class="hidden"><h2>Etkinlik Paylaşımları</h2><p class="text-secondary">Öğretmenlerin paylaştığı etkinlikleri inceleyin.</p><div id="forum-events-list"></div></div>
-          <div id="forum-ideas-section" class="hidden"><h2>Öneri ve Fikirler</h2><p class="text-secondary">Öğretmenlerin paylaştığı öneri ve fikirleri inceleyin.</p><div id="forum-ideas-list"></div></div>
-        </div>
-      </div>
-      <section id="tab-meetings" class="tab-panel hidden grid-12">
-        <div class="col-12 card-white"><h2>Veli Görüşmeleri</h2><p class="text-secondary">Öğrenci velileriyle yaptığınız görüşmeleri planlayın, kaydedin ve notlarınızı güvenle saklayın.</p><form id="meeting-form" class="grid-12"><input type="hidden" id="meeting-edit-id"><div class="col-4 form-group"><label class="form-label" for="meeting-student">Öğrenci</label><select id="meeting-student" class="form-control"><option value="">Genel görüşme</option></select></div><div class="col-4 form-group"><label class="form-label" for="meeting-contact-name">Görüşülen veli</label><input id="meeting-contact-name" class="form-control" maxlength="120" required></div><div class="col-4 form-group"><label class="form-label" for="meeting-at">Tarih ve saat</label><input id="meeting-at" class="form-control" type="datetime-local" required></div><div class="col-12 form-group"><label class="form-label" for="meeting-notes">Görüşme notu</label><textarea id="meeting-notes" class="form-control" rows="4" maxlength="5000" required placeholder="Görüşmenin özetini yazın"></textarea></div><div class="col-12"><button id="meeting-submit" class="btn btn-primary" type="submit">Görüşmeyi Kaydet</button> <button id="meeting-cancel-edit" class="btn btn-secondary hidden" type="button">Düzenlemeyi İptal Et</button></div></form><div id="meetings-list" class="meeting-list"></div></div>
-      </section>
-      <section id="tab-profile" class="tab-panel hidden card-white profile-card">
-        <h2>Profilim</h2>
-        <p class="text-secondary">Hesap ve iletişim bilgilerinizi buradan görüntüleyip güncelleyebilirsiniz. Şifreniz güvenlik nedeniyle görüntülenmez.</p>
-        <form id="profile-form" class="grid-12">
-          <div class="col-12 profile-photo-row"><img id="profile-photo-preview" class="profile-photo hidden" alt="Profil fotoğrafı önizlemesi"><div class="profile-photo-controls"><label class="form-label" for="profile-photo-file">Profil fotoğrafı</label><input class="form-control" type="file" id="profile-photo-file" accept="image/png,image/jpeg,image/webp"><p class="text-secondary">PNG, JPEG veya WebP. Görsel küçültülerek kaydedilir; en fazla 1 MB.</p><button id="profile-photo-remove" class="btn btn-secondary btn-sm hidden" type="button">Fotoğrafı kaldır</button></div></div>
-          <div class="col-6 form-group"><label class="form-label" for="profile-name">Ad Soyad</label><input class="form-control" type="text" id="profile-name" required></div>
-          <div class="col-6 form-group"><label class="form-label" for="profile-username">Kullanıcı adı / Görünen ad</label><input class="form-control" type="text" id="profile-username" maxlength="40" placeholder="İsteğe bağlı"></div>
-          <div class="col-6 form-group"><label class="form-label" for="profile-email">E-posta</label><input class="form-control" type="email" id="profile-email" required></div>
-          <div class="col-6 form-group"><label class="form-label" for="profile-specialty">Branş</label><input class="form-control" type="text" id="profile-specialty"></div>
-          <div class="col-6 form-group"><label class="form-label" for="profile-phone">Telefon</label><input class="form-control" type="tel" id="profile-phone"></div>
-          <div class="col-6 form-group"><label class="form-label" for="profile-institution">Kurum</label><input class="form-control" type="text" id="profile-institution"></div>
-          <div class="col-12 form-group"><label class="form-label" for="profile-password">Yeni Şifre <span class="text-secondary">(değiştirmek istemiyorsanız boş bırakın)</span></label><input class="form-control" type="password" id="profile-password" minlength="8" placeholder="••••••••"></div>
-          <div class="col-12"><button class="btn btn-primary" type="submit">Profili Güncelle</button></div>
-        </form>
-        <section class="teacher-profile-records">
-          <h3 id="teacher-resume-heading">Mesleki Özgeçmiş ve Eğitim Bilgileri</h3>
-          <p class="text-secondary">Özgeçmiş, eğitim ve mesleki gelişim kayıtlarınızı açılır başlıklardan ekleyip yönetebilirsiniz. Bu bilgiler yalnızca sizin hesabınızda görünür.</p>
-          <div id="teacher-profile-record-modules"><p class="text-secondary">Mesleki bilgiler yükleniyor…</p></div>
-        </section>
-        <hr>
-        <h3>Arkadaşlık İstekleri</h3>
-        <div id="teacher-friend-requests"><p class="text-secondary">İstekler yükleniyor…</p></div>
-      </section>
-      <section id="tab-ai-contents" class="tab-panel hidden ai-contents-layout">
-        <div class="card-white ai-content-panel"><h2>Kaydettiğim İçerikler</h2><div id="teacher-ai-contents-list"><p class="text-secondary">İçerikler yükleniyor…</p></div></div>
-        <div class="card-white ai-content-panel" id="teacher-ai-content-editor">
-          <h2 id="teacher-ai-content-heading">AI İçeriği Ekle</h2>
-          <p class="text-secondary">Oluşturduğunuz içerik veya ürüne ait bağlantıyı kaydedin. Kaydettiğiniz içerikler öğretmen profilinizde diğer öğretmenlere görünür.</p>
-          <form id="teacher-ai-content-form">
-            <input id="teacher-ai-content-edit-id" type="hidden" value="">
-            <div class="form-group"><label class="form-label" for="teacher-ai-content-title">İçerik adı</label><input class="form-control" id="teacher-ai-content-title" maxlength="160" required placeholder="Örn. 5. sınıf kesirler çalışma kâğıdı"></div>
-            <div class="form-group"><label class="form-label" for="teacher-ai-content-url">Web adresi</label><input class="form-control" id="teacher-ai-content-url" type="url" maxlength="2048" placeholder="https://" required></div>
-            <div class="form-group"><label class="form-label" for="teacher-ai-content-description">Kısa açıklama <span class="text-secondary">(isteğe bağlı)</span></label><textarea class="form-control" id="teacher-ai-content-description" maxlength="1000" rows="3" placeholder="İçeriğin ne için olduğunu kısaca açıklayın"></textarea></div>
-            <div class="ai-content-form-actions"><button class="btn btn-primary" type="submit" id="teacher-ai-content-submit">AI İçeriği Kaydet</button><button class="btn btn-secondary hidden" type="button" id="teacher-ai-content-cancel">Vazgeç</button></div>
-            <p id="teacher-ai-content-status" class="text-secondary" role="status"></p>
-          </form>
-        </div>
-      </section>
-      <section id="tab-contacts" class="tab-panel hidden"><div class="card-white"><h2>İletişim</h2><p class="text-secondary">Öğretmen Ajandası’ndaki yöneticilere, moderatörlere ve öğretmenlere e-posta ile ulaşın.</p><div id="contacts-list" class="contacts-list"><p class="text-secondary">Kullanıcılar yükleniyor…</p></div></div></section>
-      <section id="tab-suggestions" class="tab-panel hidden grid-12">
-        <div class="col-8 card-white"><h2>Öneri / İstek Gönder</h2><p class="text-secondary">Öneri ve istekleriniz yalnızca moderatörlere iletilir.</p><form id="suggestion-form"><div class="form-group"><label class="form-label" for="suggestion-category">Tür</label><select class="form-control" id="suggestion-category"><option>Öneri</option><option>İstek</option></select></div><div class="form-group"><label class="form-label" for="suggestion-subject">Konu</label><input class="form-control" id="suggestion-subject" maxlength="120" required></div><div class="form-group"><label class="form-label" for="suggestion-message">Mesaj</label><textarea class="form-control" id="suggestion-message" maxlength="3000" rows="5" required></textarea></div><button class="btn btn-primary" type="submit">Moderatörlere Gönder</button><p id="suggestion-status" class="text-secondary" role="status"></p></form></div>
-        <div class="col-4 card-white"><h2>Gönderdiklerim</h2><div id="my-suggestions-list"><p class="text-secondary">Öneriler yükleniyor…</p></div></div>
-      </section>
-      <section id="tab-friends" class="tab-panel hidden card-white teacher-friends-panel"><h2>Arkadaşlarım</h2><div id="teacher-friends-list"><p class="text-secondary">Arkadaşlar yükleniyor…</p></div></section>
-      <section id="tab-messages" class="tab-panel hidden grid-12 teacher-messages-panel"><div class="col-4 card-white"><h2>Mesajlar</h2><div id="teacher-conversations-list"><p class="text-secondary">Mesajlar yükleniyor…</p></div></div><div class="col-8 card-white"><div id="teacher-conversation-view"><p class="text-secondary">Bir konuşma seçin.</p></div></div></section>
-      <section id="tab-groups" class="tab-panel hidden grid-12 teacher-groups-panel"><div class="col-4 card-white"><h2>Gruplarım</h2><form id="teacher-group-create-form" class="teacher-group-create-form"><label class="form-label" for="teacher-group-name">Yeni grup adı</label><input class="form-control" id="teacher-group-name" maxlength="80" required placeholder="Örn. 4-A Zümresi"><label class="form-label" for="teacher-group-description">Açıklama <span class="text-secondary">(isteğe bağlı)</span></label><textarea class="form-control" id="teacher-group-description" maxlength="300" rows="2" placeholder="Grubun amacı"></textarea><button class="btn btn-primary" type="submit">Grup Oluştur</button></form><div id="teacher-groups-list"><p class="text-secondary">Gruplar yükleniyor…</p></div></div><div class="col-8 card-white" id="teacher-group-detail"><p class="text-secondary">Bir grubu açın veya yeni grup oluşturun.</p></div></section>
-      <section id="tab-colleagues" class="tab-panel hidden grid-12 teacher-colleagues-panel"><div class="col-4 card-white"><h2>Zümrem</h2><p class="text-secondary">Branş seçerek aynı alandaki öğretmenleri bulun.</p><div id="teacher-specialty-list" class="teacher-specialty-list"><p class="text-secondary">Branşlar yükleniyor…</p></div></div><div class="col-8 card-white"><h2 id="teacher-colleagues-heading">Zümre öğretmenleri</h2><div id="teacher-colleagues-list"><p class="text-secondary">Öğretmenler yükleniyor…</p></div></div></section>
-        </div>
-        <aside id="event-countdown" class="card-white event-countdown-card" aria-label="Yaklaşan etkinlik geri sayımı">
-          <h2>Yaklaşan Etkinlikler</h2>
-          <div class="event-countdown-viewport">
-            <div id="event-countdown-track" class="event-countdown-track"></div>
-          </div>
-          <p class="event-countdown-source">
-            2027 takvimi: <a href="https://vakithesaplama.diyanet.gov.tr/icerik.php?icerik=154" target="_blank" rel="noopener noreferrer">Diyanet</a> ·
-            <a href="https://dhmi.gov.tr/AIPDocuments/LT_GEN_2_1_en.pdf" target="_blank" rel="noopener noreferrer">DHMİ</a> ·
-            <a href="https://www.meb.gov.tr/2026-2027-egitim-ogretim-yili-takvimi-aciklandi/haber/41057/tr" target="_blank" rel="noopener noreferrer">MEB</a> ·
-            <a href="https://tubitak.gov.tr/tr/duyuru/2204-lise-ogrencileri-arastirma-projeleri-yarismasi-ve-2204-b-ortaokul-ogrencileri-arastirma-projeleri-yarismasi-2027-yili-cagrilari-yayinlandi" target="_blank" rel="noopener noreferrer">TÜBİTAK</a>
-          </p>
-        </aside>
-      </div>
             <button class="btn btn-primary" type="submit">Sınıf Oluştur</button>
           </form>
 
@@ -835,6 +662,18 @@
           <div id="teacher-colleagues-list"><p class="text-secondary">Öğretmenler yükleniyor…</p></div>
         </div>
       </section>
+        </div>
+        <aside id="event-countdown" class="card-white event-countdown-card teacher-workspace-right" aria-label="Yaklaşan etkinlik geri sayımı">
+          <h2>Yaklaşan Etkinlikler</h2>
+          <div class="event-countdown-viewport"><div id="event-countdown-track" class="event-countdown-track"></div></div>
+          <p class="event-countdown-source">
+            2027 takvimi: <a href="https://vakithesaplama.diyanet.gov.tr/icerik.php?icerik=154" target="_blank" rel="noopener noreferrer">Diyanet</a> ·
+            <a href="https://dhmi.gov.tr/AIPDocuments/LT_GEN_2_1_en.pdf" target="_blank" rel="noopener noreferrer">DHMİ</a> ·
+            <a href="https://www.meb.gov.tr/2026-2027-egitim-ogretim-yili-takvimi-aciklandi/haber/41057/tr" target="_blank" rel="noopener noreferrer">MEB</a> ·
+            <a href="https://tubitak.gov.tr/tr/duyuru/2204-lise-ogrencileri-arastirma-projeleri-yarismasi-ve-2204-b-ortaokul-ogrencileri-arastirma-projeleri-yarismasi-2027-yili-cagrilari-yayinlandi" target="_blank" rel="noopener noreferrer">TÜBİTAK</a>
+          </p>
+        </aside>
+      </div>
     </section>
 
     <!-- Admin Dashboard -->

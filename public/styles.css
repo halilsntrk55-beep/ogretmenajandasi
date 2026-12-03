@@ -816,18 +816,39 @@ main {
   cursor: pointer;
 }
 
-.dashboard-summary {
-  align-items: stretch;
+#teacher-view {
+  display:grid;
+  grid-template-columns:minmax(220px, 260px) minmax(0, 1fr) minmax(220px, 260px);
+  align-items:start;
+  gap:16px;
 }
+#teacher-view > .alert,
+#teacher-view > .friend-request-notification,
+#teacher-view > .teacher-dashboard-heading,
+#teacher-view > .dashboard-tabs { grid-column:1 / -1; }
+.teacher-workspace-grid {
+  display:grid;
+  grid-column:1 / -1;
+  grid-template-columns:minmax(210px, 260px) minmax(0, 1fr) minmax(210px, 260px);
+  grid-template-areas:"left center right";
+  align-items:start;
+  gap:16px;
+  min-width:0;
+}
+.teacher-workspace-left { grid-area:left; }
+.teacher-workspace-center { grid-area:center; min-width:0; }
+.teacher-workspace-right { grid-area:right; }
+.teacher-workspace-left,
+.teacher-workspace-right { position:sticky; top:12px; min-width:0; }
+.teacher-workspace-center > .tab-panel { width:100%; min-width:0; }
 .teacher-leaderboard {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  height:min(72vh, 600px);
+  margin-bottom:0;
+  padding:16px;
   background: var(--color-surface);
-}
-.dashboard-summary > .teacher-leaderboard,
-.dashboard-summary > .event-countdown-card {
-  height: min(72vh, 600px);
 }
 .leaderboard-heading {
   display: flex;
@@ -870,6 +891,9 @@ main {
 .teacher-leaderboard-list li.is-current-teacher {
   outline: 2px solid var(--color-accent-soft);
 }
+.teacher-workspace-left .teacher-leaderboard-row { grid-template-columns:24px 30px minmax(0,1fr) auto; gap:6px; }
+.teacher-workspace-left .leaderboard-actions { grid-column:2 / -1; justify-content:flex-start; }
+.teacher-workspace-left .leaderboard-actions .btn { min-height:30px; padding:0 8px; font-size:11px; }
 .teacher-leaderboard-row { display: grid; grid-template-columns: 32px 34px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
 .leaderboard-rank { color: var(--color-accent-dark); font-weight: 700; }
 .leaderboard-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1315,6 +1339,8 @@ main {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  height:min(72vh, 600px);
+  margin-bottom:0;
   overflow: hidden;
   background: var(--color-surface);
 }
@@ -1387,6 +1413,22 @@ main {
 }
 .event-countdown-source a {
   color: var(--color-primary);
+}
+@media (max-width: 1149px) {
+  .teacher-workspace-grid {
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    grid-template-areas:"left right" "center center";
+  }
+  .teacher-workspace-left, .teacher-workspace-right { position:static; }
+  .teacher-leaderboard, .event-countdown-card { height:min(52vh, 420px); }
+}
+@media (max-width: 700px) {
+  .teacher-workspace-grid {
+    grid-template-columns:minmax(0, 1fr);
+    grid-template-areas:"center" "left" "right";
+    gap:12px;
+  }
+  .teacher-leaderboard, .event-countdown-card { height:min(58vh, 440px); }
 }
 .useful-link-item {
   display: flex;
