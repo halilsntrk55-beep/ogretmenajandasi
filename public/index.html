@@ -145,7 +145,7 @@
     <!-- Teacher Dashboard -->
     <section id="teacher-view" class="hidden">
       <div id="account-review-banner" class="alert alert-warning hidden" role="status"></div>
-      <div id="reminder-banner" class="alert alert-warning hidden" aria-live="polite"></div>
+      <div id="reminder-banner" class="alert alert-warning hidden" style="display:none" aria-live="polite"></div>
       <div id="friend-request-notification" class="friend-request-notification hidden" role="status" aria-live="polite">
         <span id="friend-request-notification-text"></span>
         <button class="btn btn-primary btn-sm" type="button" onclick="openFriendRequests()">İstekleri Gör</button>
@@ -154,7 +154,7 @@
         <span id="message-notification-text">Mesajınız var.</span>
         <button class="btn btn-primary btn-sm" type="button" onclick="openTeacherMessages()">Mesajları Gör</button>
       </div>
-      <div class="teacher-dashboard-heading header-inner"><h1>Öğretmen Paneli</h1><div class="dashboard-heading-shortcuts"><button class="btn btn-primary tab-btn suggestion-menu-shortcut" data-tab="tab-suggestions" type="button">💡 Öneri / İstek</button><button class="btn btn-secondary tab-btn suggestion-menu-shortcut" data-tab="tab-contacts" type="button">İletişim</button></div></div>
+      <div class="teacher-dashboard-heading header-inner"><div class="dashboard-heading-shortcuts"><button class="btn btn-primary tab-btn suggestion-menu-shortcut" data-tab="tab-suggestions" type="button">💡 Öneri / İstek</button><button class="btn btn-secondary tab-btn suggestion-menu-shortcut" data-tab="tab-contacts" type="button">İletişim</button></div></div>
       <nav class="nav-links dashboard-tabs" aria-label="Öğretmen paneli menüsü">
         <button class="btn btn-secondary tab-btn" data-tab="tab-profile" type="button">Profilim</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-ai-contents" type="button">AI İçeriklerim</button>
