@@ -881,12 +881,18 @@ class AppHandler(BaseHTTPRequestHandler):
             conn = get_db()
             rows = conn.execute(
                 """SELECT u.id, u.name, COALESCE(p.points, 0) AS points,
-                          EXISTS(SELECT 1 FROM teacher_follows f WHERE f.follower_id = ? AND f.followed_id = u.id) AS is_following
+                          EXISTS(SELECT 1 FROM teacher_follows f WHERE f.follower_id = ? AND f.followed_id = u.id) AS is_following,
+                          CASE
+                            WHEN EXISTS(SELECT 1 FROM teacher_friendships ff WHERE ff.status = 'accepted' AND ((ff.requester_id = ? AND ff.recipient_id = u.id) OR (ff.requester_id = u.id AND ff.recipient_id = ?))) THEN 'friends'
+                            WHEN EXISTS(SELECT 1 FROM teacher_friendships ff WHERE ff.requester_id = ? AND ff.recipient_id = u.id AND ff.status = 'pending') THEN 'pending_sent'
+                            WHEN EXISTS(SELECT 1 FROM teacher_friendships ff WHERE ff.requester_id = u.id AND ff.recipient_id = ? AND ff.status = 'pending') THEN 'pending_received'
+                            ELSE 'none'
+                          END AS friendship_status
                    FROM users u LEFT JOIN teacher_monthly_points p
                      ON p.teacher_id = u.id AND p.month = ?
                    WHERE u.role = 'teacher' AND u.status = 'approved'
                    ORDER BY points DESC, u.name ASC LIMIT 10""",
-                (sess["user_id"], month),
+                (sess["user_id"], sess["user_id"], sess["user_id"], sess["user_id"], sess["user_id"], month),
             ).fetchall()
             own = conn.execute(
                 "SELECT COALESCE(points, 0) AS points FROM teacher_monthly_points WHERE teacher_id = ? AND month = ?",

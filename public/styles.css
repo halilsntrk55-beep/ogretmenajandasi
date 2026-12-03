@@ -737,7 +737,7 @@ main {
 .leaderboard-rank { color: var(--color-accent-dark); font-weight: 700; }
 .leaderboard-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .teacher-leaderboard-row > strong { color: var(--color-primary); font-size: 13px; white-space: nowrap; }
-.leaderboard-actions { display: flex; align-items: center; gap: 6px; }
+.leaderboard-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .teacher-events-list { margin: 8px 0 0 40px; padding: 10px 12px; border-left: 3px solid var(--color-accent); background: var(--color-bg); }
 .teacher-events-list > strong { color: var(--color-primary); }
 .teacher-events-list > p { margin: 5px 0 0; }

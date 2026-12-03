@@ -582,6 +582,14 @@ async function loadLeaderboard() {
   list.innerHTML = data.teachers.map((teacher) => {
     const isMe = Number(teacher.id) === Number(state.user.id);
     const isFollowing = Boolean(teacher.is_following);
+    const friendshipStatus = teacher.friendship_status || "none";
+    const friendshipButton = friendshipStatus === "friends"
+      ? `<button class="btn btn-secondary btn-sm" type="button" onclick="toggleTeacherFriend(${teacher.id},'remove')">Arkadaşlıktan Çıkar</button>`
+      : friendshipStatus === "pending_sent"
+        ? `<button class="btn btn-secondary btn-sm" type="button" disabled>İstek Gönderildi</button>`
+        : friendshipStatus === "pending_received"
+          ? `<button class="btn btn-primary btn-sm" type="button" onclick="toggleTeacherFriend(${teacher.id},'accept')">İsteği Kabul Et</button>`
+          : `<button class="btn btn-primary btn-sm" type="button" onclick="toggleTeacherFriend(${teacher.id},'add')">Arkadaş Ekle</button>`;
     return `
       <li class="${isMe ? "is-current-teacher" : ""}">
         <div class="teacher-leaderboard-row">
@@ -589,7 +597,7 @@ async function loadLeaderboard() {
           <span class="leaderboard-name" title="${escapeHtml(teacher.name)}">${escapeHtml(teacher.name)}${isMe ? " (Siz)" : ""}</span>
           <strong>${teacher.points} puan</strong>
           <div class="leaderboard-actions">
-            ${isMe ? "" : `<button class="btn ${isFollowing ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleTeacherFollow(${teacher.id}, ${isFollowing})">${isFollowing ? "Takibi Bırak" : "Takip Et"}</button>${isFollowing ? `<button class="btn btn-secondary btn-sm" type="button" onclick="showTeacherEvents(${teacher.id})">Etkinlikler</button>` : ""}`}
+            ${isMe ? "" : `<button class="btn ${isFollowing ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleTeacherFollow(${teacher.id}, ${isFollowing})">${isFollowing ? "Takibi Bırak" : "Takip Et"}</button>${friendshipButton}${isFollowing ? `<button class="btn btn-secondary btn-sm" type="button" onclick="showTeacherEvents(${teacher.id})">Etkinlikler</button>` : ""}`}
           </div>
         </div>
         ${isFollowing ? `<div id="teacher-events-${teacher.id}" class="teacher-events-list hidden"></div>` : ""}
@@ -605,6 +613,25 @@ window.toggleTeacherFollow = async (teacherId, isFollowing) => {
     await loadLeaderboard();
     if (!isFollowing) await showTeacherEvents(teacherId, true);
     showAlert(isFollowing ? "Öğretmen takibinizden çıkarıldı." : "Öğretmeni takip etmeye başladınız.", "success");
+  } catch (error) {
+    showAlert(error.message, "error");
+  }
+};
+
+window.toggleTeacherFriend = async (teacherId, action) => {
+  try {
+    if (action === "add") {
+      const result = await api("/api/teachers/friends", "POST", { teacher_id: teacherId });
+      showAlert(result.message, "success");
+    } else if (action === "accept") {
+      const result = await api(`/api/teachers/friends/${teacherId}`, "PUT", { action: "accept" });
+      showAlert(result.message, "success");
+      await loadTeacherFriendRequests();
+    } else {
+      await api(`/api/teachers/friends/${teacherId}`, "DELETE");
+      showAlert("Öğretmen arkadaş listenizden çıkarıldı.", "success");
+    }
+    await loadLeaderboard();
   } catch (error) {
     showAlert(error.message, "error");
   }
