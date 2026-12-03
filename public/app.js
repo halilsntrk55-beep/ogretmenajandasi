@@ -526,7 +526,9 @@ window.openTeacherProfile = async (teacherId) => {
     const profile = await api(`/api/teachers/${teacherId}/profile`);
     const teacher = profile.teacher;
     document.getElementById("teacher-profile-title").textContent = teacher.name;
-    content.innerHTML = `<div class="teacher-profile-summary">${teacher.profile_image ? `<img class="profile-photo" src="${escapeHtml(teacher.profile_image)}" alt="${escapeHtml(teacher.name)} profil fotoğrafı">` : `<div class="teacher-profile-placeholder" aria-hidden="true">${escapeHtml((teacher.name || "Ö").slice(0, 1).toLocaleUpperCase("tr-TR"))}</div>`}<div><h3>${escapeHtml(teacher.name)}</h3><p>${escapeHtml(teacher.specialty || "Branş belirtilmemiş")}</p><p>${escapeHtml(teacher.institution || "Kurum belirtilmemiş")}</p></div></div>${teacher.username ? `<p class="text-secondary">${escapeHtml(teacher.username)}</p>` : ""}${teacherProfileActions(profile)}<section class="teacher-profile-events"><h3>Paylaşılan Etkinlik Takvimi</h3><div id="teacher-profile-event-list"><p class="text-secondary">Takvim yükleniyor…</p></div></section><section id="teacher-profile-ai-contents" class="teacher-profile-events hidden"><h3>AI İçerikler</h3><div id="teacher-profile-ai-content-list"></div></section>`;
+    const friends = Array.isArray(profile.friends) ? profile.friends : [];
+    const friendsHtml = `<section class="teacher-profile-friends"><h3>Arkadaşları (${friends.length})</h3>${friends.length ? `<div class="teacher-profile-friends-list">${friends.map((f) => `<button type="button" class="teacher-friend-chip" onclick="openTeacherProfile(${f.id})">${f.profile_image ? `<img src="${escapeHtml(f.profile_image)}" alt="">` : `<span>${escapeHtml((f.name || "Ö").slice(0, 1).toLocaleUpperCase("tr-TR"))}</span>`}<span>${escapeHtml(f.name)}</span></button>`).join("")}</div>` : `<p class="text-secondary">Henüz arkadaşı yok.</p>`}</section>`;
+    content.innerHTML = `<div class="teacher-profile-summary">${teacher.profile_image ? `<img class="profile-photo" src="${escapeHtml(teacher.profile_image)}" alt="${escapeHtml(teacher.name)} profil fotoğrafı">` : `<div class="teacher-profile-placeholder" aria-hidden="true">${escapeHtml((teacher.name || "Ö").slice(0, 1).toLocaleUpperCase("tr-TR"))}</div>`}<div><h3>${escapeHtml(teacher.name)}</h3><p>${escapeHtml(teacher.specialty || "Branş belirtilmemiş")}</p><p>${escapeHtml(teacher.institution || "Kurum belirtilmemiş")}</p></div></div>${teacher.username ? `<p class="text-secondary">${escapeHtml(teacher.username)}</p>` : ""}${teacherProfileActions(profile)}${friendsHtml}<section class="teacher-profile-events"><h3>Paylaşılan Etkinlik Takvimi</h3><div id="teacher-profile-event-list"><p class="text-secondary">Takvim yükleniyor…</p></div></section><section id="teacher-profile-ai-contents" class="teacher-profile-events hidden"><h3>AI İçerikler</h3><div id="teacher-profile-ai-content-list"></div></section>`;
     state.teacherProfileCalendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
     await loadTeacherProfileEvents(teacherId);
   } catch (error) {
@@ -2607,33 +2609,41 @@ document.getElementById("forum-reply-form")?.addEventListener("submit", async (e
   if (!activeForumTopicId) return;
   const contentEl = document.getElementById("forum-reply-content");
   const submittedContent = contentEl.value.trim();
+  if (!submittedContent) return;
+  const submitButton = e.currentTarget.querySelector('button[type="submit"]');
+  if (submitButton) submitButton.disabled = true;
   try {
-    await api("/api/forum/replies", "POST", {
+    const result = await api("/api/forum/replies", "POST", {
       topic_id: activeForumTopicId,
       content: submittedContent,
     });
     contentEl.value = "";
     const repliesEl = document.getElementById("forum-replies-list");
     if (!repliesEl.querySelector(".forum-reply-item")) repliesEl.replaceChildren();
+    const savedReply = result.reply || {};
     const reply = document.createElement("div");
     reply.className = "forum-reply-item";
+    if (savedReply.id) reply.dataset.replyId = String(savedReply.id);
     const header = document.createElement("div");
     header.className = "forum-reply-header";
     const authorLine = document.createElement("div");
     authorLine.className = "forum-topic-meta";
     const author = document.createElement("strong");
-    author.textContent = state.user?.name || state.user?.username || state.user?.email || "Öğretmen";
-    authorLine.append(author, document.createTextNode(` · ${new Date().toLocaleString("tr-TR")}`));
+    author.textContent = savedReply.author_name || state.user?.name || state.user?.username || state.user?.email || "Öğretmen";
+    const createdAt = savedReply.created_at ? new Date(savedReply.created_at) : new Date();
+    authorLine.append(author, document.createTextNode(` · ${formatForumDate(createdAt.toISOString())}`));
     header.append(authorLine);
     const body = document.createElement("p");
     body.className = "forum-reply-body";
-    body.textContent = submittedContent;
+    body.textContent = savedReply.content || submittedContent;
     reply.append(header, body);
     repliesEl.append(reply);
     showAlert("Yanıtınız eklendi.", "success");
     loadForumTopics();
   } catch (err) {
     showAlert(err.message, "error");
+  } finally {
+    if (submitButton) submitButton.disabled = false;
   }
 });
 

@@ -1243,8 +1243,19 @@ class AppHandler(BaseHTTPRequestHandler):
                     friendship_status = "pending_sent"
                 else:
                     friendship_status = "pending_received"
+            friends = [dict(r) for r in conn.execute(
+                """SELECT u.id, u.name, u.specialty, u.institution, u.profile_image
+                   FROM teacher_friendships f
+                   JOIN users u ON u.id = CASE WHEN f.requester_id = ? THEN f.recipient_id ELSE f.requester_id END
+                   WHERE (f.requester_id = ? OR f.recipient_id = ?)
+                     AND f.status = 'accepted'
+                     AND u.role = 'teacher'
+                     AND u.status IN ('approved', 'pending')
+                   ORDER BY u.name ASC""",
+                (teacher_id, teacher_id, teacher_id),
+            ).fetchall()]
             conn.close()
-            return self.send_json(200, {"teacher": dict(teacher), "is_following": following, "friendship_status": friendship_status})
+            return self.send_json(200, {"teacher": dict(teacher), "is_following": following, "friendship_status": friendship_status, "friends": friends})
 
         teacher_ai_contents_match = re.fullmatch(r"/api/teachers/(\d+)/ai-contents", path)
         if teacher_ai_contents_match:
@@ -2474,14 +2485,26 @@ class AppHandler(BaseHTTPRequestHandler):
                 conn = get_db()
                 exists = conn.execute("SELECT id FROM forum_topics WHERE id = ?", (int(topic_id),)).fetchone()
                 if not exists:
-                    conn.close()
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
                     return self.send_json(404, {"error": "Konu bulunamadı."})
                 now_str = datetime.now().isoformat()
-                conn.execute(
-                    "INSERT INTO forum_replies (topic_id, teacher_id, content, created_at) VALUES (?, ?, ?, ?)",
+                saved_reply = conn.execute(
+                    "INSERT INTO forum_replies (topic_id, teacher_id, content, created_at) VALUES (?, ?, ?, ?) RETURNING id, created_at",
                     (int(topic_id), sess["user_id"], content, now_str),
-                )
+                ).fetchone()
                 conn.commit()
+                reply = {
+                    "id": saved_reply["id"],
+                    "topic_id": int(topic_id),
+                    "teacher_id": sess["user_id"],
+                    "author_name": sess.get("name") or "Öğretmen",
+                    "content": content,
+                    "is_helpful": False,
+                    "created_at": saved_reply["created_at"],
+                }
             except Exception as error:
                 if conn is not None:
                     try:
@@ -2501,8 +2524,13 @@ class AppHandler(BaseHTTPRequestHandler):
                     except Exception:
                         pass
                 return self.send_json(500, {"error": "Yanıt kaydedilemedi. Lütfen yeniden deneyin."})
-            conn.close()
-            return self.send_json(201, {"message": "Yanıt eklendi."})
+            try:
+                conn.close()
+            except Exception as close_error:
+                # The reply is committed already; a cleanup error must not
+                # turn a successful save into a generic HTTP 500 response.
+                print(f"Forum reply connection cleanup failed: type={type(close_error).__name__}")
+            return self.send_json(201, {"message": "Yanıt eklendi.", "reply": reply})
 
         if path == "/api/ai-material":
             if sess["role"] != "teacher":
