@@ -163,10 +163,10 @@
         <button class="btn btn-secondary tab-btn" data-tab="tab-messages" type="button">Mesajlar <span id="teacher-message-badge" class="message-count-badge hidden">0</span></button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-groups" type="button">Gruplarım</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-colleagues" type="button">Zümrem</button>
-        <button class="btn btn-primary tab-btn" data-tab="tab-classes" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#users"></use></svg> Sınıflar</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-classes" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#users"></use></svg> Sınıflar</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-schedule" type="button">Ders Programı</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg> Etkinlikler</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-notes" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#notebook-pen"></use></svg> Takvim &amp; Notlar</button>
+        <button class="btn btn-primary tab-btn" data-tab="tab-notes" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#notebook-pen"></use></svg> Takvim &amp; Notlar</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-links" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#bookmark"></use></svg> Faydalı Linkler</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-forum" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#messages-square"></use></svg> Öğretmenler Odası</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-meetings" type="button">Veli Görüşmeleri</button>
@@ -183,7 +183,7 @@
         </aside>
         <div class="teacher-workspace-center">
       <!-- Classes Tab -->
-      <div id="tab-classes" class="tab-panel grid-12">
+      <div id="tab-classes" class="tab-panel grid-12 hidden">
         <div class="col-4 card">
           <h2>Yeni Sınıf</h2>
           <form id="class-form">
@@ -282,7 +282,7 @@
       </div>
 
       <!-- Notes Tab -->
-      <div id="tab-notes" class="tab-panel grid-12 hidden">
+      <div id="tab-notes" class="tab-panel grid-12">
         <section class="col-12 card-white notes-calendar-card" aria-labelledby="notes-calendar-title">
           <div class="notes-calendar-heading">
             <div><h2 id="notes-calendar-title">Takvim</h2><p class="text-secondary">Bir güne dokunun; o güne ait not ve etkinlikleri görün veya not ekleyin.</p></div>

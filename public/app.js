@@ -262,10 +262,10 @@ async function checkAuth() {
       loadSchedule();
       loadParentMeetings();
       loadEvents();
-      loadNotes();
       loadUsefulLinks();
       loadForumTopics();
       loadLeaderboard();
+      document.querySelector('.tab-btn[data-tab="tab-notes"]')?.click();
     }
   } catch (e) {
     localStorage.removeItem("oa_token");
@@ -1328,6 +1328,7 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     if (btn.dataset.tab === "tab-colleagues") loadTeacherColleagues(state.selectedTeacherSpecialty);
     if (btn.dataset.tab === "tab-groups") loadTeacherGroups();
     if (btn.dataset.tab === "tab-profile") loadTeacherProfileRecords();
+    if (btn.dataset.tab === "tab-notes") loadNotes();
     if (btn.dataset.tab === "tab-contacts") loadContacts();
     if (btn.dataset.tab === "tab-ai-contents") loadMyAIContents();
     if (btn.dataset.tab === "tab-suggestions") loadMySuggestions();
