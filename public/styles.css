@@ -337,6 +337,7 @@ p {
   font-weight: 700;
 }
 .landing-intro p.android-app-download { margin: 22px auto 0; }
+.landing-intro p.ios-app-install-hint { margin: 10px auto 0; font-size: 14px; }
 
 a {
   color: var(--color-primary);
