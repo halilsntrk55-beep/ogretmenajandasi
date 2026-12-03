@@ -6,6 +6,7 @@ const state = {
   regCaptchaId: "",
   pending2faChallengeId: "",
   isAdminPortal: window.location.pathname === "/admin-giris" || new URLSearchParams(window.location.search).get("admin") === "1",
+  isModeratorPortal: window.location.pathname === "/moderator-giris",
   classes: [],
   events: [],
   editingEventId: null,
@@ -94,6 +95,13 @@ async function checkAuth() {
     document.getElementById("login-heading").textContent = "Gizli Yönetici Girişi";
     document.getElementById("register-box").classList.add("hidden");
   }
+  if (state.isModeratorPortal) {
+    document.getElementById("login-heading").textContent = "Moderatör Girişi";
+    document.getElementById("register-box").classList.add("hidden");
+    const moderatorLink = document.getElementById("moderator-login-link");
+    moderatorLink.href = "/";
+    moderatorLink.textContent = "Öğretmen girişine dön";
+  }
 
   if (!state.token) {
     showAuthView();
@@ -108,8 +116,10 @@ async function checkAuth() {
     document.getElementById("nav-logout-btn").classList.remove("hidden");
     document.getElementById("auth-view").classList.add("hidden");
 
-    if (me.role === "admin") {
+    if (me.role === "admin" || me.role === "moderator") {
       document.getElementById("admin-view").classList.remove("hidden");
+      document.getElementById("admin-view").classList.toggle("moderator-mode", me.role === "moderator");
+      document.getElementById("admin-view-heading").textContent = me.role === "moderator" ? "Moderatör Paneli" : "Yönetici Paneli";
       loadAdminOverview();
     } else {
       document.getElementById("teacher-view").classList.remove("hidden");
@@ -173,6 +183,7 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
       email: document.getElementById("login-email").value,
       password: document.getElementById("login-password").value,
       admin_portal: state.isAdminPortal,
+      moderator_portal: state.isModeratorPortal,
       human_confirmed: document.getElementById("login-human-check").checked,
       captcha_id: state.loginCaptchaId,
       captcha_answer: document.getElementById("login-captcha-answer").value,
@@ -720,23 +731,39 @@ if (false) document.getElementById("ai-form").addEventListener("submit", async (
 
 // Admin
 async function loadAdminOverview() {
-  const data = await api("/api/admin/overview");
+  const isModerator = state.user && state.user.role === "moderator";
+  const backupButton = document.getElementById("admin-backup-btn");
+  document.getElementById("admin-token-heading").classList.toggle("hidden", isModerator);
+  document.getElementById("admin-token-panel").classList.toggle("hidden", isModerator);
+  document.getElementById("admin-audit-panel").classList.toggle("hidden", isModerator);
+  backupButton.classList.toggle("hidden", isModerator);
+  const data = await api(isModerator ? "/api/moderator/overview" : "/api/admin/overview");
   const tbody = document.getElementById("admin-users-tbody");
   tbody.innerHTML = data.users.map((u) => `
     <tr>
       <td>${escapeHtml(u.name)}</td>
       <td>${escapeHtml(u.email)}</td>
+      <td>${u.role === "moderator" ? "Moderatör" : "Öğretmen"}</td>
       <td>${escapeHtml(u.status)}</td>
-      <td>${u.tokens_remaining} / ${u.tokens_monthly_limit}</td>
-      <td style="display:flex; gap:8px; flex-wrap:wrap;">
-        ${u.status !== "approved" || !u.email_verified ? `<button class="btn btn-primary" type="button" onclick="adminUserAction(${u.id}, 'approve')">Onayla</button>` : ""}
-        <button class="btn btn-secondary" type="button" onclick="adminUserAction(${u.id}, 'passive')">Pasif Yap</button>
-        <button class="btn btn-secondary" type="button" onclick="adminUserAction(${u.id}, 'add_tokens', 100)">+100 Token</button>
-        <button class="btn btn-danger" type="button" onclick="adminUserAction(${u.id}, 'delete')">Sil</button>
-      </td>
+      ${isModerator ? `
+        <td style="display:flex; gap:8px; flex-wrap:wrap;">
+          ${u.status !== "approved" ? `<button class="btn btn-primary" type="button" onclick="moderatorUserAction(${u.id}, 'approve')">Onayla</button>` : `<button class="btn btn-secondary" type="button" onclick="moderatorUserAction(${u.id}, 'passive')">Pasif Yap</button>`}
+          ${u.status !== "rejected" ? `<button class="btn btn-danger" type="button" onclick="moderatorUserAction(${u.id}, 'reject')">Reddet</button>` : ""}
+        </td>
+      ` : `
+        <td>${u.tokens_remaining} / ${u.tokens_monthly_limit}</td>
+        <td style="display:flex; gap:8px; flex-wrap:wrap;">
+          ${u.status !== "approved" || !u.email_verified ? `<button class="btn btn-primary" type="button" onclick="adminUserAction(${u.id}, 'approve')">Onayla</button>` : ""}
+          <button class="btn btn-secondary" type="button" onclick="adminUserAction(${u.id}, 'passive')">Pasif Yap</button>
+          <button class="btn btn-secondary" type="button" onclick="adminUserAction(${u.id}, 'add_tokens', 100)">+100 Token</button>
+          ${u.role === "moderator" ? `<button class="btn btn-secondary" type="button" onclick="adminUserAction(${u.id}, 'make_teacher')">Öğretmen Yap</button>` : (u.status === "approved" ? `<button class="btn btn-secondary" type="button" onclick="adminUserAction(${u.id}, 'make_moderator')">Moderatör Yap</button>` : "")}
+          <button class="btn btn-danger" type="button" onclick="adminUserAction(${u.id}, 'delete')">Sil</button>
+        </td>
+      `}
     </tr>
   `).join("");
 
+  if (isModerator) return;
   document.getElementById("admin-token-logs").innerHTML = data.token_logs
     .map((l) => `<p class="text-secondary">${escapeHtml(l.email)}: ${l.amount} (${escapeHtml(l.action)})</p>`)
     .join("");
@@ -749,6 +776,16 @@ window.adminUserAction = async (user_id, action, amount = 0) => {
   try {
     await api("/api/admin/user-action", "POST", { user_id, action, amount });
     showAlert("İşlem tamamlandı.", "success");
+    loadAdminOverview();
+  } catch (err) {
+    showAlert(err.message, "error");
+  }
+};
+
+window.moderatorUserAction = async (user_id, action) => {
+  try {
+    await api("/api/moderator/user-action", "POST", { user_id, action });
+    showAlert("Başvuru işlemi tamamlandı.", "success");
     loadAdminOverview();
   } catch (err) {
     showAlert(err.message, "error");

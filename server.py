@@ -725,13 +725,26 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.close()
             return self.send_json(200, {"links": rows})
 
+        if path == "/api/moderator/overview":
+            sess = self.get_session()
+            if not sess or sess["role"] != "moderator":
+                return self.send_json(403, {"error": "Moderatör yetkisi gerekli."})
+            conn = get_db()
+            users = [dict(r) for r in conn.execute(
+                """SELECT id, name, email, status, email_verified, created_at
+                   FROM users WHERE role = 'teacher'
+                   ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, id DESC LIMIT 100"""
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {"users": users})
+
         if path == "/api/admin/overview":
             sess = self.get_session()
             if not sess or sess["role"] != "admin":
                 return self.send_json(403, {"error": "Yönetici yetkisi gerekli."})
             conn = get_db()
             users = [dict(r) for r in conn.execute(
-                "SELECT id, name, email, role, status, email_verified, certificate_path, tokens_remaining, tokens_monthly_limit, ai_used_today, ai_daily_limit, created_at FROM users WHERE role = 'teacher' ORDER BY id DESC"
+                "SELECT id, name, email, role, status, email_verified, certificate_path, tokens_remaining, tokens_monthly_limit, ai_used_today, ai_daily_limit, created_at FROM users WHERE role IN ('teacher', 'moderator') ORDER BY id DESC"
             ).fetchall()]
             audit_logs = [dict(r) for r in conn.execute("SELECT * FROM audit_logs ORDER BY id DESC LIMIT 50").fetchall()]
             token_logs = [dict(r) for r in conn.execute("SELECT t.*, u.email FROM token_logs t JOIN users u ON t.user_id = u.id ORDER BY t.id DESC LIMIT 50").fetchall()]
@@ -747,7 +760,7 @@ class AppHandler(BaseHTTPRequestHandler):
             })
 
         # Static files
-        if path == "/" or path == "/admin-giris":
+        if path == "/" or path in ("/admin-giris", "/moderator-giris"):
             file_path = os.path.join(PUBLIC_DIR, "index.html")
         else:
             safe_path = os.path.normpath(path.lstrip("/"))
@@ -818,6 +831,7 @@ class AppHandler(BaseHTTPRequestHandler):
             email = (data.get("email") or "").strip().lower()
             password = data.get("password") or ""
             is_admin_portal = bool(data.get("admin_portal", False))
+            is_moderator_portal = bool(data.get("moderator_portal", False))
             captcha_id = str(data.get("captcha_id") or "")
             captcha_answer = str(data.get("captcha_answer") or "").strip()
             if data.get("human_confirmed") is not True or not captcha_id or not captcha_answer:
@@ -852,9 +866,11 @@ class AppHandler(BaseHTTPRequestHandler):
 
             if is_admin_portal and user["role"] != "admin":
                 return self.send_json(403, {"error": "Bu panel yalnızca yöneticiler içindir."})
-            if not is_admin_portal and user["role"] == "admin":
-                return self.send_json(403, {"error": "Yöneticiler gizli yönetici panelinden giriş yapmalıdır."})
-            if user["role"] != "admin" and user["status"] != "approved":
+            if is_moderator_portal and user["role"] != "moderator":
+                return self.send_json(403, {"error": "Bu panel yalnızca moderatörler içindir."})
+            if not is_admin_portal and not is_moderator_portal and user["role"] in ("admin", "moderator"):
+                return self.send_json(403, {"error": "Bu hesap için ayrılmış giriş adresini kullanın."})
+            if user["role"] not in ("admin", "moderator") and user["status"] != "approved":
                 return self.send_json(403, {"error": f"Hesap durumunuz: {user['status']}. Yönetici onayı gereklidir."})
 
             clear_login_limit(login_bucket)
@@ -1273,6 +1289,26 @@ class AppHandler(BaseHTTPRequestHandler):
                 "instant": True,
             })
 
+        if path == "/api/moderator/user-action":
+            if sess["role"] != "moderator":
+                return self.send_json(403, {"error": "Moderatör yetkisi gerekli."})
+            target_id = data.get("user_id")
+            action = data.get("action")
+            conn = get_db()
+            if action == "approve":
+                conn.execute("UPDATE users SET status = 'approved', email_verified = 1 WHERE id = ? AND role = 'teacher'", (target_id,))
+            elif action == "passive":
+                conn.execute("UPDATE users SET status = 'passive' WHERE id = ? AND role = 'teacher'", (target_id,))
+            elif action == "reject":
+                conn.execute("UPDATE users SET status = 'rejected' WHERE id = ? AND role = 'teacher'", (target_id,))
+            else:
+                conn.close()
+                return self.send_json(400, {"error": "Moderatör işlemi desteklenmiyor."})
+            conn.commit()
+            conn.close()
+            log_audit(sess["user_id"], sess["email"], f"MODERATOR_{action.upper()}", f"Hedef Kullanıcı ID: {target_id}", ip)
+            return self.send_json(200, {"message": "Başvuru işlemi tamamlandı."})
+
         if path == "/api/admin/user-action":
             if sess["role"] != "admin":
                 return self.send_json(403, {"error": "Yönetici yetkisi gerekli."})
@@ -1289,7 +1325,7 @@ class AppHandler(BaseHTTPRequestHandler):
             elif action == "reject":
                 conn.execute("UPDATE users SET status = 'rejected' WHERE id = ? AND role = 'teacher'", (target_id,))
             elif action == "delete":
-                conn.execute("DELETE FROM users WHERE id = ? AND role = 'teacher'", (target_id,))
+                conn.execute("DELETE FROM users WHERE id = ? AND role IN ('teacher', 'moderator')", (target_id,))
             elif action == "add_tokens":
                 amount = int(data.get("amount", 0))
                 conn.execute("UPDATE users SET tokens_remaining = GREATEST(0, tokens_remaining + ?) WHERE id = ?", (amount, target_id))
@@ -1297,6 +1333,15 @@ class AppHandler(BaseHTTPRequestHandler):
                     "INSERT INTO token_logs (user_id, amount, action, created_at) VALUES (?, ?, 'ADMIN_ADJUSTMENT', ?)",
                     (target_id, amount, datetime.now().isoformat()),
                 )
+            elif action == "make_moderator":
+                conn.execute("UPDATE users SET role = 'moderator' WHERE id = ? AND role = 'teacher' AND status = 'approved'", (target_id,))
+                conn.execute("DELETE FROM sessions WHERE user_id = ?", (target_id,))
+            elif action == "make_teacher":
+                conn.execute("UPDATE users SET role = 'teacher' WHERE id = ? AND role = 'moderator'", (target_id,))
+                conn.execute("DELETE FROM sessions WHERE user_id = ?", (target_id,))
+            else:
+                conn.close()
+                return self.send_json(400, {"error": "Yönetici işlemi desteklenmiyor."})
             conn.commit()
             conn.close()
             log_audit(sess["user_id"], sess["email"], f"ADMIN_{action.upper()}", f"Hedef Kullanıcı ID: {target_id}", ip)
