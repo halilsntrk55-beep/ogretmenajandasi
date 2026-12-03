@@ -123,6 +123,7 @@ async function checkAuth() {
       loadAdminOverview();
     } else {
       document.getElementById("teacher-view").classList.remove("hidden");
+      fillProfileForm(me);
       updateLimitBanner();
       loadClasses();
       loadEvents();
@@ -138,6 +139,82 @@ async function checkAuth() {
     showAuthView();
   }
 }
+
+function fillProfileForm(user) {
+  document.getElementById("profile-name").value = user.name || "";
+  document.getElementById("profile-username").value = user.username || "";
+  document.getElementById("profile-email").value = user.email || "";
+  document.getElementById("profile-specialty").value = user.specialty || "";
+  document.getElementById("profile-phone").value = user.phone || "";
+  document.getElementById("profile-institution").value = user.institution || "";
+  state.profileImageData = user.profile_image || "";
+  setProfilePhotoPreview(state.profileImageData);
+}
+
+function setProfilePhotoPreview(src) {
+  const preview = document.getElementById("profile-photo-preview");
+  preview.src = src || "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" rx="64" fill="#C5C598"/><text x="64" y="82" text-anchor="middle" font-size="54" fill="#654D3E">Ö</text></svg>');
+}
+
+document.getElementById("profile-photo-input").addEventListener("change", async (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+    showAlert("PNG, JPEG veya WebP biçiminde bir fotoğraf seçin.", "error");
+    event.target.value = "";
+    return;
+  }
+  try {
+    const image = await createImageBitmap(file);
+    const scale = Math.min(1, 512 / Math.max(image.width, image.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    image.close();
+    state.profileImageData = canvas.toDataURL("image/webp", 0.82);
+    if (state.profileImageData.length > 1_400_000) throw new Error("Fotoğraf küçültülemedi. Daha küçük bir görsel seçin.");
+    setProfilePhotoPreview(state.profileImageData);
+  } catch (error) {
+    showAlert(error.message || "Fotoğraf okunamadı.", "error");
+    event.target.value = "";
+  }
+});
+
+document.getElementById("profile-photo-remove").addEventListener("click", () => {
+  state.profileImageData = "";
+  document.getElementById("profile-photo-input").value = "";
+  setProfilePhotoPreview("");
+});
+
+document.getElementById("profile-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = event.currentTarget.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  try {
+    await api("/api/profile", "PUT", {
+      name: document.getElementById("profile-name").value,
+      username: document.getElementById("profile-username").value,
+      email: document.getElementById("profile-email").value,
+      specialty: document.getElementById("profile-specialty").value,
+      phone: document.getElementById("profile-phone").value,
+      institution: document.getElementById("profile-institution").value,
+      profile_image: state.profileImageData,
+      current_password: document.getElementById("profile-current-password").value,
+      new_password: document.getElementById("profile-new-password").value,
+    });
+    const updatedUser = await api("/api/me");
+    state.user = updatedUser;
+    fillProfileForm(updatedUser);
+    document.getElementById("profile-current-password").value = "";
+    document.getElementById("profile-new-password").value = "";
+    showAlert("Profiliniz güncellendi.", "success");
+  } catch (error) {
+    showAlert(error.message, "error");
+  } finally {
+    submit.disabled = false;
+  }
+});
 
 function showAuthView() {
   document.getElementById("auth-view").classList.remove("hidden");

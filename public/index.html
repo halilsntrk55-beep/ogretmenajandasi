@@ -152,6 +152,7 @@
         <button class="btn btn-secondary tab-btn" data-tab="tab-ai" type="button">AI Analiz</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-links" type="button">Faydalı Linkler</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-forum" type="button">Forum</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-profile" type="button">Profilim</button>
       </nav>
       <div class="grid-12 dashboard-summary">
         <div class="card-white teacher-leaderboard col-8" aria-label="Ayın öğretmenleri">
@@ -388,6 +389,37 @@
           </div>
         </div>
       </div>
+      <section id="tab-profile" class="tab-panel hidden card-white profile-card">
+        <h2>Profilim</h2>
+        <p class="text-secondary">Hesap ve iletişim bilgilerinizi buradan görüntüleyip güncelleyebilirsiniz. Şifreniz güvenlik nedeniyle görüntülenmez.</p>
+        <form id="profile-form">
+          <div class="profile-photo-row">
+            <img id="profile-photo-preview" class="profile-photo" alt="Profil fotoğrafı önizlemesi" src="">
+            <div class="form-group profile-photo-control">
+              <label class="form-label" for="profile-photo-input">Profil fotoğrafı</label>
+              <input class="form-control" type="file" id="profile-photo-input" accept="image/png,image/jpeg,image/webp">
+              <small class="text-secondary">PNG, JPEG veya WebP. Görsel küçültülerek kaydedilir; en fazla 1 MB.</small>
+              <button class="btn btn-secondary" id="profile-photo-remove" type="button">Fotoğrafı kaldır</button>
+            </div>
+          </div>
+          <div class="grid-12">
+            <div class="form-group col-6"><label class="form-label" for="profile-name">Ad Soyad</label><input class="form-control" id="profile-name" maxlength="120" required></div>
+            <div class="form-group col-6"><label class="form-label" for="profile-username">Kullanıcı adı</label><input class="form-control" id="profile-username" minlength="3" maxlength="32" pattern="[A-Za-z0-9_.-]+" required autocomplete="username"><small class="text-secondary">En az 3 karakter; harf, rakam, nokta, tire ve alt çizgi.</small></div>
+            <div class="form-group col-6"><label class="form-label" for="profile-email">E-posta / giriş adresi</label><input class="form-control" type="email" id="profile-email" required autocomplete="email"></div>
+            <div class="form-group col-6"><label class="form-label" for="profile-specialty">Branş</label><input class="form-control" id="profile-specialty" maxlength="120" placeholder="Örn. Sınıf Öğretmenliği"></div>
+            <div class="form-group col-6"><label class="form-label" for="profile-phone">Telefon</label><input class="form-control" type="tel" id="profile-phone" maxlength="40" autocomplete="tel"></div>
+            <div class="form-group col-6"><label class="form-label" for="profile-institution">Okul / kurum</label><input class="form-control" id="profile-institution" maxlength="160" autocomplete="organization"></div>
+          </div>
+          <hr>
+          <h3>Şifre Değiştir</h3>
+          <p class="text-secondary">Şifrenizi değiştirmek istemiyorsanız bu alanları boş bırakın.</p>
+          <div class="grid-12">
+            <div class="form-group col-6"><label class="form-label" for="profile-current-password">Mevcut şifre</label><input class="form-control" type="password" id="profile-current-password" autocomplete="current-password"></div>
+            <div class="form-group col-6"><label class="form-label" for="profile-new-password">Yeni şifre</label><input class="form-control" type="password" id="profile-new-password" minlength="8" autocomplete="new-password"></div>
+          </div>
+          <button class="btn btn-primary" type="submit">Profili Kaydet</button>
+        </form>
+      </section>
     </section>
 
     <!-- Admin Dashboard -->

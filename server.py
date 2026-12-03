@@ -4,6 +4,7 @@ import os
 import hashlib
 import secrets
 import json
+import base64
 import time
 import re
 from datetime import datetime, date
@@ -1519,7 +1520,7 @@ class AppHandler(BaseHTTPRequestHandler):
             if not name or len(name) > 120:
                 conn.close()
                 return self.send_json(400, {"error": "Ad soyad 1-120 karakter olmalıdır."})
-            if not re.fullmatch(r"[\w.-]{3,32}", username, flags=re.UNICODE):
+            if not re.fullmatch(r"[A-Za-z0-9_.-]{3,32}", username):
                 conn.close()
                 return self.send_json(400, {"error": "Kullanıcı adı 3-32 karakter olmalı; harf, rakam, nokta, tire ve alt çizgi kullanabilirsiniz."})
             if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
@@ -1538,6 +1539,9 @@ class AppHandler(BaseHTTPRequestHandler):
                 except Exception:
                     conn.close()
                     return self.send_json(400, {"error": "Profil fotoğrafı çözümlenemedi."})
+                if len(image_bytes) > 1_048_576:
+                    conn.close()
+                    return self.send_json(400, {"error": "Profil fotoğrafı 1 MB'tan küçük olmalıdır."})
                 mime = image_match.group(1)
                 valid_signature = (mime == "png" and image_bytes.startswith(b"\x89PNG\r\n\x1a\n")) or (mime == "jpeg" and image_bytes.startswith(b"\xff\xd8\xff")) or (mime == "webp" and image_bytes.startswith(b"RIFF") and image_bytes[8:12] == b"WEBP")
                 if not valid_signature:

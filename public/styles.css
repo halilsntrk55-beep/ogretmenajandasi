@@ -593,6 +593,39 @@ main {
 .dashboard-tabs .tab-btn {
   flex: 0 0 auto;
 }
+.profile-card {
+  grid-column: span 12;
+}
+.profile-photo-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+.profile-photo {
+  width: 128px;
+  height: 128px;
+  flex: 0 0 128px;
+  object-fit: cover;
+  border: 3px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-bg);
+}
+.profile-photo-control {
+  min-width: 0;
+}
+.profile-photo-control .btn {
+  margin-top: var(--space-1);
+}
+.profile-card hr {
+  border: 0;
+  border-top: 1px solid var(--color-divider);
+  margin: var(--space-3) 0;
+}
+@media (max-width: 540px) {
+  .profile-photo-row { align-items: flex-start; flex-direction: column; }
+  .profile-photo { width: 104px; height: 104px; flex-basis: 104px; }
+}
 .event-countdown-card {
   min-width: 0;
   overflow: hidden;
