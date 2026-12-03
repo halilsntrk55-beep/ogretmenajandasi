@@ -1168,7 +1168,3 @@ document.getElementById("forum-reply-form")?.addEventListener("submit", async (e
 });
 
 loadForumHome();
-
-if (window.lucide) {
-  window.lucide.createIcons();
-}
