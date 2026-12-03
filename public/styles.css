@@ -336,6 +336,7 @@ p {
   font-size: 13px;
   font-weight: 700;
 }
+.landing-intro p.android-app-download { margin: 22px auto 0; }
 
 a {
   color: var(--color-primary);
@@ -857,6 +858,7 @@ main {
   text-decoration: underline;
   cursor: pointer;
 }
+.site-footer-links a { color: var(--color-primary); }
 
 #teacher-view {
   display:grid;
