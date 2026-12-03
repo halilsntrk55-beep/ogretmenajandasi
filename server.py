@@ -1,6 +1,7 @@
 import psycopg
 from psycopg.rows import dict_row
 import os
+import sys
 import hashlib
 import secrets
 import json
@@ -367,21 +368,31 @@ def generate_gemini_analysis(topic, api_key):
         method="POST",
     )
     try:
-        with urlopen(request, timeout=15) as response:
+        with urlopen(request, timeout=30) as response:
             data = json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
+        err_body = ""
+        try:
+            err_body = exc.read().decode("utf-8", errors="replace")[:500]
+        except Exception:
+            pass
+        print(f"[GeminiAPIError] HTTP {exc.code} for model={model}: {err_body}", file=sys.stderr)
         raise GeminiAPIError(exc.code) from None
-    except (URLError, TimeoutError):
+    except (URLError, TimeoutError) as exc:
+        print(f"[GeminiAPIError] Network/timeout for model={model}: {exc}", file=sys.stderr)
         raise GeminiAPIError() from None
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        print(f"[GeminiAPIError] Invalid JSON response for model={model}: {exc}", file=sys.stderr)
         raise GeminiAPIError() from None
 
     candidates = data.get("candidates") or []
     if not candidates:
+        print(f"[GeminiAPIError] Empty candidates for model={model}: {str(data)[:500]}", file=sys.stderr)
         raise GeminiAPIError()
     parts = (candidates[0].get("content") or {}).get("parts") or []
     analysis = "\n".join(part.get("text", "") for part in parts if part.get("text")).strip()
     if not analysis:
+        print(f"[GeminiAPIError] Empty analysis text for model={model}: {str(candidates[0])[:500]}", file=sys.stderr)
         raise GeminiAPIError()
     return analysis
 
