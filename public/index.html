@@ -114,7 +114,7 @@
         <button class="btn btn-secondary tab-btn" data-tab="tab-ai" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#sparkles"></use></svg> AI Analiz</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-teacher-content" type="button">Öğretmen İçerikleri</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-links" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#bookmark"></use></svg> Faydalı Linkler</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-forum" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#messages-square"></use></svg> Forum</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-forum" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#messages-square"></use></svg> Öğretmenler Odası</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-meetings" type="button">Veli Görüşmeleri</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-profile" type="button">Profilim</button>
       </nav>
@@ -240,6 +240,22 @@
 
       <!-- Notes Tab -->
       <div id="tab-notes" class="tab-panel grid-12 hidden">
+        <section class="col-12 card-white notes-calendar-card" aria-labelledby="notes-calendar-title">
+          <div class="notes-calendar-heading">
+            <div><h2 id="notes-calendar-title">Takvim</h2><p class="text-secondary">Bir güne dokunun; o güne ait not ve etkinlikleri görün veya not ekleyin.</p></div>
+            <div class="notes-calendar-controls">
+              <button id="notes-calendar-prev" class="btn btn-secondary" type="button" aria-label="Önceki ay">‹</button>
+              <strong id="notes-calendar-month"></strong>
+              <button id="notes-calendar-next" class="btn btn-secondary" type="button" aria-label="Sonraki ay">›</button>
+              <button id="notes-calendar-today" class="btn btn-secondary" type="button">Bugün</button>
+            </div>
+          </div>
+          <div class="notes-calendar-weekdays" aria-hidden="true"><span>Pzt</span><span>Sal</span><span>Çar</span><span>Per</span><span>Cum</span><span>Cmt</span><span>Paz</span></div>
+          <div id="notes-calendar-grid" class="notes-calendar-grid" role="grid" aria-label="Aylık takvim"></div>
+          <div class="notes-calendar-legend"><span><i class="calendar-legend-dot meb"></i>MEB takvimi</span><span><i class="calendar-legend-dot event"></i>Etkinlik</span><span><i class="calendar-legend-dot note"></i>Kişisel not</span></div>
+          <div id="notes-calendar-day-detail" class="notes-calendar-day-detail" aria-live="polite"></div>
+          <p class="notes-calendar-source">MEB tarihleri için <a href="https://www.meb.gov.tr/2026-2027-egitim-ogretim-yili-takvimi-aciklandi/haber/41057/tr" target="_blank" rel="noopener noreferrer">2026–2027 MEB çalışma takvimi</a></p>
+        </section>
         <div class="col-4 card">
           <h2>Takvim Notu Ekle</h2>
           <form id="note-form">
@@ -360,7 +376,7 @@
       <!-- Forum Tab -->
       <div id="tab-forum" class="tab-panel grid-12 hidden">
         <div class="col-4 card">
-          <h2>Yeni Forum Konusu</h2>
+          <h2>Yeni Paylaşım</h2>
           <form id="forum-topic-form">
             <div class="form-group">
               <label class="form-label" for="forum-topic-category">Kategori</label>
@@ -387,26 +403,27 @@
               <label class="form-label" for="forum-topic-content">İçerik</label>
               <textarea class="form-control" id="forum-topic-content" maxlength="3000" required placeholder="Meslektaşlarınızla paylaşmak istediğiniz konuyu yazın..."></textarea>
             </div>
-            <button class="btn btn-primary" type="submit">Konuyu Yayınla</button>
+            <button class="btn btn-primary" type="submit">Paylaşımı Yayınla</button>
           </form>
         </div>
         <div class="col-8 card-white">
           <div id="forum-topics-view">
-            <h2>Öğretmen Forumu</h2>
+            <h2>Öğretmenler Odası</h2>
+            <p class="text-secondary">Öğretmenlerin paylaşımlarını görün, deneyimlerinizi paylaşın ve gönderilere mesaj/yanıt yazın.</p>
             <div id="forum-category-filters" class="forum-category-filters"></div>
             <div id="forum-topics-list" class="forum-list"></div>
           </div>
           <div id="forum-detail-view" class="hidden">
-            <button class="btn btn-secondary btn-sm" type="button" onclick="backToForumList()">&larr; Konulara Dön</button>
+            <button class="btn btn-secondary btn-sm" type="button" onclick="backToForumList()">&larr; Paylaşımlara Dön</button>
             <div id="forum-topic-detail" class="forum-topic-detail"></div>
-            <h3>Yanıtlar</h3>
+            <h3>Öğretmen Mesajları</h3>
             <div id="forum-replies-list" class="forum-replies-list"></div>
             <form id="forum-reply-form" class="forum-reply-form">
               <div class="form-group">
-                <label class="form-label" for="forum-reply-content">Yanıtınız</label>
+                <label class="form-label" for="forum-reply-content">Mesajınız</label>
                 <textarea class="form-control" id="forum-reply-content" maxlength="2000" required placeholder="Yanıtınızı yazın..."></textarea>
               </div>
-              <button class="btn btn-primary" type="submit">Yanıt Gönder</button>
+              <button class="btn btn-primary" type="submit">Mesaj Gönder</button>
             </form>
           </div>
         </div>

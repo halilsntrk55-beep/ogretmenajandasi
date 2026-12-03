@@ -407,6 +407,13 @@ def init_db(seed_admin=True):
             points INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY (teacher_id, month)
         )""",
+        """CREATE TABLE IF NOT EXISTS teacher_follows (
+            follower_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            followed_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (follower_id, followed_id),
+            CHECK (follower_id <> followed_id)
+        )""",
         """CREATE TABLE IF NOT EXISTS app_migrations (
             name TEXT PRIMARY KEY,
             applied_at TEXT NOT NULL
@@ -810,12 +817,13 @@ class AppHandler(BaseHTTPRequestHandler):
             month = datetime.now().strftime("%Y-%m")
             conn = get_db()
             rows = conn.execute(
-                """SELECT u.id, u.name, COALESCE(p.points, 0) AS points
+                """SELECT u.id, u.name, COALESCE(p.points, 0) AS points,
+                          EXISTS(SELECT 1 FROM teacher_follows f WHERE f.follower_id = ? AND f.followed_id = u.id) AS is_following
                    FROM users u LEFT JOIN teacher_monthly_points p
                      ON p.teacher_id = u.id AND p.month = ?
                    WHERE u.role = 'teacher' AND u.status = 'approved'
                    ORDER BY points DESC, u.name ASC LIMIT 10""",
-                (month,),
+                (sess["user_id"], month),
             ).fetchall()
             own = conn.execute(
                 "SELECT COALESCE(points, 0) AS points FROM teacher_monthly_points WHERE teacher_id = ? AND month = ?",
@@ -827,6 +835,29 @@ class AppHandler(BaseHTTPRequestHandler):
                 "teachers": [{"rank": rank, **dict(row)} for rank, row in enumerate(rows, 1)],
                 "own_points": own["points"] if own else 0,
             })
+
+        teacher_events_match = re.fullmatch(r"/api/teachers/(\d+)/events", path)
+        if teacher_events_match:
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            teacher_id = int(teacher_events_match.group(1))
+            conn = get_db()
+            teacher = conn.execute("SELECT id, name FROM users WHERE id = ? AND role = 'teacher' AND status = 'approved'", (teacher_id,)).fetchone()
+            if not teacher:
+                conn.close()
+                return self.send_json(404, {"error": "Öğretmen bulunamadı."})
+            if teacher_id != sess["user_id"]:
+                followed = conn.execute("SELECT 1 FROM teacher_follows WHERE follower_id = ? AND followed_id = ?", (sess["user_id"], teacher_id)).fetchone()
+                if not followed:
+                    conn.close()
+                    return self.send_json(403, {"error": "Bu öğretmenin etkinliklerini görmek için önce takip edin."})
+            events = [dict(row) for row in conn.execute(
+                "SELECT id, title, event_date, event_time FROM events WHERE teacher_id = ? ORDER BY event_date DESC, event_time DESC LIMIT 100",
+                (teacher_id,),
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {"teacher": dict(teacher), "events": events})
 
         if path == "/api/forum/topics":
             qs = parse_qs(parsed.query)
@@ -1186,6 +1217,28 @@ class AppHandler(BaseHTTPRequestHandler):
             return self.send_json(401, {"error": "Oturum süresi doldu."})
         if not self.verify_csrf(sess):
             return self.send_json(403, {"error": "CSRF doğrulaması başarısız."})
+
+        if path == "/api/teachers/follow":
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            try:
+                teacher_id = int(data.get("teacher_id"))
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "Geçerli bir öğretmen seçin."})
+            if teacher_id == sess["user_id"]:
+                return self.send_json(400, {"error": "Kendinizi takip edemezsiniz."})
+            conn = get_db()
+            teacher = conn.execute("SELECT id FROM users WHERE id = ? AND role = 'teacher' AND status = 'approved'", (teacher_id,)).fetchone()
+            if not teacher:
+                conn.close()
+                return self.send_json(404, {"error": "Öğretmen bulunamadı."})
+            conn.execute(
+                "INSERT INTO teacher_follows (follower_id, followed_id, created_at) VALUES (?, ?, ?) ON CONFLICT (follower_id, followed_id) DO NOTHING",
+                (sess["user_id"], teacher_id, datetime.now().isoformat()),
+            )
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"is_following": True, "message": "Öğretmeni takip ediyorsunuz."})
 
         if path == "/api/links":
             title = (data.get("title") or "").strip()
@@ -2012,7 +2065,16 @@ class AppHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         conn = get_db()
 
-        if path.startswith("/api/parent-meetings/"):
+        if path.startswith("/api/teachers/follow/"):
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            teacher_id = path.rsplit("/", 1)[-1]
+            if not teacher_id.isdigit():
+                conn.close()
+                return self.send_json(400, {"error": "Öğretmen kaydı geçersiz."})
+            conn.execute("DELETE FROM teacher_follows WHERE follower_id = ? AND followed_id = ?", (sess["user_id"], int(teacher_id)))
+        elif path.startswith("/api/parent-meetings/"):
             meeting_id = path.rsplit("/", 1)[-1]
             conn.execute("DELETE FROM parent_meeting_notes WHERE id = ? AND teacher_id = ?", (meeting_id, sess["user_id"]))
         elif path.startswith("/api/classes/"):

@@ -15,7 +15,22 @@ const state = {
   editingUsefulLinkId: null,
   parentMeetingEditId: null,
   teacherContentFavorites: [],
+  notes: [],
+  calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  selectedCalendarDate: "",
 };
+
+const mebCalendarItems = [
+  { start: "2026-09-01", end: "2026-09-01", title: "Öğretmen mesleki çalışmaları başlıyor" },
+  { start: "2026-09-07", end: "2026-09-11", title: "Uyum eğitimi" },
+  { start: "2026-09-14", end: "2026-09-14", title: "1. dönem başlıyor" },
+  { start: "2026-11-16", end: "2026-11-20", title: "1. dönem ara tatili" },
+  { start: "2027-01-22", end: "2027-01-22", title: "1. dönem sona eriyor" },
+  { start: "2027-01-25", end: "2027-02-05", title: "Yarıyıl tatili" },
+  { start: "2027-02-08", end: "2027-02-08", title: "2. dönem başlıyor" },
+  { start: "2027-03-08", end: "2027-03-12", title: "2. dönem ara tatili" },
+  { start: "2027-06-25", end: "2027-06-25", title: "Eğitim öğretim yılı sona eriyor" },
+];
 
 const introVideoBackdrop = document.getElementById("intro-video-backdrop");
 const introVideoClose = document.getElementById("intro-video-close");
@@ -362,14 +377,55 @@ async function loadLeaderboard() {
     list.innerHTML = "<li class='text-secondary'>Henüz öğretmen sıralaması yok.</li>";
     return;
   }
-  list.innerHTML = data.teachers.map((teacher) => `
-    <li class="${Number(teacher.id) === Number(state.user.id) ? "is-current-teacher" : ""}">
-      <span class="leaderboard-rank">${teacher.rank}.</span>
-      <span class="leaderboard-name">${escapeHtml(teacher.name)}</span>
-      <strong>${teacher.points} puan</strong>
-    </li>
-  `).join("");
+  list.innerHTML = data.teachers.map((teacher) => {
+    const isMe = Number(teacher.id) === Number(state.user.id);
+    const isFollowing = Boolean(teacher.is_following);
+    return `
+      <li class="${isMe ? "is-current-teacher" : ""}">
+        <div class="teacher-leaderboard-row">
+          <span class="leaderboard-rank">${teacher.rank}.</span>
+          <span class="leaderboard-name" title="${escapeHtml(teacher.name)}">${escapeHtml(teacher.name)}${isMe ? " (Siz)" : ""}</span>
+          <strong>${teacher.points} puan</strong>
+          <div class="leaderboard-actions">
+            ${isMe ? "" : `<button class="btn ${isFollowing ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleTeacherFollow(${teacher.id}, ${isFollowing})">${isFollowing ? "Takibi Bırak" : "Takip Et"}</button>${isFollowing ? `<button class="btn btn-secondary btn-sm" type="button" onclick="showTeacherEvents(${teacher.id})">Etkinlikler</button>` : ""}`}
+          </div>
+        </div>
+        ${isFollowing ? `<div id="teacher-events-${teacher.id}" class="teacher-events-list hidden"></div>` : ""}
+      </li>
+    `;
+  }).join("");
 }
+
+window.toggleTeacherFollow = async (teacherId, isFollowing) => {
+  try {
+    if (isFollowing) await api(`/api/teachers/follow/${teacherId}`, "DELETE");
+    else await api("/api/teachers/follow", "POST", { teacher_id: teacherId });
+    await loadLeaderboard();
+    if (!isFollowing) await showTeacherEvents(teacherId, true);
+    showAlert(isFollowing ? "Öğretmen takibinizden çıkarıldı." : "Öğretmeni takip etmeye başladınız.", "success");
+  } catch (error) {
+    showAlert(error.message, "error");
+  }
+};
+
+window.showTeacherEvents = async (teacherId, forceOpen = false) => {
+  const list = document.getElementById(`teacher-events-${teacherId}`);
+  if (!list) return;
+  if (!forceOpen && !list.classList.contains("hidden")) {
+    list.classList.add("hidden");
+    return;
+  }
+  list.classList.remove("hidden");
+  list.innerHTML = "<p class='text-secondary'>Etkinlikler yükleniyor…</p>";
+  try {
+    const data = await api(`/api/teachers/${teacherId}/events`);
+    list.innerHTML = `<strong>${escapeHtml(data.teacher.name)} · Etkinlikleri</strong>${data.events.length
+      ? `<ul>${data.events.map((event) => `<li><span>${escapeHtml(event.title)}</span><time>${new Date(`${String(event.event_date).slice(0, 10)}T00:00:00`).toLocaleDateString("tr-TR")}${event.event_time ? ` · ${escapeHtml(event.event_time)}` : ""}</time></li>`).join("")}</ul>`
+      : "<p class='text-secondary'>Henüz etkinlik paylaşılmamış.</p>"}`;
+  } catch (error) {
+    list.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`;
+  }
+};
 
 // Login
 document.getElementById("login-form").addEventListener("submit", async (e) => {
@@ -834,6 +890,7 @@ function updateEventCountdowns() {
 async function loadEvents() {
   const data = await api("/api/events");
   state.events = data.events;
+  renderNotesCalendar();
   renderReminderBanner(data.events);
   renderUpcomingEventTicker();
   const list = document.getElementById("events-list");
@@ -935,6 +992,8 @@ document.getElementById("event-form").addEventListener("submit", async (e) => {
 // Notes
 async function loadNotes() {
   const data = await api("/api/notes");
+  state.notes = data.notes;
+  renderNotesCalendar();
   const list = document.getElementById("notes-list");
   if (!data.notes.length) {
     list.innerHTML = "<p class='text-secondary'>Henüz not eklenmedi.</p>";
@@ -951,6 +1010,101 @@ async function loadNotes() {
     </div>
   `).join("");
 }
+
+function calendarDateKey(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function calendarDateFromKey(key) {
+  const [year, month, day] = key.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function renderNotesCalendar() {
+  const grid = document.getElementById("notes-calendar-grid");
+  if (!grid) return;
+  if (!state.selectedCalendarDate) state.selectedCalendarDate = calendarDateKey(new Date());
+  const noteDateInput = document.getElementById("note-date");
+  if (noteDateInput && !noteDateInput.value) noteDateInput.value = state.selectedCalendarDate;
+
+  const year = state.calendarMonth.getFullYear();
+  const month = state.calendarMonth.getMonth();
+  const firstDay = new Date(year, month, 1);
+  const mondayOffset = (firstDay.getDay() + 6) % 7;
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const cellCount = Math.ceil((mondayOffset + daysInMonth) / 7) * 7;
+  document.getElementById("notes-calendar-month").textContent = firstDay.toLocaleDateString("tr-TR", { month: "long", year: "numeric" });
+
+  grid.innerHTML = Array.from({ length: cellCount }, (_, index) => {
+    const date = new Date(year, month, index - mondayOffset + 1);
+    const key = calendarDateKey(date);
+    const mebItems = mebCalendarItems.filter((item) => key >= item.start && key <= item.end);
+    const events = (state.events || []).filter((item) => String(item.event_date || "").slice(0, 10) === key);
+    const notes = (state.notes || []).filter((item) => String(item.note_date || "").slice(0, 10) === key);
+    const isToday = key === calendarDateKey(new Date());
+    const classes = ["notes-calendar-day", date.getMonth() !== month ? "outside-month" : "", key === state.selectedCalendarDate ? "selected" : "", isToday ? "today" : ""].filter(Boolean).join(" ");
+    const markers = [
+      ...mebItems.map((item) => `<span class="calendar-day-tag meb-tag" title="MEB: ${escapeHtml(item.title)}"><i></i>${escapeHtml(item.title)}</span>`),
+      ...events.slice(0, 2).map((item) => `<span class="calendar-day-tag event-tag" title="Etkinlik: ${escapeHtml(item.title)}"><i></i>${escapeHtml(item.title)}</span>`),
+      ...notes.slice(0, 1).map((item) => `<span class="calendar-day-tag note-tag" title="Not: ${escapeHtml(item.title)}"><i></i>${escapeHtml(item.title)}</span>`),
+      (events.length > 2 || notes.length > 1) ? `<span class="calendar-day-more">+${Math.max(0, events.length - 2) + Math.max(0, notes.length - 1)} başka</span>` : "",
+    ].join("");
+    const count = mebItems.length + events.length + notes.length;
+    return `<button class="${classes}" type="button" role="gridcell" data-calendar-date="${key}" aria-label="${date.toLocaleDateString("tr-TR", { dateStyle: "long" })}${count ? `, ${count} kayıt` : ""}" aria-pressed="${key === state.selectedCalendarDate}"><span class="calendar-day-number">${date.getDate()}</span><span class="calendar-day-markers">${markers}</span></button>`;
+  }).join("");
+  renderCalendarDayDetail();
+}
+
+function renderCalendarDayDetail() {
+  const detail = document.getElementById("notes-calendar-day-detail");
+  if (!detail || !state.selectedCalendarDate) return;
+  const key = state.selectedCalendarDate;
+  const date = calendarDateFromKey(key);
+  const mebItems = mebCalendarItems.filter((item) => key >= item.start && key <= item.end);
+  const events = (state.events || []).filter((item) => String(item.event_date || "").slice(0, 10) === key);
+  const notes = (state.notes || []).filter((item) => String(item.note_date || "").slice(0, 10) === key);
+  const entries = [
+    ...mebItems.map((item) => `<li class="detail-meb">MEB: ${escapeHtml(item.title)}</li>`),
+    ...events.map((item) => `<li class="detail-event">Etkinlik: ${escapeHtml(item.title)}${item.event_time ? ` · ${escapeHtml(item.event_time)}` : ""}</li>`),
+    ...notes.map((item) => `<li class="detail-note">Not: ${escapeHtml(item.title)}</li>`),
+  ];
+  detail.innerHTML = `<div><strong>${date.toLocaleDateString("tr-TR", { dateStyle: "full" })}</strong>${entries.length ? `<ul>${entries.join("")}</ul>` : "<p>Bu gün için kayıt yok.</p>"}</div><button id="calendar-day-add-note" class="btn btn-primary" type="button">Bu güne not ekle</button>`;
+  document.getElementById("calendar-day-add-note").addEventListener("click", () => {
+    document.getElementById("note-date").value = key;
+    document.getElementById("note-form").scrollIntoView({ behavior: "smooth", block: "center" });
+    document.getElementById("note-title").focus({ preventScroll: true });
+  });
+}
+
+document.getElementById("notes-calendar-grid").addEventListener("click", (event) => {
+  const day = event.target.closest("[data-calendar-date]");
+  if (!day) return;
+  state.selectedCalendarDate = day.dataset.calendarDate;
+  const selectedDate = calendarDateFromKey(state.selectedCalendarDate);
+  state.calendarMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+  document.getElementById("note-date").value = state.selectedCalendarDate;
+  renderNotesCalendar();
+});
+
+document.getElementById("notes-calendar-prev").addEventListener("click", () => {
+  state.calendarMonth = new Date(state.calendarMonth.getFullYear(), state.calendarMonth.getMonth() - 1, 1);
+  state.selectedCalendarDate = calendarDateKey(state.calendarMonth);
+  document.getElementById("note-date").value = state.selectedCalendarDate;
+  renderNotesCalendar();
+});
+document.getElementById("notes-calendar-next").addEventListener("click", () => {
+  state.calendarMonth = new Date(state.calendarMonth.getFullYear(), state.calendarMonth.getMonth() + 1, 1);
+  state.selectedCalendarDate = calendarDateKey(state.calendarMonth);
+  document.getElementById("note-date").value = state.selectedCalendarDate;
+  renderNotesCalendar();
+});
+document.getElementById("notes-calendar-today").addEventListener("click", () => {
+  const today = new Date();
+  state.calendarMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+  state.selectedCalendarDate = calendarDateKey(today);
+  document.getElementById("note-date").value = state.selectedCalendarDate;
+  renderNotesCalendar();
+});
 
 window.deleteNote = async (nid) => {
   await api(`/api/notes/${nid}`, "DELETE");
@@ -1404,7 +1558,7 @@ async function loadForumTopics() {
 
 function openForumTab(topicId = null) {
   if (!state.user) {
-    showAlert("Konu detaylarını görüntülemek ve yanıt yazmak için lütfen giriş yapın.", "error");
+    showAlert("Paylaşım detaylarını görmek ve mesaj yazmak için lütfen giriş yapın.", "error");
     document.getElementById("login-form")?.scrollIntoView({ behavior: "smooth" });
     return;
   }
