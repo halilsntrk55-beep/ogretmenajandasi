@@ -2,6 +2,7 @@ const state = {
   token: localStorage.getItem("oa_token") || "",
   csrf: localStorage.getItem("oa_csrf") || "",
   humanToken: localStorage.getItem("oa_human_token") || "",
+  passwordResetToken: new URLSearchParams(window.location.search).get("reset_password") || "",
   user: null,
   loginCaptchaId: "",
   regCaptchaId: "",
@@ -159,6 +160,13 @@ function initConsentModal() {
 
 async function checkAuth() {
   initTheme();
+  if (state.passwordResetToken) {
+    document.getElementById("auth-view").classList.add("hidden");
+    document.getElementById("teacher-view").classList.add("hidden");
+    document.getElementById("admin-view").classList.add("hidden");
+    document.getElementById("password-reset-view").classList.remove("hidden");
+    return;
+  }
   if (state.isAdminPortal) {
     document.getElementById("login-heading").textContent = "Gizli Yönetici Girişi";
     document.getElementById("register-box").classList.add("hidden");
@@ -590,6 +598,70 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
     } else if (!state.humanToken) {
       loadCaptchas();
     }
+  }
+});
+
+document.getElementById("forgot-password-open").addEventListener("click", () => {
+  const panel = document.getElementById("forgot-password-panel");
+  panel.classList.remove("hidden");
+  document.getElementById("forgot-password-email").value = document.getElementById("login-email").value.trim();
+  document.getElementById("forgot-password-result").textContent = "";
+  document.getElementById("forgot-password-email").focus();
+});
+
+document.getElementById("forgot-password-cancel").addEventListener("click", () => {
+  document.getElementById("forgot-password-panel").classList.add("hidden");
+});
+
+document.getElementById("forgot-password-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector('button[type="submit"]');
+  const result = document.getElementById("forgot-password-result");
+  button.disabled = true;
+  result.textContent = "E-posta gönderiliyor…";
+  try {
+    const response = await api("/api/password/forgot", "POST", {
+      email: document.getElementById("forgot-password-email").value.trim(),
+    });
+    result.textContent = response.message;
+  } catch (error) {
+    result.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.getElementById("password-reset-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const password = document.getElementById("reset-password").value;
+  const confirmation = document.getElementById("reset-password-confirm").value;
+  const result = document.getElementById("password-reset-result");
+  const button = event.currentTarget.querySelector('button[type="submit"]');
+  if (password !== confirmation) {
+    result.textContent = "Şifreler eşleşmiyor.";
+    return;
+  }
+  button.disabled = true;
+  result.textContent = "Şifre yenileniyor…";
+  try {
+    const response = await api("/api/password/reset", "POST", {
+      token: state.passwordResetToken,
+      password,
+    });
+    localStorage.removeItem("oa_token");
+    localStorage.removeItem("oa_csrf");
+    state.token = "";
+    state.csrf = "";
+    state.passwordResetToken = "";
+    window.history.replaceState({}, "", "/");
+    document.getElementById("password-reset-view").classList.add("hidden");
+    document.getElementById("auth-view").classList.remove("hidden");
+    showAuthView();
+    showAlert(response.message, "success");
+  } catch (error) {
+    result.textContent = error.message;
+  } finally {
+    button.disabled = false;
   }
 });
 

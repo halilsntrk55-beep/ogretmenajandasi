@@ -7,6 +7,10 @@ import json
 import base64
 import time
 import re
+import smtplib
+import ssl
+from email.message import EmailMessage
+from email.utils import formataddr
 from datetime import datetime, date
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
@@ -78,6 +82,47 @@ def get_parent_notes_cipher():
     if not key:
         raise ValueError("Veli görüşme notları için PARENT_NOTES_ENCRYPTION_KEY ayarlanmalıdır.")
     return Fernet(key.encode("ascii"))
+
+
+def send_password_reset_email(recipient, reset_url=None):
+    smtp_email = os.environ.get("SMTP_EMAIL", "").strip()
+    smtp_password = os.environ.get("SMTP_APP_PASSWORD", "").strip()
+    if not smtp_email or not smtp_password:
+        raise RuntimeError("SMTP yapılandırması eksik.")
+
+    message = EmailMessage()
+    message["Subject"] = "Öğretmen Ajandası şifre yenileme"
+    message["From"] = formataddr(("Öğretmen Ajandası", smtp_email))
+    message["To"] = recipient
+    if reset_url:
+        body = (
+            "Merhaba,\n\n"
+            "Öğretmen Ajandası hesabınız için şifre yenileme isteği aldık. "
+            "Yeni şifre belirlemek için aşağıdaki bağlantıyı 30 dakika içinde açın:\n\n"
+            f"{reset_url}\n\n"
+            "Bu bağlantı tek kullanımlıktır. İsteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz."
+        )
+    else:
+        body = (
+            "Merhaba,\n\n"
+            "Bu e-posta adresi için şifre yenileme isteği alındı. "
+            "Hesabınız varsa ayrı bir yenileme bağlantısı gönderilir. "
+            "İsteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz."
+        )
+    message.set_content(body)
+
+    host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
+    port = int(os.environ.get("SMTP_PORT", "587"))
+    timeout = 10
+    if port == 465:
+        with smtplib.SMTP_SSL(host, port, timeout=timeout, context=ssl.create_default_context()) as smtp:
+            smtp.login(smtp_email, smtp_password)
+            smtp.send_message(message)
+    else:
+        with smtplib.SMTP(host, port, timeout=timeout) as smtp:
+            smtp.starttls(context=ssl.create_default_context())
+            smtp.login(smtp_email, smtp_password)
+            smtp.send_message(message)
 
 
 class PGConn:
@@ -390,6 +435,11 @@ def init_db(seed_admin=True):
         )""",
         """CREATE TABLE IF NOT EXISTS human_verifications (
             token_hash TEXT PRIMARY KEY,
+            expires_at DOUBLE PRECISION NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS password_reset_tokens (
+            token_hash TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             expires_at DOUBLE PRECISION NOT NULL
         )""",
         """CREATE TABLE IF NOT EXISTS user_links (
@@ -1139,7 +1189,7 @@ class AppHandler(BaseHTTPRequestHandler):
 
         if path == "/api/register":
             name = (data.get("name") or "").strip()
-            email = (data.get("email") or "").strip().lower()
+            email = str(data.get("email") or "").strip().lower()
             password = data.get("password") or ""
 
             if not name or not re.match(r"^[^@]+@[^@]+\.[^@]+$", email):
@@ -1197,6 +1247,70 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.commit()
             conn.close()
             return self.send_json(200, {"human_token": human_token})
+
+        if path == "/api/password/forgot":
+            email = str(data.get("email") or "").strip().lower()
+            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+                return self.send_json(400, {"error": "Geçerli bir e-posta adresi girin."})
+            now = time.time()
+            email_bucket = "password-reset-email:" + hashlib.sha256(email.encode("utf-8")).hexdigest()
+            ip_bucket = "password-reset-ip:" + hashlib.sha256(ip.encode("utf-8")).hexdigest()
+            if login_locked_until(email_bucket) > now or login_locked_until(ip_bucket) > now:
+                return self.send_json(429, {"error": "Çok fazla şifre yenileme isteği gönderildi. Daha sonra tekrar deneyin."})
+            email_rate = increment_rate_limit(email_bucket, now, 1800, lock_after=5, lock_seconds=1800)
+            ip_rate = increment_rate_limit(ip_bucket, now, 3600, lock_after=10, lock_seconds=3600)
+            if email_rate["blocked_until"] > now or ip_rate["blocked_until"] > now:
+                return self.send_json(429, {"error": "Çok fazla şifre yenileme isteği gönderildi. Daha sonra tekrar deneyin."})
+
+            conn = get_db()
+            user = conn.execute("SELECT id FROM users WHERE lower(email) = ?", (email,)).fetchone()
+            reset_url = None
+            token_hash = None
+            if user:
+                reset_token = secrets.token_urlsafe(32)
+                token_hash = hashlib.sha256(reset_token.encode("utf-8")).hexdigest()
+                conn.execute("DELETE FROM password_reset_tokens WHERE user_id = ?", (user["id"],))
+                conn.execute(
+                    "INSERT INTO password_reset_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
+                    (token_hash, user["id"], now + 30 * 60),
+                )
+                reset_url = f"{os.environ.get('APP_BASE_URL', 'https://ogretmenajanda.vercel.app').rstrip('/')}/?reset_password={reset_token}"
+            conn.commit()
+            conn.close()
+
+            try:
+                send_password_reset_email(email, reset_url)
+            except Exception as exc:
+                print(f"Password reset email failed: {type(exc).__name__}")
+                if token_hash:
+                    cleanup_conn = get_db()
+                    cleanup_conn.execute("DELETE FROM password_reset_tokens WHERE token_hash = ?", (token_hash,))
+                    cleanup_conn.commit()
+                    cleanup_conn.close()
+                return self.send_json(503, {"error": "Şifre yenileme e-postası şu anda gönderilemedi. Lütfen daha sonra tekrar deneyin."})
+            return self.send_json(200, {"message": "Bu e-posta hesabınızla eşleşiyorsa 30 dakika geçerli şifre yenileme bağlantısı gönderildi."})
+
+        if path == "/api/password/reset":
+            reset_token = str(data.get("token") or "").strip()
+            new_password = data.get("password") or ""
+            if not isinstance(new_password, str) or len(new_password) < 8 or len(new_password) > 256:
+                return self.send_json(400, {"error": "Yeni şifre 8-256 karakter olmalıdır."})
+            token_hash = hashlib.sha256(reset_token.encode("utf-8")).hexdigest()
+            conn = get_db()
+            token_row = conn.execute(
+                "DELETE FROM password_reset_tokens WHERE token_hash = ? AND expires_at > ? RETURNING user_id",
+                (token_hash, time.time()),
+            ).fetchone()
+            if not token_row:
+                conn.close()
+                return self.send_json(400, {"error": "Şifre yenileme bağlantısı geçersiz veya süresi dolmuş. Yeni bir bağlantı isteyin."})
+            user_id = token_row["user_id"]
+            conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new_password), user_id))
+            conn.execute("DELETE FROM password_reset_tokens WHERE user_id = ?", (user_id,))
+            conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Şifreniz yenilendi. Yeni şifrenizle giriş yapabilirsiniz."})
 
         if path == "/api/login":
             email = (data.get("email") or "").strip().lower()

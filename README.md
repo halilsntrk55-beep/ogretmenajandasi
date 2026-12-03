@@ -5,6 +5,7 @@
 ## Özellikler
 
 - E-posta ve şifreyle öğretmen kaydı ve giriş
+- Giriş ekranından e-posta bağlantısıyla şifre yenileme (30 dakika geçerli, tek kullanımlık bağlantı)
 - Girişte “Ben robot değilim” kutusu ve sunucuda doğrulanan kısa toplama sorusu
 - Yönetici onayından sonra öğretmen hesabına erişim
 - Sınıf, öğrenci, etkinlik ve takvim notlarını yönetme
@@ -38,6 +39,9 @@ Gereksinimler: Python 3.10 veya üzeri ve PostgreSQL.
    ```dotenv
    DATABASE_URL=postgresql://kullanici:sifre@localhost:5432/ogretmenajandasi
    PARENT_NOTES_ENCRYPTION_KEY=Fernet-anahtarı
+   SMTP_EMAIL=uygulama-gonderici-adresi
+   SMTP_APP_PASSWORD=posta-uygulama-sifresi
+   APP_BASE_URL=https://ogretmenajanda.vercel.app
    ```
 
    Fernet anahtarını `py -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` komutuyla üretin. Aynı anahtarı Vercel'de Production ve Preview ortamlarına gizli değişken olarak ekleyin. Anahtar olmadan veli görüşme notları açılamaz; anahtarı güvenli yedekleyin ve değiştirmeyin.
@@ -58,7 +62,7 @@ Tablolar ilk başlatmada oluşturulur. Yerel veritabanı kayıtlarını sıfırl
 
 ## Vercel dağıtımı
 
-Proje, `api/index.py` Python sunucu işlevi ve `vercel.json` yönlendirmeleriyle Vercel üzerinde çalışacak şekilde düzenlenmiştir. Vercel proje ayarlarında PostgreSQL bağlantısını `DATABASE_URL` adıyla tanımlayın. Üretim veritabanı şeması ilk API isteğinde oluşturulur; üretimde demo yönetici hesabı otomatik eklenmez.
+Proje, `api/index.py` Python sunucu işlevi ve `vercel.json` yönlendirmeleriyle Vercel üzerinde çalışacak şekilde düzenlenmiştir. Vercel proje ayarlarında PostgreSQL bağlantısını `DATABASE_URL`, e-posta göndericisini `SMTP_EMAIL` ve uygulama posta parolasını `SMTP_APP_PASSWORD` adıyla tanımlayın. `APP_BASE_URL` sıfırlama bağlantısının alan adını belirler; belirtilmezse canlı site adresi kullanılır. SMTP için varsayılan sunucu Gmail (`smtp.gmail.com:587`) olarak ayarlıdır; farklı bir sağlayıcı kullanılıyorsa `SMTP_HOST` ve `SMTP_PORT` değerlerini de tanımlayın. Üretim veritabanı şeması ilk API isteğinde oluşturulur; üretimde demo yönetici hesabı otomatik eklenmez.
 
 ## Proje yapısı
 

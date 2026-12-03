@@ -503,6 +503,13 @@ textarea:focus-visible {
   padding: var(--space-3);
   margin-bottom: var(--space-2);
 }
+.forgot-password-open { margin-top: 12px; }
+.forgot-password-panel { margin-top: var(--space-2); padding: var(--space-2); border: 1px solid var(--color-divider); border-radius: 8px; background: var(--color-bg); }
+.forgot-password-panel h3 { margin-bottom: var(--space-1); }
+.forgot-password-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.forgot-password-panel #forgot-password-result { margin: 10px 0 0; }
+.password-reset-view { width: min(100%, 560px); margin: 24px auto; }
+.password-reset-view h1 { font-size: 30px; }
 
 /* Forms */
 .form-group {

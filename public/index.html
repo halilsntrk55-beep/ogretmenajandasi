@@ -82,6 +82,15 @@
           </div>
           <button class="btn btn-primary" type="submit">Giriş Yap</button>
         </form>
+        <button id="forgot-password-open" class="btn btn-secondary forgot-password-open" type="button">Şifremi Unuttum</button>
+        <div id="forgot-password-panel" class="forgot-password-panel hidden">
+          <h3>Şifre Yenileme Bağlantısı</h3>
+          <form id="forgot-password-form">
+            <div class="form-group"><label class="form-label" for="forgot-password-email">E-posta Adresi</label><input class="form-control" id="forgot-password-email" type="email" autocomplete="email" required></div>
+            <div class="forgot-password-actions"><button class="btn btn-primary" type="submit">Yenileme Bağlantısı Gönder</button><button id="forgot-password-cancel" class="btn btn-secondary" type="button">Vazgeç</button></div>
+            <p id="forgot-password-result" class="text-secondary" role="status"></p>
+          </form>
+        </div>
         <p class="text-secondary login-special-link"><a id="moderator-login-link" href="/moderator-giris">Moderatör girişi</a></p>
       </div>
 
@@ -104,6 +113,19 @@
           <button class="btn btn-accent" type="submit">Kayıt Ol</button>
         </form>
 
+      </div>
+    </section>
+
+    <section id="password-reset-view" class="password-reset-view hidden">
+      <div class="card">
+        <h1>Yeni Şifre Belirle</h1>
+        <p class="text-secondary">Yeni şifreniz en az 8 karakter olmalıdır.</p>
+        <form id="password-reset-form">
+          <div class="form-group"><label class="form-label" for="reset-password">Yeni Şifre</label><input class="form-control" id="reset-password" type="password" minlength="8" maxlength="256" autocomplete="new-password" required></div>
+          <div class="form-group"><label class="form-label" for="reset-password-confirm">Yeni Şifre (Tekrar)</label><input class="form-control" id="reset-password-confirm" type="password" minlength="8" maxlength="256" autocomplete="new-password" required></div>
+          <button class="btn btn-primary" type="submit">Şifremi Yenile</button>
+          <p id="password-reset-result" class="text-secondary" role="status"></p>
+        </form>
       </div>
     </section>
 
