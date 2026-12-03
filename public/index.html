@@ -2,10 +2,17 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Öğretmen Ajandası | Sınıf ve Etkinlik Yönetimi</title>
   <meta name="description" content="Öğretmenler için sınıf, öğrenci, etkinlik, takvim ve not yönetim platformu.">
+  <meta name="theme-color" content="#654D3E">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Ajanda">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/logo.svg">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/css/teacher-ui-library.css">
 </head>
@@ -72,6 +79,17 @@
           <li>Öğretmen Forumu</li>
         </ul>
       </div>
+      <section id="pwa-install-card" class="col-12 pwa-install-card hidden">
+        <div>
+          <h2>Telefon uygulaması</h2>
+          <p>Öğretmen Ajandası’nı ana ekranınıza ekleyin. Sınıflar, mesajlar ve takvim aynı hesapta açılır.</p>
+          <p id="pwa-install-ios" class="hidden">Safari’de paylaş düğmesine, ardından <strong>Ana Ekrana Ekle</strong>’ye dokunun.</p>
+        </div>
+        <div class="pwa-install-actions">
+          <button id="pwa-install-btn" class="btn btn-primary hidden" type="button">Uygulamayı Yükle</button>
+          <button id="pwa-install-dismiss" class="btn btn-secondary" type="button">Daha sonra</button>
+        </div>
+      </section>
 
       <!-- Teacher Login -->
       <div id="login-box" class="col-6 card">
@@ -675,6 +693,35 @@
             <a href="https://tubitak.gov.tr/tr/duyuru/2204-lise-ogrencileri-arastirma-projeleri-yarismasi-ve-2204-b-ortaokul-ogrencileri-arastirma-projeleri-yarismasi-2027-yili-cagrilari-yayinlandi" target="_blank" rel="noopener noreferrer">TÜBİTAK</a>
           </p>
         </aside>
+      </div>
+      <nav class="mobile-tabbar" aria-label="Mobil uygulama menüsü">
+        <button class="mobile-tab" type="button" data-mobile-tab="tab-notes"><span aria-hidden="true">📅</span>Takvim</button>
+        <button class="mobile-tab" type="button" data-mobile-tab="tab-classes"><span aria-hidden="true">👥</span>Sınıf</button>
+        <button class="mobile-tab" type="button" data-mobile-tab="tab-messages"><span aria-hidden="true">💬</span>Mesaj<span id="mobile-message-badge" class="message-count-badge hidden">0</span></button>
+        <button class="mobile-tab" type="button" data-mobile-tab="tab-forum"><span aria-hidden="true">🏫</span>Oda</button>
+        <button id="mobile-more-btn" class="mobile-tab" type="button" aria-expanded="false" aria-controls="mobile-more-sheet"><span aria-hidden="true">☰</span>Menü</button>
+      </nav>
+      <div id="mobile-more-sheet" class="mobile-more-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="mobile-more-title">
+        <button id="mobile-more-backdrop" class="mobile-more-backdrop" type="button" aria-label="Menüyü kapat"></button>
+        <div class="mobile-more-panel">
+          <div class="mobile-more-heading"><h2 id="mobile-more-title">Tüm bölümler</h2><button id="mobile-more-close" class="btn btn-secondary" type="button">Kapat</button></div>
+          <div class="mobile-more-grid">
+            <button class="mobile-more-link" type="button" data-mobile-tab="tab-profile">Profilim</button>
+            <button class="mobile-more-link" type="button" data-mobile-tab="tab-schedule">Ders Programı</button>
+            <button class="mobile-more-link" type="button" data-mobile-tab="tab-events">Etkinlikler</button>
+            <button class="mobile-more-link" type="button" data-mobile-tab="tab-ai">AI Analiz</button>
+            <button class="mobile-more-link" type="button" data-mobile-tab="tab-ai-contents">AI İçeriklerim</button>
+            <button class="mobile-more-link" type="button" data-mobile-tab="tab-friends">Arkadaşlarım</button>
+            <button class="mobile-more-link" type="button" data-mobile-tab="tab-groups">Gruplarım</button>
+            <button class="mobile-more-link" type="button" data-mobile-tab="tab-colleagues">Zümrem</button>
+            <button class="mobile-more-link" type="button" data-mobile-tab="tab-links">Faydalı Linkler</button>
+            <button class="mobile-more-link" type="button" data-mobile-tab="tab-meetings">Veli Görüşmeleri</button>
+            <button class="mobile-more-link" type="button" data-mobile-tab="tab-suggestions">Öneri / İstek</button>
+            <button class="mobile-more-link" type="button" data-mobile-tab="tab-contacts">İletişim</button>
+          </div>
+          <button id="mobile-install-btn" class="btn btn-primary hidden" type="button">Uygulamayı ana ekrana yükle</button>
+          <p id="mobile-install-ios" class="text-secondary hidden">Safari’de Paylaş düğmesine, ardından Ana Ekrana Ekle’ye dokunun.</p>
+        </div>
       </div>
     </section>
 

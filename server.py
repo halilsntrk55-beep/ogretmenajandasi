@@ -17,6 +17,9 @@ from urllib.parse import urlparse, parse_qs
 from urllib.request import Request, urlopen
 import mimetypes
 
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+mimetypes.add_type("application/javascript", ".js")
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PUBLIC_DIR = os.path.join(BASE_DIR, "public")
 if os.environ.get("VERCEL") == "1":
@@ -1560,6 +1563,8 @@ class AppHandler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", mime or "application/octet-stream")
             self.send_header("Content-Length", str(len(content)))
+            if os.path.basename(file_path) == "sw.js":
+                self.send_header("Cache-Control", "no-cache")
             self.end_headers()
             self.wfile.write(content)
             return

@@ -280,6 +280,8 @@ function initTheme() {
   const palette = localStorage.getItem("oa_palette") || "terracotta";
   document.documentElement.dataset.theme = enabled ? "dark" : "light";
   document.documentElement.dataset.accent = palette;
+  const themeColors = { terracotta: "#654D3E", olive: "#53613A", rose: "#754547", charcoal: "#2c2826" };
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", enabled ? "#2c2826" : (themeColors[palette] || "#654D3E"));
   document.querySelectorAll(".theme-clover-leaf").forEach((button) => {
     const choice = button.dataset.themeChoice;
     const selectedChoice = enabled ? "charcoal" : palette;
@@ -442,6 +444,11 @@ async function loadTeacherConversations(refreshOpenThread = true) {
     const badge = document.getElementById("teacher-message-badge");
     badge.textContent = String(count);
     badge.classList.toggle("hidden", count === 0);
+    const mobileBadge = document.getElementById("mobile-message-badge");
+    if (mobileBadge) {
+      mobileBadge.textContent = count > 9 ? "9+" : String(count);
+      mobileBadge.classList.toggle("hidden", count === 0);
+    }
     document.getElementById("messages-unread-summary").textContent = count ? `${count} okunmamış` : "";
     const messageNotification = document.getElementById("message-notification");
     document.getElementById("message-notification-text").textContent = count === 1 ? "Mesajınız var. 1 okunmamış mesajınız bulunuyor." : count ? `Mesajınız var. ${count} okunmamış mesajınız bulunuyor.` : "";
@@ -1351,6 +1358,8 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     if (btn.dataset.tab === "tab-contacts") loadContacts();
     if (btn.dataset.tab === "tab-ai-contents") loadMyAIContents();
     if (btn.dataset.tab === "tab-suggestions") loadMySuggestions();
+    syncMobileNav(btn.dataset.tab);
+    closeMobileMore();
   });
 });
 
@@ -2649,3 +2658,88 @@ document.getElementById("forum-reply-form")?.addEventListener("submit", async (e
 });
 
 loadForumHome();
+initMobileApp();
+
+const mobilePrimaryTabs = new Set(["tab-notes", "tab-classes", "tab-messages", "tab-forum"]);
+let deferredInstallPrompt = null;
+
+function syncMobileNav(tabId) {
+  document.querySelectorAll("[data-mobile-tab]").forEach((button) => {
+    const active = button.dataset.mobileTab === tabId;
+    button.classList.toggle("is-active", active);
+    if (button.classList.contains("mobile-tab")) button.setAttribute("aria-current", active ? "page" : "false");
+  });
+  const moreButton = document.getElementById("mobile-more-btn");
+  if (moreButton) moreButton.classList.toggle("is-active", Boolean(tabId) && !mobilePrimaryTabs.has(tabId));
+}
+
+function closeMobileMore() {
+  document.getElementById("mobile-more-sheet")?.classList.add("hidden");
+  document.getElementById("mobile-more-btn")?.setAttribute("aria-expanded", "false");
+}
+
+function openMobileTab(tabId) {
+  document.querySelector(`.dashboard-tabs .tab-btn[data-tab="${tabId}"]`)?.click();
+}
+
+function initMobileApp() {
+  syncMobileNav("tab-notes");
+  document.querySelectorAll("[data-mobile-tab]").forEach((button) => {
+    button.addEventListener("click", () => openMobileTab(button.dataset.mobileTab));
+  });
+  const moreButton = document.getElementById("mobile-more-btn");
+  const moreSheet = document.getElementById("mobile-more-sheet");
+  moreButton?.addEventListener("click", () => {
+    const open = moreSheet.classList.contains("hidden");
+    moreSheet.classList.toggle("hidden", !open);
+    moreButton.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  document.getElementById("mobile-more-close")?.addEventListener("click", closeMobileMore);
+  document.getElementById("mobile-more-backdrop")?.addEventListener("click", closeMobileMore);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeMobileMore();
+  });
+
+  const standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  const dismissed = localStorage.getItem("oa_install_dismissed") === "1";
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const installCard = document.getElementById("pwa-install-card");
+  const showIosHint = () => {
+    document.getElementById("pwa-install-ios")?.classList.remove("hidden");
+    document.getElementById("mobile-install-ios")?.classList.remove("hidden");
+  };
+  if (!standalone && !dismissed && ios && window.matchMedia("(max-width: 900px)").matches) {
+    installCard?.classList.remove("hidden");
+    showIosHint();
+  }
+  document.getElementById("pwa-install-dismiss")?.addEventListener("click", () => {
+    localStorage.setItem("oa_install_dismissed", "1");
+    installCard?.classList.add("hidden");
+  });
+  const install = async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    document.getElementById("pwa-install-btn")?.classList.add("hidden");
+    document.getElementById("mobile-install-btn")?.classList.add("hidden");
+    installCard?.classList.add("hidden");
+  };
+  document.getElementById("pwa-install-btn")?.addEventListener("click", install);
+  document.getElementById("mobile-install-btn")?.addEventListener("click", install);
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    if (standalone) return;
+    document.getElementById("pwa-install-btn")?.classList.remove("hidden");
+    document.getElementById("mobile-install-btn")?.classList.remove("hidden");
+    if (!dismissed) installCard?.classList.remove("hidden");
+  });
+  window.addEventListener("appinstalled", () => {
+    installCard?.classList.add("hidden");
+    document.getElementById("mobile-install-btn")?.classList.add("hidden");
+  });
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+}

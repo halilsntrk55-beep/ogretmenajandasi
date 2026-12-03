@@ -1,6 +1,7 @@
 import os
 import sys
 import threading
+import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -54,7 +55,18 @@ class handler(AppHandler):
                 f"sqlstate={getattr(error, 'sqlstate', None)} "
                 f"constraint={getattr(diagnostic, 'constraint_name', None)}"
             )
+            if isinstance(error, NameError):
+                print(
+                    f"Unhandled API missing name: {getattr(error, 'name', None)}; "
+                    f"detail={error}"
+                )
+                traceback.print_exc()
             try:
-                self.send_json(500, {"error": "Sunucu isteği tamamlayamadı. Lütfen yeniden deneyin."})
+                request_path = self.path.split("?", 1)[0]
+                if method_name == "do_POST" and request_path == "/api/forum/replies":
+                    message = "Forum yanıtı sunucuda işlenemedi. Lütfen tekrar deneyin."
+                else:
+                    message = "Sunucu isteği tamamlayamadı. Lütfen yeniden deneyin."
+                self.send_json(500, {"error": message})
             except Exception:
                 pass

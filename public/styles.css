@@ -1252,7 +1252,9 @@ main {
   body.print-report-mode #global-alert,
   body.print-report-mode #reminder-banner,
   body.print-report-mode .teacher-dashboard-heading,
-  body.print-report-mode .dashboard-tabs { display: none !important; }
+  body.print-report-mode .dashboard-tabs,
+  body.print-report-mode .mobile-tabbar,
+  body.print-report-mode .mobile-more-sheet { display: none !important; }
   body.print-report-mode #teacher-view { display: block !important; position: static !important; }
   body.print-report-mode #teacher-view > :not(.print-report-active) { display: none !important; }
   body.print-report-mode .print-report-active {
@@ -1546,6 +1548,122 @@ main {
 
 .hidden {
   display: none !important;
+}
+
+.pwa-install-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px 18px;
+  border: 1px solid var(--color-divider);
+  border-radius: 14px;
+  background: var(--color-bg);
+}
+.pwa-install-card h2 { margin-bottom: 4px; font-size: 20px; }
+.pwa-install-card p { margin: 0; }
+.pwa-install-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.mobile-tabbar { display: none; }
+.mobile-more-sheet { display: none; }
+.mobile-tab {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 52px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  cursor: pointer;
+}
+.mobile-tab span:first-child { font-size: 18px; line-height: 1; }
+.mobile-tab.is-active { background: var(--color-surface); color: var(--color-primary); }
+.mobile-tab .message-count-badge { position: absolute; top: 2px; right: calc(50% - 24px); }
+.mobile-more-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(52, 42, 37, .45);
+}
+.mobile-more-panel {
+  position: relative;
+  width: min(100%, 520px);
+  max-height: min(78vh, 640px);
+  overflow: auto;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  border-radius: 16px 16px 0 0;
+  background: var(--color-bg);
+}
+.mobile-more-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mobile-more-heading h2 { margin: 0; }
+.mobile-more-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
+.mobile-more-link {
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-divider);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.mobile-more-link.is-active { outline: 2px solid var(--color-primary); }
+
+@media (max-width: 767px) {
+  .site-header { position: sticky; top: 0; }
+  .site-header .theme-clover {
+    width: 74px;
+    height: 68px;
+    margin: -6px 0 -18px;
+    transform: scale(.62);
+    transform-origin: top center;
+  }
+  .notes-calendar-controls { flex-wrap: wrap; justify-content: center; }
+  .notes-calendar-controls strong { min-width: 0; }
+  .notes-calendar-day { min-height: 58px; padding: 4px; }
+  .calendar-day-markers, .calendar-day-more { display: none; }
+  .teacher-workspace-center .form-control { font-size: 16px; }
+  body:has(#teacher-view:not(.hidden)) .site-footer {
+    margin-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+  #teacher-view:not(.hidden) { padding-bottom: 8px; }
+  #teacher-view:not(.hidden) .dashboard-tabs { display: none; }
+  #teacher-view:not(.hidden) .mobile-tabbar {
+    position: fixed;
+    z-index: 220;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--color-divider);
+    background: color-mix(in srgb, var(--color-bg) 94%, white);
+    box-shadow: 0 -8px 24px rgba(52, 42, 37, .12);
+  }
+  #teacher-view:not(.hidden) .mobile-more-sheet:not(.hidden) {
+    position: fixed;
+    z-index: 240;
+    inset: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
