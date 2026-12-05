@@ -2924,6 +2924,20 @@ document.getElementById("tab-agenda").addEventListener("click", async (event) =>
     const type = del.dataset.agendaDelete;
     const key = teacherAgendaTypes[type]?.key;
     const item = (state.teacherAgenda[key] || []).find((entry) => String(entry.id) === String(del.dataset.id));
+    if (type === "program" && item) {
+      const ids = teacherAgendaIds(item.id);
+      const projectIds = new Set(state.teacherAgenda.projects.filter((entry) => ids.has(String(entry.program))).map((entry) => String(entry.id)));
+      const childCount = [...ids].filter((id) => id !== String(item.id)).length;
+      const projectCount = projectIds.size;
+      const eventCount = state.teacherAgenda.events.filter((entry) => ids.has(String(entry.program)) || projectIds.has(String(entry.project))).length;
+      const linkCount = state.teacherAgenda.links.filter((entry) => ids.has(String(entry.program)) || projectIds.has(String(entry.project))).length;
+      const fileCount = state.teacherAgenda.files.filter((entry) => ids.has(String(entry.program)) || projectIds.has(String(entry.project))).length;
+      if (childCount || projectCount || eventCount || linkCount || fileCount) {
+        const details = [childCount && `${childCount} alt kategori`, projectCount && `${projectCount} proje`, eventCount && `${eventCount} tarih`, linkCount && `${linkCount} bağlantı`, fileCount && `${fileCount} dosya`].filter(Boolean).join(", ");
+        showAlert(`“${item.name}” kategorisi silinemez. Altında ${details} bulunuyor. Bu kayıtları önce taşıyın veya silin.`, "error");
+        return;
+      }
+    }
     if (!item || !window.confirm(`“${item.name || teacherAgendaTypes[type].label}” kaydını silmek istediğinizden emin misiniz?`)) return;
     if (type === "program") {
       const ids = teacherAgendaIds(item.id);
