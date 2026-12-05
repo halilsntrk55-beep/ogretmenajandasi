@@ -2921,6 +2921,81 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(404, {"error": "Sınıf bulunamadı."})
             return self.send_json(200, {"message": "Sınıf bilgileri güncellendi."})
 
+        if path == "/api/weekly-program/classes":
+            if not sess or sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            transfers = data.get("transfers", []) if isinstance(data, dict) else []
+            if not isinstance(transfers, list) or len(transfers) > 2000:
+                conn.close()
+                return self.send_json(400, {"error": "Öğrenci taşıma listesi geçersiz."})
+            saved_groups = [row["group_name"] for row in conn.execute(
+                "SELECT group_name FROM weekly_program_rows WHERE teacher_id = ? AND group_name <> '' ORDER BY sort_order, id",
+                (sess["user_id"],),
+            ).fetchall()]
+            def normalize_group(value):
+                return re.sub(r"[^0-9a-zğüşöçıİĞÜŞÖÇ]+", "", str(value or "").casefold())
+            group_names = []
+            seen_group_names = set()
+            for group_name in saved_groups:
+                key = normalize_group(group_name)
+                if key and key not in seen_group_names:
+                    seen_group_names.add(key)
+                    group_names.append(group_name)
+            class_rows = [dict(row) for row in conn.execute(
+                "SELECT id, name FROM classes WHERE teacher_id = ? ORDER BY id",
+                (sess["user_id"],),
+            ).fetchall()]
+            target_ids = {}
+            classes_created = 0
+            for group_name in group_names:
+                key = normalize_group(group_name)
+                existing = next((row for row in class_rows if normalize_group(row["name"]) == key), None)
+                if existing:
+                    target_ids[key] = existing["id"]
+                else:
+                    created = conn.execute(
+                        "INSERT INTO classes (teacher_id, name, grade, created_at) VALUES (?, ?, '', ?) RETURNING id",
+                        (sess["user_id"], group_name, datetime.now().isoformat()),
+                    ).fetchone()
+                    target_ids[key] = created["id"]
+                    classes_created += 1
+            normalized_transfers = []
+            seen_student_ids = set()
+            try:
+                for transfer in transfers:
+                    if not isinstance(transfer, dict):
+                        raise ValueError
+                    student_id = int(transfer.get("student_id"))
+                    group_key = normalize_group(transfer.get("group_name"))
+                    if student_id in seen_student_ids or group_key not in target_ids:
+                        raise ValueError
+                    seen_student_ids.add(student_id)
+                    normalized_transfers.append((student_id, target_ids[group_key]))
+            except (TypeError, ValueError):
+                conn.rollback()
+                conn.close()
+                return self.send_json(400, {"error": "Taşıma listesinde geçersiz veya yinelenen öğrenci ya da hedef sınıf var."})
+            students_moved = 0
+            for student_id, target_class_id in normalized_transfers:
+                student = conn.execute(
+                    "SELECT id, class_id FROM students WHERE id = ? AND teacher_id = ?",
+                    (student_id, sess["user_id"]),
+                ).fetchone()
+                if not student:
+                    conn.rollback()
+                    conn.close()
+                    return self.send_json(404, {"error": "Taşınacak öğrencilerden biri bulunamadı."})
+                if int(student["class_id"]) != int(target_class_id):
+                    conn.execute(
+                        "UPDATE students SET class_id = ? WHERE id = ? AND teacher_id = ?",
+                        (target_class_id, student_id, sess["user_id"]),
+                    )
+                    students_moved += 1
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Program sınıfları eşitlendi.", "classes_created": classes_created, "students_moved": students_moved})
+
         if path == "/api/weekly-program":
             if not sess or sess["role"] != "teacher":
                 conn.close()
