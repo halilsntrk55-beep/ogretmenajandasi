@@ -365,6 +365,15 @@
           </details>
           <div class="table-wrap schedule-table-wrap"><table class="schedule-table weekly-program-table"><thead><tr><th>Gün</th><th>Sınıf / Grup</th><th>Program</th><th>Ders Saatleri</th><th>Haftalık Saat</th><th>Yıllık Plan Saati</th><th>Ders Günü</th><th>Durum</th><th aria-label="Satır işlemleri"></th></tr></thead><tbody id="schedule-grid"></tbody><tfoot><tr><th colspan="4">TOPLAM</th><td id="schedule-total-weekly">0</td><td id="schedule-total-annual">0</td><td id="schedule-total-days">0</td><td colspan="2"></td></tr></tfoot></table></div>
         </div>
+        <div id="schedule-class-sync-modal" class="schedule-sync-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="schedule-class-sync-title">
+          <form id="schedule-class-sync-form" class="schedule-sync-dialog">
+            <div class="schedule-sync-heading"><div><p class="text-secondary">SINIF EŞLEŞMESİ</p><h2 id="schedule-class-sync-title">Program sınıflarla çakışabilir</h2></div></div>
+            <p>Mevcut sınıflarınız korunacak; adları değiştirilmeyecek ve silinmeyecek. Aşağıdaki öğrencileri yeni program grubuna taşımak isterseniz seçin. Seçim yapmadığınız öğrenciler mevcut sınıflarında kalır.</p>
+            <div id="schedule-class-sync-conflicts" class="schedule-sync-conflicts"></div>
+            <div class="schedule-sync-actions"><button id="schedule-class-sync-stay-btn" class="btn btn-secondary" type="button">Öğrencileri taşımadan devam et</button><button class="btn btn-primary" type="submit">Seçtiklerimi taşı ve devam et</button></div>
+            <p id="schedule-class-sync-status" class="text-secondary" role="status" aria-live="polite"></p>
+          </form>
+        </div>
       </div>
 
       <!-- Events Tab -->

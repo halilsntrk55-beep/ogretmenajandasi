@@ -1531,7 +1531,9 @@ function renderClassesOverview() {
   document.getElementById("classes-welcome-line").textContent = `${state.user?.institution || "Öğretmen çalışma alanı"} · ${classes.length} sınıf/grup ve ${students.length} öğrenci kaydı`;
   document.getElementById("overview-classes-list").innerHTML = classes.length ? classes.map((item) => {
     const count = students.filter((student) => Number(student.class_id) === Number(item.id)).length;
-    return `<button type="button" class="overview-class-card" data-overview-class="${item.id}"><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.grade || "Sınıf / grup")} · ${count} öğrenci</span><b aria-hidden="true">→</b></button>`;
+    const lessons = scheduleRows.filter((row) => normalizeScheduleGroup(row.group_name) === normalizeScheduleGroup(item.name));
+    const lessonDetails = [...new Set(lessons.map((row) => `${row.weekday}${row.lesson_times ? ` · ${row.lesson_times}` : ""}`))];
+    return `<button type="button" class="overview-class-card" data-overview-class="${item.id}"><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.grade || "Sınıf / grup")} · ${count} öğrenci</span><small class="overview-class-times">${lessonDetails.length ? lessonDetails.map(escapeHtml).join(" · ") : "Ders günü ve saati eklenmemiş"}</small><b aria-hidden="true">→</b></button>`;
   }).join("") : "<p class='text-secondary'>Henüz sınıf eklenmemiş. Sınıf oluşturmak için Sınıflarım menüsüne geçin.</p>";
 }
 
@@ -2344,17 +2346,98 @@ scheduleExcelFileInput.addEventListener("change", async () => {
 async function saveSchedule(rows, academicYear) {
   const result = await api("/api/weekly-program", "PUT", { rows, academic_year: academicYear });
   state.weeklyProgramRows = rows;
+  renderClassesOverview();
+  return result;
+}
+
+function normalizeScheduleGroup(value) {
+  return String(value || "").toLocaleLowerCase("tr-TR").replace(/[^0-9a-zçğıöşü]/g, "");
+}
+
+function scheduleGroupBase(value) {
+  let text = String(value || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
+  text = text.replace(/\s+[A-Za-zÇĞİÖŞÜçğıöşü]{1,2}$/, "").trim();
+  return normalizeScheduleGroup(text);
+}
+
+function scheduleGroupNames(rows) {
+  const names = new Map();
+  rows.forEach((row) => {
+    const name = String(row.group_name || "").trim();
+    const key = normalizeScheduleGroup(name);
+    if (name && key && !names.has(key)) names.set(key, name);
+  });
+  return [...names.values()];
+}
+
+function getScheduleClassConflicts(rows) {
+  const groups = scheduleGroupNames(rows);
+  return state.classes.map((classItem) => {
+    const classKey = normalizeScheduleGroup(classItem.name);
+    const targets = groups.filter((groupName) => normalizeScheduleGroup(groupName) !== classKey && scheduleGroupBase(groupName) === scheduleGroupBase(classItem.name));
+    const students = state.students.filter((student) => Number(student.class_id) === Number(classItem.id));
+    return targets.length && students.length ? { classItem, students, targets } : null;
+  }).filter(Boolean);
+}
+
+function openScheduleClassSync(conflicts) {
+  const container = document.getElementById("schedule-class-sync-conflicts");
+  container.innerHTML = conflicts.map(({ classItem, students, targets }) => `<section class="schedule-sync-conflict"><h3>Mevcut sınıf: ${escapeHtml(classItem.name)}</h3><p>${students.length} öğrenci · Eşleşen program grupları: ${targets.map(escapeHtml).join(", ")}</p><div class="schedule-sync-student-list">${students.map((student) => `<label class="schedule-sync-student"><span>${escapeHtml(student.name)}</span><select class="form-control" data-schedule-transfer-student="${student.id}" aria-label="${escapeHtml(student.name)} öğrencisi için hedef program grubu"><option value="">Mevcut sınıfında kalsın</option>${targets.map((target) => `<option value="${escapeHtml(target)}">${escapeHtml(target)} sınıfına taşı</option>`).join("")}</select></label>`).join("")}</div></section>`).join("");
+  document.getElementById("schedule-class-sync-status").textContent = "";
+  document.getElementById("schedule-class-sync-modal").classList.remove("hidden");
+  document.getElementById("schedule-class-sync-modal").querySelector("select")?.focus();
+}
+
+async function syncSavedScheduleClasses(transfers = []) {
+  const result = await api("/api/weekly-program/classes", "PUT", { transfers });
   await loadClasses();
   renderClassesOverview();
   return result;
 }
 
-function scheduleClassSyncMessage(result) {
-  const updated = Number(result.classes_updated) || 0;
+function scheduleClassSyncSummary(result) {
+  const parts = [];
   const created = Number(result.classes_created) || 0;
-  return updated || created
-    ? `${updated} mevcut sınıf adı güncellendi, ${created} yeni sınıf/grup oluşturuldu.`
-    : "Sınıf/grup adları zaten güncel.";
+  const moved = Number(result.students_moved) || 0;
+  if (created) parts.push(`${created} yeni sınıf/grup oluşturuldu`);
+  if (moved) parts.push(`${moved} öğrenci seçtiğiniz gruplara taşındı`);
+  if (!parts.length) parts.push("Mevcut sınıflar korundu; öğrenci taşınmadı");
+  return `${parts.join(". ")}.`;
+}
+
+async function completeScheduleClassSync(transfers) {
+  const modal = document.getElementById("schedule-class-sync-modal");
+  const status = document.getElementById("schedule-class-sync-status");
+  const buttons = [...modal.querySelectorAll("button")];
+  buttons.forEach((button) => { button.disabled = true; });
+  status.textContent = "Sınıf grupları hazırlanıyor…";
+  try {
+    const result = await syncSavedScheduleClasses(transfers);
+    modal.classList.add("hidden");
+    showAlert(scheduleClassSyncSummary(result), "success");
+  } catch (error) {
+    status.textContent = error.message || "Sınıflar güncellenemedi.";
+    buttons.forEach((button) => { button.disabled = false; });
+  }
+}
+
+document.getElementById("schedule-class-sync-stay-btn").addEventListener("click", () => completeScheduleClassSync([]));
+document.getElementById("schedule-class-sync-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const transfers = [...event.currentTarget.querySelectorAll("[data-schedule-transfer-student]")]
+    .filter((select) => select.value)
+    .map((select) => ({ student_id: Number(select.dataset.scheduleTransferStudent), group_name: select.value }));
+  completeScheduleClassSync(transfers);
+});
+
+async function saveScheduleAndSyncClasses(rows, academicYear) {
+  await saveSchedule(rows, academicYear);
+  const conflicts = getScheduleClassConflicts(rows);
+  if (conflicts.length) {
+    openScheduleClassSync(conflicts);
+    return { pending: true };
+  }
+  return { pending: false, result: await syncSavedScheduleClasses([]) };
 }
 
 scheduleExcelImportButton.addEventListener("click", async () => {
@@ -2362,9 +2445,11 @@ scheduleExcelImportButton.addEventListener("click", async () => {
   scheduleExcelImportButton.disabled = true;
   scheduleExcelStatus.textContent = "Ders programı kaydediliyor…";
   try {
-    const result = await saveSchedule(pendingScheduleImport, document.getElementById("schedule-academic-year").value.trim());
+    const result = await saveScheduleAndSyncClasses(pendingScheduleImport, document.getElementById("schedule-academic-year").value.trim());
     renderSchedule(pendingScheduleImport);
-    scheduleExcelStatus.textContent = `Ders programı kaydedildi; ${scheduleClassSyncMessage(result)}`;
+    scheduleExcelStatus.textContent = result.pending
+      ? "Program kaydedildi. Mevcut sınıflar korunuyor; açılan pencerede öğrenci taşıma seçiminizi yapın."
+      : `Program kaydedildi. ${scheduleClassSyncSummary(result.result)}`;
     scheduleExcelStatus.className = "text-secondary excel-import-status success";
     pendingScheduleImport = null;
     scheduleExcelFileInput.value = "";
@@ -2409,8 +2494,9 @@ async function loadSchedule() {
 document.getElementById("schedule-save-btn").addEventListener("click", async () => {
   const rows = readScheduleRows();
   try {
-    const result = await saveSchedule(rows, document.getElementById("schedule-academic-year").value.trim());
-    showAlert(`Haftalık ders programı kaydedildi. ${scheduleClassSyncMessage(result)}`, "success");
+    const result = await saveScheduleAndSyncClasses(rows, document.getElementById("schedule-academic-year").value.trim());
+    if (result.pending) showAlert("Program kaydedildi. Öğrenci taşıma seçiminiz bekleniyor; mevcut sınıflar korunuyor.", "success");
+    else showAlert(`Haftalık ders programı kaydedildi. ${scheduleClassSyncSummary(result.result)}`, "success");
   } catch (error) {
     showAlert(error.message, "error");
   }
