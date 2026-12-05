@@ -1115,9 +1115,12 @@ class AppHandler(BaseHTTPRequestHandler):
                           END AS friendship_status
                    FROM users u LEFT JOIN teacher_monthly_points p
                      ON p.teacher_id = u.id AND p.month = ?
-                   WHERE u.role = 'teacher' AND (u.status = 'approved' OR u.id = ?)
-                   ORDER BY points DESC, u.name ASC LIMIT 10""",
-                (sess["user_id"], sess["user_id"], sess["user_id"], sess["user_id"], sess["user_id"], month, sess["user_id"]),
+                   WHERE u.role = 'teacher' AND u.status = 'approved' AND u.id <> ?
+                   ORDER BY is_following ASC,
+                     CASE WHEN lower(COALESCE(u.specialty, '')) = lower(COALESCE((SELECT specialty FROM users WHERE id = ?), ''))
+                               AND trim(COALESCE(u.specialty, '')) <> '' THEN 0 ELSE 1 END,
+                     points DESC, u.name ASC LIMIT 20""",
+                (sess["user_id"], sess["user_id"], sess["user_id"], sess["user_id"], sess["user_id"], month, sess["user_id"], sess["user_id"]),
             ).fetchall()
             own = conn.execute(
                 "SELECT COALESCE(points, 0) AS points FROM teacher_monthly_points WHERE teacher_id = ? AND month = ?",

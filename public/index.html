@@ -11,20 +11,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Ajanda">
   <script>
-    try {
-      const root = document.documentElement;
-      const dark = localStorage.getItem("oa_theme") === "dark";
-      const palette = localStorage.getItem("oa_palette") || "terracotta";
-      const colors = { terracotta: ["#1F3A5F", "31, 58, 95"], olive: ["#53613A", "83, 97, 58"], rose: ["#754547", "117, 69, 71"], charcoal: ["#2c2826", "44, 40, 38"] };
-      const selected = colors[dark ? "charcoal" : palette] || colors.terracotta;
-      root.dataset.theme = dark ? "dark" : "light";
-      root.dataset.accent = dark ? "charcoal" : palette;
-      root.dataset.bsTheme = dark ? "dark" : "light";
-      root.style.setProperty("--tblr-primary", selected[0]);
-      root.style.setProperty("--tblr-primary-rgb", selected[1]);
-      root.style.setProperty("--tblr-link-color", selected[0]);
-      root.style.setProperty("--tblr-link-color-rgb", selected[1]);
-    } catch {}
+    const root = document.documentElement;
+    root.dataset.theme = "light";
+    root.dataset.accent = "olive";
+    root.dataset.bsTheme = "light";
+    root.style.setProperty("--tblr-primary", "#53613A");
+    root.style.setProperty("--tblr-primary-rgb", "83, 97, 58");
+    root.style.setProperty("--tblr-link-color", "#53613A");
+    root.style.setProperty("--tblr-link-color-rgb", "83, 97, 58");
   </script>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/logo.svg">
@@ -35,7 +29,6 @@
   <link rel="stylesheet" href="/css/tabler-app.css?v=3">
 </head>
 <body>
-  <a href="#main-content" class="skip-link">Ana içeriğe geç</a>
   <div id="intro-video-backdrop" class="intro-video-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="intro-video-title">
     <section class="intro-video-modal">
       <button id="intro-video-close" class="intro-video-close" type="button" aria-label="Tanıtım videosunu kapat">×</button>
@@ -70,15 +63,6 @@
         <button id="nav-register-btn" class="btn btn-primary hidden" type="button">Kayıt Ol</button>
         <span id="nav-user-name" class="nav-user-name hidden"></span>
         <span id="nav-moderator-badge" class="moderator-badge hidden">MODERATÖR</span>
-        <div class="theme-menu-wrap">
-          <button id="theme-menu-toggle" class="btn btn-secondary" type="button" aria-expanded="false" aria-controls="theme-menu">Görünüm</button>
-          <div id="theme-menu" class="theme-menu" hidden role="group" aria-label="Site görünümü">
-            <button class="theme-clover-leaf" type="button" data-theme-choice="terracotta" aria-pressed="false">Kiremit</button>
-            <button class="theme-clover-leaf" type="button" data-theme-choice="olive" aria-pressed="false">Zeytin</button>
-            <button class="theme-clover-leaf" type="button" data-theme-choice="rose" aria-pressed="false">Gül kurusu</button>
-            <button class="theme-clover-leaf" type="button" data-theme-choice="charcoal" aria-pressed="false">Antrasit</button>
-          </div>
-        </div>
         <button id="nav-logout-btn" class="btn btn-secondary hidden" type="button">Çıkış Yap</button>
       </nav>
     </div>
@@ -220,12 +204,11 @@
           </div>
         </div>
         <div class="teacher-home-summary-grid">
-          <div class="card-white teacher-leaderboard" aria-label="Ayın öğretmenleri">
+          <div class="card-white teacher-leaderboard" aria-label="Önerilen öğretmenler">
             <div class="leaderboard-heading">
-              <div><h2>Ayın öğretmenleri</h2><p id="leaderboard-month" class="text-secondary"></p></div>
-              <div class="leaderboard-own-score"><span>Bu ayki puanınız</span><strong id="leaderboard-own-points">0</strong></div>
+              <div><h2>Öğretmenler</h2><p id="leaderboard-month" class="text-secondary">Sizin için önerilenler</p></div>
             </div>
-            <ol id="teacher-leaderboard" class="teacher-leaderboard-list"><li class="text-secondary">Sıralama yükleniyor…</li></ol>
+            <ul id="teacher-leaderboard" class="teacher-leaderboard-list"><li class="text-secondary">Öğretmenler yükleniyor…</li></ul>
           </div>
           <aside id="event-countdown" class="card-white event-countdown-card" aria-label="Yaklaşan etkinlik geri sayımı">
             <h2>Yaklaşan etkinlikler</h2>

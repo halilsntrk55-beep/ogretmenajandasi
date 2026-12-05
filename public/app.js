@@ -327,24 +327,15 @@ async function checkAuth() {
 }
 
 function initTheme() {
-  const enabled = localStorage.getItem("oa_theme") === "dark";
-  const palette = localStorage.getItem("oa_palette") || "terracotta";
-  document.documentElement.dataset.theme = enabled ? "dark" : "light";
-  document.documentElement.dataset.accent = palette;
-  const themeColors = { terracotta: "#1F3A5F", olive: "#53613A", rose: "#754547", charcoal: "#2c2826" };
-  const themeRgb = { terracotta: "31, 58, 95", olive: "83, 97, 58", rose: "117, 69, 71", charcoal: "44, 40, 38" };
-  document.documentElement.dataset.bsTheme = enabled ? "dark" : "light";
-  const selectedPalette = enabled ? "charcoal" : (themeColors[palette] ? palette : "terracotta");
-  document.documentElement.style.setProperty("--tblr-primary", themeColors[selectedPalette]);
-  document.documentElement.style.setProperty("--tblr-primary-rgb", themeRgb[selectedPalette]);
-  document.documentElement.style.setProperty("--tblr-link-color", themeColors[selectedPalette]);
-  document.documentElement.style.setProperty("--tblr-link-color-rgb", themeRgb[selectedPalette]);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", enabled ? "#29231f" : (themeColors[palette] || "#1F3A5F"));
-  document.querySelectorAll(".theme-clover-leaf").forEach((button) => {
-    const choice = button.dataset.themeChoice;
-    const selectedChoice = enabled ? "charcoal" : palette;
-    button.setAttribute("aria-pressed", String(choice === selectedChoice));
-  });
+  const root = document.documentElement;
+  root.dataset.theme = "light";
+  root.dataset.accent = "olive";
+  root.dataset.bsTheme = "light";
+  root.style.setProperty("--tblr-primary", "#53613A");
+  root.style.setProperty("--tblr-primary-rgb", "83, 97, 58");
+  root.style.setProperty("--tblr-link-color", "#53613A");
+  root.style.setProperty("--tblr-link-color-rgb", "83, 97, 58");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#53613A");
 }
 
 function loadTeacherContent(userId) {
@@ -894,42 +885,6 @@ document.getElementById("teacher-content-grid").addEventListener("click", (event
   }
 });
 
-document.querySelectorAll(".theme-clover-leaf").forEach((button) => {
-  button.addEventListener("click", () => {
-    const choice = button.dataset.themeChoice;
-    if (choice === "charcoal") {
-      localStorage.setItem("oa_theme", "dark");
-      localStorage.setItem("oa_palette", "charcoal");
-    } else {
-      localStorage.setItem("oa_theme", "light");
-      localStorage.setItem("oa_palette", choice);
-    }
-    initTheme();
-    document.getElementById("theme-menu").hidden = true;
-    document.getElementById("theme-menu-toggle")?.setAttribute("aria-expanded", "false");
-  });
-});
-
-const themeMenuToggle = document.getElementById("theme-menu-toggle");
-themeMenuToggle?.addEventListener("click", () => {
-  const menu = document.getElementById("theme-menu");
-  if (!menu) return;
-  menu.hidden = !menu.hidden;
-  themeMenuToggle.setAttribute("aria-expanded", String(!menu.hidden));
-});
-document.addEventListener("click", (event) => {
-  if (event.target.closest(".theme-menu-wrap")) return;
-  const menu = document.getElementById("theme-menu");
-  if (menu) menu.hidden = true;
-  themeMenuToggle?.setAttribute("aria-expanded", "false");
-});
-document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape") return;
-  const menu = document.getElementById("theme-menu");
-  if (menu) menu.hidden = true;
-  themeMenuToggle?.setAttribute("aria-expanded", "false");
-});
-
 /* Keep the active choice in sync after the browser restores the page. */
 window.addEventListener("pageshow", () => {
   initTheme();
@@ -1163,39 +1118,25 @@ function updateLimitBanner() {
 
 async function loadLeaderboard() {
   const data = await api("/api/leaderboard");
-  const monthDate = new Date(`${data.month}-01T12:00:00`);
-  document.getElementById("leaderboard-month").textContent = monthDate.toLocaleDateString("tr-TR", { month: "long", year: "numeric" });
-  document.getElementById("leaderboard-own-points").textContent = data.own_points;
+  document.getElementById("leaderboard-month").textContent = "Sizin için önerilenler";
   const list = document.getElementById("teacher-leaderboard");
   if (!data.teachers.length) {
-    list.innerHTML = "<li class='text-secondary'>Henüz öğretmen sıralaması yok.</li>";
+    list.innerHTML = "<li class='text-secondary'>Şu anda önerilebilecek başka öğretmen yok.</li>";
     return;
   }
   list.innerHTML = data.teachers.map((teacher) => {
-    const isMe = Number(teacher.id) === Number(state.user.id);
     const isFollowing = Boolean(teacher.is_following);
-    const friendshipStatus = teacher.friendship_status || "none";
-    const friendshipButton = friendshipStatus === "friends"
-      ? `<button class="btn btn-secondary btn-sm" type="button" onclick="toggleTeacherFriend(${teacher.id},'remove')">Arkadaşlıktan Çıkar</button>`
-      : friendshipStatus === "pending_sent"
-        ? `<button class="btn btn-secondary btn-sm" type="button" disabled>İstek Gönderildi</button>`
-        : friendshipStatus === "pending_received"
-          ? `<button class="btn btn-primary btn-sm" type="button" onclick="toggleTeacherFriend(${teacher.id},'accept')">İsteği Kabul Et</button>`
-          : `<button class="btn btn-primary btn-sm" type="button" onclick="toggleTeacherFriend(${teacher.id},'add')">Arkadaş Ekle</button>`;
     const teacherDetails = [teacher.specialty, teacher.institution].filter((value) => String(value || "").trim()).map(escapeHtml).join(" · ") || "Branş ve görev yeri eklenmemiş";
     return `
-      <li class="${isMe ? "is-current-teacher" : ""}">
-        <div class="teacher-leaderboard-row">
-          <span class="leaderboard-rank">${teacher.rank}.</span>
+      <li class="teacher-suggestion-card">
+        <button class="teacher-suggestion-profile" type="button" title="${escapeHtml(teacher.name)} profilini aç" onclick="openTeacherProfile(${teacher.id})">
           ${teacherAvatarMarkup(teacher, "leaderboard-avatar")}
-          <div class="leaderboard-teacher-info"><button class="leaderboard-name leaderboard-profile-link" type="button" title="${escapeHtml(teacher.name)} profilini aç" onclick="openTeacherProfile(${teacher.id})">${escapeHtml(teacher.name)}${isMe ? " (Siz)" : ""}</button><small>${teacherDetails}</small></div>
-          <strong>${teacher.points} puan</strong>
-          <div class="leaderboard-actions">
-            ${isMe ? "" : `<button class="btn ${isFollowing ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleTeacherFollow(${teacher.id}, ${isFollowing})">${isFollowing ? "Takibi Bırak" : "Takip Et"}</button>${friendshipButton}<button class="btn btn-secondary btn-sm" type="button" onclick="openTeacherMessage(${teacher.id})">Mesaj Gönder</button>${isFollowing ? `<button class="btn btn-secondary btn-sm" type="button" onclick="showTeacherEvents(${teacher.id})">Etkinlikler</button>` : ""}<button class="btn btn-secondary btn-sm" type="button" onclick="showTeacherAIContents(${teacher.id})">AI İçerikler</button>`}
-          </div>
-        </div>
-        ${isFollowing ? `<div id="teacher-events-${teacher.id}" class="teacher-events-list hidden"></div>` : ""}
-        ${isMe ? "" : `<div id="teacher-ai-contents-${teacher.id}" class="teacher-events-list hidden"></div>`}
+          <strong>${escapeHtml(teacher.name)}</strong>
+          <small>${teacherDetails}</small>
+        </button>
+        <button class="btn ${isFollowing ? "btn-secondary" : "btn-primary"} btn-sm teacher-suggestion-follow" type="button" onclick="toggleTeacherFollow(${teacher.id}, ${isFollowing})">${isFollowing ? "Takip ediliyor" : "Takip et"}</button>
+        <div id="teacher-events-${teacher.id}" class="teacher-events-list hidden"></div>
+        <div id="teacher-ai-contents-${teacher.id}" class="teacher-events-list hidden"></div>
       </li>
     `;
   }).join("");

@@ -2465,3 +2465,17 @@ p{line-height:1.5}
 @media(max-width:900px){#teacher-view{display:block}.sidebar-nav{display:none!important}.teacher-workspace-grid{margin-top:0}}
 @media(max-width:900px){#teacher-view:not(.hidden) .mobile-tabbar{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.classes-welcome{align-items:flex-start;flex-direction:column;padding:22px}.classes-welcome h2{font-size:24px}.classes-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.classes-stat-card{min-height:94px;padding:15px}.classes-stat-card strong{font-size:27px}.classes-subnav{overflow-x:auto}.classes-subnav button{flex:0 0 auto}.class-detail-heading{align-items:stretch;flex-wrap:wrap}.class-detail-date{flex:1 1 100%;order:3}.class-attendance-row{align-items:flex-start;flex-direction:column}.attendance-choice-group{width:100%}.attendance-choice{flex:1}.class-detail-save-row{align-items:flex-start;flex-direction:column}.class-student-transfer-form{grid-template-columns:1fr}.report-class-filter{min-width:100%}.student-management-add{grid-template-columns:1fr}.student-target-class{min-width:0;width:100%}.student-management-table{min-width:650px}.class-list-card-heading{align-items:flex-start;flex-direction:column}.class-card-actions{width:100%}}
+
+/* Fixed olive appearance and social-style teacher recommendations. */
+.site-header { position: sticky; top: 0; }
+.teacher-leaderboard { height: auto; min-height: 0; max-height: none; }
+.teacher-leaderboard-list { display: flex; flex: 0 0 auto; gap: 12px; overflow-x: auto; overflow-y: hidden; padding: 2px 2px 12px; scroll-snap-type: x mandatory; }
+.teacher-leaderboard-list > li { flex: 0 0 min(230px, 75vw); min-width: 0; padding: 14px; border: 1px solid var(--color-divider); border-radius: 10px; background: color-mix(in srgb, var(--color-bg) 75%, white); scroll-snap-align: start; }
+.teacher-suggestion-profile { display: flex; width: 100%; min-height: 150px; flex-direction: column; align-items: center; gap: 8px; padding: 2px; border: 0; background: transparent; color: var(--color-text); text-align: center; cursor: pointer; }
+.teacher-suggestion-profile .teacher-avatar { width: 58px; height: 58px; flex-basis: 58px; }
+.teacher-suggestion-profile strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.teacher-suggestion-profile small { display: -webkit-box; min-height: 34px; overflow: hidden; color: var(--color-text-secondary); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.teacher-suggestion-profile:hover strong, .teacher-suggestion-profile:focus-visible strong { text-decoration: underline; }
+.teacher-suggestion-follow { width: 100%; }
+.teacher-suggestion-card .teacher-events-list { margin: 10px 0 0; }
+@media(max-width:700px){.site-header{padding:8px 0}.site-header .header-inner{grid-template-columns:minmax(0,1fr) max-content;gap:8px 12px}.site-header .site-search{grid-column:1/-1;grid-row:2}.teacher-leaderboard-list>li{flex-basis:min(210px,78vw)}}
