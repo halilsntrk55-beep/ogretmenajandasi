@@ -49,6 +49,7 @@ const mebCalendarItems = [
 ];
 
 const introVideoBackdrop = document.getElementById("intro-video-backdrop");
+const introVideoOpen = document.getElementById("intro-video-open");
 const introVideoClose = document.getElementById("intro-video-close");
 const introVideo = document.getElementById("intro-video");
 
@@ -59,11 +60,12 @@ function closeIntroVideo() {
 }
 
 introVideoClose?.addEventListener("click", closeIntroVideo);
-if (introVideo) {
-  introVideo.muted = false;
-  const introPlayback = introVideo.play();
-  introPlayback?.catch(() => {});
-}
+introVideoOpen?.addEventListener("click", () => {
+  introVideoBackdrop?.classList.remove("hidden");
+  if (!introVideo) return;
+  introVideo.currentTime = 0;
+  introVideo.play()?.catch(() => {});
+});
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && introVideoBackdrop && !introVideoBackdrop.classList.contains("hidden")) {
     closeIntroVideo();
@@ -264,8 +266,7 @@ async function checkAuth() {
       loadEvents();
       loadUsefulLinks();
       loadForumTopics();
-      loadLeaderboard();
-      document.querySelector('.tab-btn[data-tab="tab-notes"]')?.click();
+      document.querySelector('.tab-btn[data-tab="tab-home"]')?.click();
     }
   } catch (e) {
     localStorage.removeItem("oa_token");
@@ -280,8 +281,8 @@ function initTheme() {
   const palette = localStorage.getItem("oa_palette") || "terracotta";
   document.documentElement.dataset.theme = enabled ? "dark" : "light";
   document.documentElement.dataset.accent = palette;
-  const themeColors = { terracotta: "#654D3E", olive: "#53613A", rose: "#754547", charcoal: "#2c2826" };
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", enabled ? "#2c2826" : (themeColors[palette] || "#654D3E"));
+  const themeColors = { terracotta: "#1F3A5F", olive: "#53613A", rose: "#754547", charcoal: "#2c2826" };
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", enabled ? "#29231f" : (themeColors[palette] || "#1F3A5F"));
   document.querySelectorAll(".theme-clover-leaf").forEach((button) => {
     const choice = button.dataset.themeChoice;
     const selectedChoice = enabled ? "charcoal" : palette;
@@ -847,7 +848,29 @@ document.querySelectorAll(".theme-clover-leaf").forEach((button) => {
       localStorage.setItem("oa_palette", choice);
     }
     initTheme();
+    document.getElementById("theme-menu").hidden = true;
+    document.getElementById("theme-menu-toggle")?.setAttribute("aria-expanded", "false");
   });
+});
+
+const themeMenuToggle = document.getElementById("theme-menu-toggle");
+themeMenuToggle?.addEventListener("click", () => {
+  const menu = document.getElementById("theme-menu");
+  if (!menu) return;
+  menu.hidden = !menu.hidden;
+  themeMenuToggle.setAttribute("aria-expanded", String(!menu.hidden));
+});
+document.addEventListener("click", (event) => {
+  if (event.target.closest(".theme-menu-wrap")) return;
+  const menu = document.getElementById("theme-menu");
+  if (menu) menu.hidden = true;
+  themeMenuToggle?.setAttribute("aria-expanded", "false");
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  const menu = document.getElementById("theme-menu");
+  if (menu) menu.hidden = true;
+  themeMenuToggle?.setAttribute("aria-expanded", "false");
 });
 
 /* Keep the active choice in sync after the browser restores the page. */
@@ -1358,9 +1381,34 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     if (btn.dataset.tab === "tab-contacts") loadContacts();
     if (btn.dataset.tab === "tab-ai-contents") loadMyAIContents();
     if (btn.dataset.tab === "tab-suggestions") loadMySuggestions();
+    if (btn.dataset.tab === "tab-home") loadLeaderboard();
+    const dashboardMore = document.getElementById("dashboard-more-menu");
+    const dashboardMoreToggle = document.getElementById("dashboard-more-toggle");
+    if (dashboardMore) dashboardMore.hidden = true;
+    dashboardMoreToggle?.setAttribute("aria-expanded", "false");
     syncMobileNav(btn.dataset.tab);
     closeMobileMore();
   });
+});
+
+const dashboardMoreToggle = document.getElementById("dashboard-more-toggle");
+dashboardMoreToggle?.addEventListener("click", () => {
+  const menu = document.getElementById("dashboard-more-menu");
+  if (!menu) return;
+  menu.hidden = !menu.hidden;
+  dashboardMoreToggle.setAttribute("aria-expanded", String(!menu.hidden));
+});
+document.addEventListener("click", (event) => {
+  if (event.target.closest(".dashboard-more-wrap")) return;
+  const menu = document.getElementById("dashboard-more-menu");
+  if (menu) menu.hidden = true;
+  dashboardMoreToggle?.setAttribute("aria-expanded", "false");
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  const menu = document.getElementById("dashboard-more-menu");
+  if (menu) menu.hidden = true;
+  dashboardMoreToggle?.setAttribute("aria-expanded", "false");
 });
 
 window.printTeacherPanel = (panelId) => {
@@ -2344,14 +2392,14 @@ let activeForumTag = "";
 
 const FORUM_CATEGORIES = [
   { key: "", label: "Tümü" },
-  { key: "Ders ve Etkinlik Paylaşımı", label: "📚 Ders ve Etkinlik" },
-  { key: "Yapay Zekâ ve Teknoloji", label: "🤖 Yapay Zekâ" },
-  { key: "Öğretmenler Odası", label: "👩‍🏫 Öğretmenler Odası" },
-  { key: "Materyal Bankası", label: "📝 Materyal Bankası" },
-  { key: "Sınıf Yönetimi", label: "🏫 Sınıf Yönetimi" },
-  { key: "Branş Grupları", label: "🎯 Branş Grupları" },
-  { key: "Duyurular", label: "📢 Duyurular" },
-  { key: "Öneri ve Geliştirme Alanı", label: "💡 Öneri & Geliştirme" },
+  { key: "Ders ve Etkinlik Paylaşımı", label: "Ders ve Etkinlik" },
+  { key: "Yapay Zekâ ve Teknoloji", label: "Yapay Zekâ" },
+  { key: "Öğretmenler Odası", label: "Öğretmenler Odası" },
+  { key: "Materyal Bankası", label: "Materyal Bankası" },
+  { key: "Sınıf Yönetimi", label: "Sınıf Yönetimi" },
+  { key: "Branş Grupları", label: "Branş Grupları" },
+  { key: "Duyurular", label: "Duyurular" },
+  { key: "Öneri ve Geliştirme Alanı", label: "Öneri ve Geliştirme" },
 ];
 
 const DAILY_AI_TIPS = [
@@ -2476,7 +2524,7 @@ async function loadForumTopics() {
             ${(t.tags || "").split(/\s+/).filter(Boolean).slice(0, 3).map((tg) => `<span class="forum-tag-badge">${escapeHtml(tg.startsWith("#") ? tg : "#" + tg)}</span>`).join("")}
           </div>
           <strong class="forum-topic-title">${escapeHtml(t.title)}</strong>
-          <span class="forum-topic-meta">${escapeHtml(t.author_name)} &middot; ${escapeHtml(formatForumDate(t.created_at))} &middot; 👁️ ${t.views || 0} &middot; ❤️ ${t.likes_count || 0}</span>
+          <span class="forum-topic-meta">${escapeHtml(t.author_name)} &middot; ${escapeHtml(formatForumDate(t.created_at))} &middot; ${t.views || 0} okunma &middot; ${t.likes_count || 0} beğeni</span>
         </div>
         <span class="forum-reply-badge">${t.reply_count} yanıt</span>
       </button>
@@ -2525,7 +2573,7 @@ async function toggleTopicLike(topicId) {
       button.classList.toggle("btn-primary", result.liked);
       button.classList.toggle("btn-secondary", !result.liked);
       button.setAttribute("aria-pressed", String(result.liked));
-      button.textContent = `❤️ Beğen (${result.likes_count || 0})`;
+      button.textContent = `Beğen (${result.likes_count || 0})`;
     }
     loadForumTopics();
     showAlert(result.liked ? "Beğeniniz kaydedildi." : "Beğeniniz kaldırıldı.", "success");
@@ -2558,11 +2606,11 @@ async function openForumTopic(topicId) {
         ${(t.tags || "").split(/\s+/).filter(Boolean).map((tg) => `<span class="forum-tag-badge">${escapeHtml(tg.startsWith("#") ? tg : "#" + tg)}</span>`).join("")}
       </div>
       <h2 style="margin-top:8px;">${escapeHtml(t.title)}</h2>
-      <p class="forum-topic-meta">${escapeHtml(t.author_name)} &middot; ${escapeHtml(formatForumDate(t.created_at))} &middot; 👁️ ${t.views || 0} okunma</p>
+      <p class="forum-topic-meta">${escapeHtml(t.author_name)} &middot; ${escapeHtml(formatForumDate(t.created_at))} &middot; ${t.views || 0} okunma</p>
       <p class="forum-topic-body">${escapeHtml(t.content)}</p>
       <div style="margin-top:12px;">
         <button type="button" class="forum-topic-like-button btn ${t.liked_by_me ? "btn-primary" : "btn-secondary"} btn-sm" aria-pressed="${Boolean(t.liked_by_me)}" onclick="toggleTopicLike(${t.id})">
-          ❤️ Beğen (${t.likes_count || 0})
+          Beğen (${t.likes_count || 0})
         </button>
       </div>
     `;
@@ -2577,7 +2625,7 @@ async function openForumTopic(topicId) {
           <div class="forum-reply-header">
             <div class="forum-topic-meta">
               <strong>${escapeHtml(r.author_name)}</strong> &middot; ${escapeHtml(formatForumDate(r.created_at))}
-              ${r.is_helpful ? `<span class="forum-helpful-badge">✅ Faydalı Yanıt</span>` : ""}
+              ${r.is_helpful ? `<span class="forum-helpful-badge">Faydalı yanıt</span>` : ""}
             </div>
             ${isOwner ? `<button type="button" class="btn btn-secondary btn-sm" onclick="toggleReplyHelpful(${r.id})">${r.is_helpful ? "İşareti Kaldır" : "Faydalı İşaretle"}</button>` : ""}
           </div>
@@ -2659,7 +2707,7 @@ document.getElementById("forum-reply-form")?.addEventListener("submit", async (e
 
 loadForumHome();
 
-const mobilePrimaryTabs = new Set(["tab-notes", "tab-friends", "tab-ai-contents", "tab-profile"]);
+const mobilePrimaryTabs = new Set(["tab-home", "tab-notes", "tab-ai-contents", "tab-profile"]);
 let deferredInstallPrompt = null;
 initMobileApp();
 
@@ -2683,7 +2731,7 @@ function openMobileTab(tabId) {
 }
 
 function initMobileApp() {
-  syncMobileNav("tab-notes");
+  syncMobileNav("tab-home");
   document.querySelectorAll("[data-mobile-tab]").forEach((button) => {
     button.addEventListener("click", () => openMobileTab(button.dataset.mobileTab));
   });

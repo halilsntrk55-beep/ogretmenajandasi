@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Öğretmen Ajandası | Sınıf ve Etkinlik Yönetimi</title>
   <meta name="description" content="Öğretmenler için sınıf, öğrenci, etkinlik, takvim ve not yönetim platformu.">
-  <meta name="theme-color" content="#654D3E">
+  <meta name="theme-color" content="#1F3A5F">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -13,16 +13,16 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/logo.svg">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/styles.css?v=teacher-home-2026-12-05">
   <link rel="stylesheet" href="/css/teacher-ui-library.css">
 </head>
 <body>
   <a href="#main-content" class="skip-link">Ana içeriğe geç</a>
-  <div id="intro-video-backdrop" class="intro-video-backdrop" role="dialog" aria-modal="true" aria-labelledby="intro-video-title">
+  <div id="intro-video-backdrop" class="intro-video-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="intro-video-title">
     <section class="intro-video-modal">
       <button id="intro-video-close" class="intro-video-close" type="button" aria-label="Tanıtım videosunu kapat">×</button>
       <h2 id="intro-video-title">Öğretmen Ajandası’na Hoş Geldiniz</h2>
-      <video id="intro-video" class="intro-video-player" autoplay controls playsinline preload="auto">
+      <video id="intro-video" class="intro-video-player" controls playsinline preload="metadata">
         <source src="/intro-video.mp4" type="video/mp4">
         Tarayıcınız video oynatmayı desteklemiyor.
       </video>
@@ -41,7 +41,6 @@
     <div class="container header-inner">
       <div class="brand-wrap">
         <a href="/" class="brand"><img src="/logo.svg" alt="" aria-hidden="true"> <span>Öğretmen Ajandası</span></a>
-        <div class="brand-shortcuts"><button class="btn btn-primary tab-btn suggestion-menu-shortcut" data-tab="tab-suggestions" type="button">💡 Öneri / İstek</button><button class="btn btn-secondary tab-btn suggestion-menu-shortcut" data-tab="tab-contacts" type="button">İletişim</button><a class="btn btn-secondary mobile-app-download-shortcut" href="/downloads/ogretmen-ajandasi-android.apk" download="ogretmen-ajandasi-android.apk">📱 Mobil Uygulamayı İndir</a></div>
       </div>
       <form id="site-search-form" class="site-search" role="search">
         <label class="site-search-label" for="site-search-input">İçerik ve öğretmen ara</label>
@@ -53,11 +52,14 @@
         <button id="nav-register-btn" class="btn btn-primary hidden" type="button">Kayıt Ol</button>
         <span id="nav-user-name" class="nav-user-name hidden"></span>
         <span id="nav-moderator-badge" class="moderator-badge hidden">MODERATÖR</span>
-        <div class="theme-clover" role="group" aria-label="Site renk teması">
-          <button class="theme-clover-leaf" type="button" data-theme-choice="terracotta" aria-pressed="false">Kiremit</button>
-          <button class="theme-clover-leaf" type="button" data-theme-choice="olive" aria-pressed="false">Zeytin</button>
-          <button class="theme-clover-leaf" type="button" data-theme-choice="rose" aria-pressed="false">Gül kurusu</button>
-          <button class="theme-clover-leaf" type="button" data-theme-choice="charcoal" aria-pressed="false">Antrasit</button>
+        <div class="theme-menu-wrap">
+          <button id="theme-menu-toggle" class="btn btn-secondary" type="button" aria-expanded="false" aria-controls="theme-menu">Görünüm</button>
+          <div id="theme-menu" class="theme-menu" hidden role="group" aria-label="Site görünümü">
+            <button class="theme-clover-leaf" type="button" data-theme-choice="terracotta" aria-pressed="false">Kiremit</button>
+            <button class="theme-clover-leaf" type="button" data-theme-choice="olive" aria-pressed="false">Zeytin</button>
+            <button class="theme-clover-leaf" type="button" data-theme-choice="rose" aria-pressed="false">Gül kurusu</button>
+            <button class="theme-clover-leaf" type="button" data-theme-choice="charcoal" aria-pressed="false">Antrasit</button>
+          </div>
         </div>
         <button id="nav-logout-btn" class="btn btn-secondary hidden" type="button">Çıkış Yap</button>
       </nav>
@@ -78,6 +80,7 @@
           <li>Yapay Zekâ Ders Analizi</li>
           <li>Öğretmen Forumu</li>
         </ul>
+        <p class="landing-video-action"><button id="intro-video-open" class="btn btn-secondary" type="button">Tanıtım videosunu izle</button></p>
         <p class="android-app-download"><a class="btn btn-primary" href="/downloads/ogretmen-ajandasi-android.apk" download="ogretmen-ajandasi-android.apk">Android uygulamasını indir (APK)</a></p>
         <p class="ios-app-install-hint"><strong>iPhone / iPad:</strong> Safari’de siteyi açın, <strong>Paylaş</strong> düğmesine dokunun ve <strong>Ana Ekrana Ekle</strong>’yi seçin.</p>
       </div>
@@ -178,32 +181,50 @@
         <button class="btn btn-primary btn-sm" type="button" onclick="openTeacherMessages()">Mesajları Gör</button>
       </div>
       <nav class="nav-links dashboard-tabs" aria-label="Öğretmen paneli menüsü">
-        <button class="btn btn-secondary tab-btn" data-tab="tab-profile" type="button">Profilim</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-ai-contents" type="button">AI İçeriklerim</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-ai" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#sparkles"></use></svg> AI Analiz</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-friends" type="button">Arkadaşlarım</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-messages" type="button">Mesajlar <span id="teacher-message-badge" class="message-count-badge hidden">0</span></button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-groups" type="button">Gruplarım</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-colleagues" type="button">Zümrem</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-classes" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#users"></use></svg> Sınıflar</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-schedule" type="button">Ders Programı</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg> Etkinlikler</button>
-        <button class="btn btn-primary tab-btn" data-tab="tab-notes" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#notebook-pen"></use></svg> Takvim &amp; Notlar</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-links" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#bookmark"></use></svg> Faydalı Linkler</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-forum" type="button"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#messages-square"></use></svg> Öğretmenler Odası</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-meetings" type="button">Veli Görüşmeleri</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-home" type="button">Ana sayfa</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-notes" type="button">Takvim</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-classes" type="button">Sınıflar</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button">Etkinlikler</button>
+        <button class="btn btn-secondary tab-btn" data-tab="tab-schedule" type="button">Ders programı</button>
+        <div class="dashboard-more-wrap">
+          <button id="dashboard-more-toggle" class="btn btn-secondary" type="button" aria-expanded="false" aria-controls="dashboard-more-menu">Diğer <span aria-hidden="true">⌄</span></button>
+          <div id="dashboard-more-menu" class="dashboard-more-menu" hidden>
+            <button class="btn btn-secondary tab-btn" data-tab="tab-profile" type="button">Profilim</button>
+            <button class="btn btn-secondary tab-btn" data-tab="tab-ai-contents" type="button">AI içeriklerim</button>
+            <button class="btn btn-secondary tab-btn" data-tab="tab-ai" type="button">AI analiz</button>
+            <button class="btn btn-secondary tab-btn" data-tab="tab-friends" type="button">Arkadaşlarım</button>
+            <button class="btn btn-secondary tab-btn" data-tab="tab-messages" type="button">Mesajlar <span id="teacher-message-badge" class="message-count-badge hidden">0</span></button>
+            <button class="btn btn-secondary tab-btn" data-tab="tab-groups" type="button">Gruplarım</button>
+            <button class="btn btn-secondary tab-btn" data-tab="tab-colleagues" type="button">Zümrem</button>
+            <button class="btn btn-secondary tab-btn" data-tab="tab-links" type="button">Faydalı bağlantılar</button>
+            <button class="btn btn-secondary tab-btn" data-tab="tab-forum" type="button">Öğretmenler odası</button>
+            <button class="btn btn-secondary tab-btn" data-tab="tab-meetings" type="button">Veli görüşmeleri</button>
+            <button class="btn btn-secondary tab-btn" data-tab="tab-suggestions" type="button">Öneri / istek</button>
+            <button class="btn btn-secondary tab-btn" data-tab="tab-contacts" type="button">İletişim</button>
+          </div>
+        </div>
       </nav>
       <div class="teacher-workspace-grid">
-        <aside class="teacher-workspace-left">
-          <div class="card-white teacher-leaderboard" aria-label="Ayın öğretmenleri">
-            <div class="leaderboard-heading">
-              <div><h2>Ayın Öğretmenleri</h2><p id="leaderboard-month" class="text-secondary"></p></div>
-              <div class="leaderboard-own-score"><span>Bu ayki puanınız</span><strong id="leaderboard-own-points">0</strong></div>
-            </div>
-            <ol id="teacher-leaderboard" class="teacher-leaderboard-list"><li class="text-secondary">Sıralama yükleniyor...</li></ol>
-          </div>
-        </aside>
         <div class="teacher-workspace-center">
+      <section id="tab-home" class="tab-panel teacher-home-panel">
+        <div class="teacher-home-welcome">
+          <p class="teacher-home-eyebrow">Öğretmen Ajandası</p>
+          <h1>Ana sayfa</h1>
+          <p class="text-secondary">Takviminizi, sınıflarınızı ve öğretmen topluluğunu tek yerden yönetin.</p>
+          <div class="teacher-home-actions">
+            <button class="btn btn-primary tab-btn" data-tab="tab-notes" type="button">Takvimi aç</button>
+            <button class="btn btn-secondary tab-btn" data-tab="tab-classes" type="button">Sınıfları görüntüle</button>
+            <button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button">Etkinliklere git</button>
+          </div>
+        </div>
+        <div class="card-white teacher-leaderboard" aria-label="Ayın öğretmenleri">
+          <div class="leaderboard-heading">
+            <div><h2>Ayın öğretmenleri</h2><p id="leaderboard-month" class="text-secondary"></p></div>
+            <div class="leaderboard-own-score"><span>Bu ayki puanınız</span><strong id="leaderboard-own-points">0</strong></div>
+          </div>
+          <ol id="teacher-leaderboard" class="teacher-leaderboard-list"><li class="text-secondary">Sıralama yükleniyor…</li></ol>
+        </div>
+      </section>
       <!-- Classes Tab -->
       <div id="tab-classes" class="tab-panel grid-12 hidden">
         <div class="col-4 card">
@@ -452,14 +473,14 @@
             <div class="form-group">
               <label class="form-label" for="forum-topic-category">Kategori</label>
               <select class="form-control" id="forum-topic-category" required>
-                <option value="Ders ve Etkinlik Paylaşımı">📚 Ders ve Etkinlik Paylaşımı</option>
-                <option value="Yapay Zekâ ve Teknoloji">🤖 Yapay Zekâ ve Teknoloji</option>
-                <option value="Öğretmenler Odası">👩‍🏫 Öğretmenler Odası</option>
-                <option value="Materyal Bankası">📝 Materyal Bankası</option>
-                <option value="Sınıf Yönetimi">🏫 Sınıf Yönetimi</option>
-                <option value="Branş Grupları">🎯 Branş Grupları</option>
-                <option value="Duyurular">📢 Duyurular</option>
-                <option value="Öneri ve Geliştirme Alanı">💡 Öneri ve Geliştirme Alanı</option>
+                <option value="Ders ve Etkinlik Paylaşımı">Ders ve Etkinlik Paylaşımı</option>
+                <option value="Yapay Zekâ ve Teknoloji">Yapay Zekâ ve Teknoloji</option>
+                <option value="Öğretmenler Odası">Öğretmenler Odası</option>
+                <option value="Materyal Bankası">Materyal Bankası</option>
+                <option value="Sınıf Yönetimi">Sınıf Yönetimi</option>
+                <option value="Branş Grupları">Branş Grupları</option>
+                <option value="Duyurular">Duyurular</option>
+                <option value="Öneri ve Geliştirme Alanı">Öneri ve Geliştirme Alanı</option>
               </select>
             </div>
             <div class="form-group">
@@ -504,35 +525,35 @@
           </div>
           <div class="home-blocks-grid">
             <div class="home-block">
-              <h3>🕒 Son Açılan 10 Konu</h3>
+              <h3>Son açılan 10 konu</h3>
               <div id="home-recent-topics" class="home-block-list"></div>
             </div>
             <div class="home-block">
-              <h3>👁️ En Çok Okunan Konular</h3>
+              <h3>En çok okunan konular</h3>
               <div id="home-most-viewed" class="home-block-list"></div>
             </div>
             <div class="home-block">
-              <h3>💬 En Son Yorum Yapılanlar</h3>
+              <h3>En son yorum yapılanlar</h3>
               <div id="home-latest-replied" class="home-block-list"></div>
             </div>
             <div class="home-block">
-              <h3>🔥 Haftanın Popüler İçeriği</h3>
+              <h3>Haftanın öne çıkan içeriği</h3>
               <div id="home-weekly-popular" class="home-block-list"></div>
             </div>
             <div class="home-block">
-              <h3>🏆 Aktif Öğretmenler</h3>
+              <h3>Aktif öğretmenler</h3>
               <div id="home-active-teachers" class="home-block-list"></div>
             </div>
             <div class="home-block">
-              <h3>📅 Yaklaşan Etkinlikler</h3>
+              <h3>Yaklaşan etkinlikler</h3>
               <div id="home-upcoming-events" class="home-block-list"></div>
             </div>
             <div class="home-block home-block-ai">
-              <h3>🤖 Günün Yapay Zekâ İpucu</h3>
+              <h3>Günün yapay zekâ ipucu</h3>
               <p id="home-ai-tip" class="home-ai-tip-text"></p>
             </div>
             <div class="home-block">
-              <h3>📝 Yeni Eklenen Materyaller</h3>
+              <h3>Yeni eklenen materyaller</h3>
               <div id="home-materials" class="home-block-list"></div>
             </div>
           </div>
@@ -697,17 +718,18 @@
         </aside>
       </div>
       <nav class="mobile-tabbar" aria-label="Mobil uygulama menüsü">
-        <button class="mobile-tab" type="button" data-mobile-tab="tab-notes"><span aria-hidden="true">📅</span>Takvim</button>
-        <button class="mobile-tab" type="button" data-mobile-tab="tab-friends"><span aria-hidden="true">👥</span><span class="mobile-tab-caption">Arkadaşlarım</span></button>
-        <button class="mobile-tab" type="button" data-mobile-tab="tab-ai-contents"><span aria-hidden="true">✨</span><span class="mobile-tab-caption">AI İçeriklerim</span></button>
-        <button class="mobile-tab" type="button" data-mobile-tab="tab-profile"><span aria-hidden="true">👤</span><span class="mobile-tab-caption">Profilim</span></button>
-        <button id="mobile-more-btn" class="mobile-tab" type="button" aria-expanded="false" aria-controls="mobile-more-sheet"><span aria-hidden="true">☰</span>Menü</button>
+        <button class="mobile-tab" type="button" data-mobile-tab="tab-home"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#home"></use></svg>Ana sayfa</button>
+        <button class="mobile-tab" type="button" data-mobile-tab="tab-notes"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg>Takvim</button>
+        <button class="mobile-tab" type="button" data-mobile-tab="tab-ai-contents"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#book-open"></use></svg><span class="mobile-tab-caption">AI içeriklerim</span></button>
+        <button class="mobile-tab" type="button" data-mobile-tab="tab-profile"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#user-round"></use></svg><span class="mobile-tab-caption">Profilim</span></button>
+        <button id="mobile-more-btn" class="mobile-tab" type="button" aria-expanded="false" aria-controls="mobile-more-sheet"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#menu"></use></svg>Diğer</button>
       </nav>
       <div id="mobile-more-sheet" class="mobile-more-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="mobile-more-title">
         <button id="mobile-more-backdrop" class="mobile-more-backdrop" type="button" aria-label="Menüyü kapat"></button>
         <div class="mobile-more-panel">
           <div class="mobile-more-heading"><h2 id="mobile-more-title">Tüm bölümler</h2><button id="mobile-more-close" class="btn btn-secondary" type="button">Kapat</button></div>
           <div class="mobile-more-grid">
+            <button class="mobile-more-link" type="button" data-mobile-tab="tab-friends">Arkadaşlarım</button>
             <button class="mobile-more-link" type="button" data-mobile-tab="tab-ai">AI Analiz</button>
             <button class="mobile-more-link" type="button" data-mobile-tab="tab-messages">Mesajlar <span id="mobile-message-badge" class="message-count-badge hidden">0</span></button>
             <button class="mobile-more-link" type="button" data-mobile-tab="tab-groups">Gruplarım</button>
@@ -807,6 +829,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=mobile-menu-order-2026-12-03"></script>
+  <script src="/app.js?v=teacher-home-2026-12-05"></script>
 </body>
 </html>
