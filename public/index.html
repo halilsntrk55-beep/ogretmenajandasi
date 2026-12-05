@@ -180,37 +180,13 @@
         <span id="message-notification-text">Mesajınız var.</span>
         <button class="btn btn-primary btn-sm" type="button" onclick="openTeacherMessages()">Mesajları Gör</button>
       </div>
-      <nav class="nav-links dashboard-tabs" aria-label="Öğretmen paneli menüsü">
-        <button class="btn btn-secondary tab-btn" data-tab="tab-home" type="button">Ana sayfa</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-notes" type="button">Takvim</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button">Etkinlikler</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-schedule" type="button">Ders programı</button>
-        <div class="dashboard-more-wrap">
-          <button id="dashboard-more-toggle" class="btn btn-secondary" type="button" aria-expanded="false" aria-controls="dashboard-more-menu">Diğer <span aria-hidden="true">⌄</span></button>
-          <div id="dashboard-more-menu" class="dashboard-more-menu" hidden>
-            <section class="more-menu-group"><h3>Profilim ve çalışma alanım</h3><div class="more-menu-items">
-              <button class="btn btn-secondary tab-btn" data-tab="tab-profile" type="button">Profilim</button>
-              <button class="btn btn-secondary tab-btn" data-tab="tab-classes" type="button">Sınıflarım</button>
-              <button class="btn btn-secondary tab-btn" data-tab="tab-groups" type="button">Gruplarım</button>
-              <button class="btn btn-secondary tab-btn" data-tab="tab-colleagues" type="button">Zümrem</button>
-              <button class="btn btn-secondary tab-btn" data-tab="tab-friends" type="button">Arkadaşlarım</button>
-              <button class="btn btn-secondary tab-btn" data-tab="tab-messages" type="button">Mesajlar <span id="teacher-message-badge" class="message-count-badge hidden">0</span></button>
-            </div></section>
-            <section class="more-menu-group"><h3>Üretim araçları</h3><div class="more-menu-items">
-              <button class="btn btn-secondary tab-btn" data-tab="tab-ai-contents" type="button">AI içeriklerim</button>
-              <button class="btn btn-secondary tab-btn" data-tab="tab-ai" type="button">AI analiz</button>
-            </div></section>
-            <section class="more-menu-group"><h3>Okul ve iletişim</h3><div class="more-menu-items">
-              <button class="btn btn-secondary tab-btn" data-tab="tab-meetings" type="button">Veli görüşmeleri</button>
-              <button class="btn btn-secondary tab-btn" data-tab="tab-forum" type="button">Öğretmenler odası</button>
-              <button class="btn btn-secondary tab-btn" data-tab="tab-contacts" type="button">İletişim</button>
-            </div></section>
-            <section class="more-menu-group"><h3>Kaynaklar ve geri bildirim</h3><div class="more-menu-items">
-              <button class="btn btn-secondary tab-btn" data-tab="tab-links" type="button">Faydalı bağlantılar</button>
-              <button class="btn btn-secondary tab-btn" data-tab="tab-suggestions" type="button">Öneri / istek</button>
-            </div></section>
-          </div>
-        </div>
+      <nav class="nav-links dashboard-tabs sidebar-nav" aria-label="Öğretmen paneli menüsü">
+        <section class="sidebar-group"><h2>Genel</h2><button class="btn btn-secondary tab-btn" data-tab="tab-home" type="button"><span class="sidebar-icon">⌂</span>Ana sayfa</button></section>
+        <section class="sidebar-group"><h2>Planlama</h2><button class="btn btn-secondary tab-btn" data-tab="tab-notes" type="button"><span class="sidebar-icon">▦</span>Takvim</button><button class="btn btn-secondary tab-btn" data-tab="tab-schedule" type="button"><span class="sidebar-icon">◷</span>Ders programı</button><button class="btn btn-secondary tab-btn" data-tab="tab-classes" type="button"><span class="sidebar-icon">▤</span>Sınıflarım</button><button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button"><span class="sidebar-icon">✦</span>Etkinlikler</button></section>
+        <section class="sidebar-group"><h2>Topluluğum</h2><button class="btn btn-secondary tab-btn" data-tab="tab-groups" type="button"><span class="sidebar-icon">◉</span>Gruplarım</button><button class="btn btn-secondary tab-btn" data-tab="tab-colleagues" type="button"><span class="sidebar-icon">◎</span>Zümrem</button><button class="btn btn-secondary tab-btn" data-tab="tab-friends" type="button"><span class="sidebar-icon">♧</span>Arkadaşlarım</button><button class="btn btn-secondary tab-btn" data-tab="tab-messages" type="button"><span class="sidebar-icon">✉</span>Mesajlar <span id="teacher-message-badge" class="message-count-badge hidden">0</span></button></section>
+        <section class="sidebar-group"><h2>Üretim araçları</h2><button class="btn btn-secondary tab-btn" data-tab="tab-ai-contents" type="button"><span class="sidebar-icon">▣</span>AI içeriklerim</button><button class="btn btn-secondary tab-btn" data-tab="tab-ai" type="button"><span class="sidebar-icon">⌁</span>AI analiz</button></section>
+        <section class="sidebar-group"><h2>Okul ve destek</h2><button class="btn btn-secondary tab-btn" data-tab="tab-meetings" type="button"><span class="sidebar-icon">▧</span>Veli görüşmeleri</button><button class="btn btn-secondary tab-btn" data-tab="tab-forum" type="button"><span class="sidebar-icon">☷</span>Öğretmenler odası</button><button class="btn btn-secondary tab-btn" data-tab="tab-links" type="button"><span class="sidebar-icon">↗</span>Faydalı bağlantılar</button><button class="btn btn-secondary tab-btn" data-tab="tab-suggestions" type="button"><span class="sidebar-icon">✎</span>Öneri / istek</button><button class="btn btn-secondary tab-btn" data-tab="tab-contacts" type="button"><span class="sidebar-icon">☏</span>İletişim</button></section>
+        <section class="sidebar-group"><h2>Hesap</h2><button class="btn btn-secondary tab-btn" data-tab="tab-profile" type="button"><span class="sidebar-icon">♙</span>Profilim</button></section>
       </nav>
       <div class="teacher-workspace-grid">
         <div class="teacher-workspace-center">
@@ -748,6 +724,10 @@
             <section class="mobile-more-group"><h3>Üretim araçları</h3><div class="mobile-more-items">
               <button class="mobile-more-link" type="button" data-mobile-tab="tab-ai-contents">AI içeriklerim</button>
               <button class="mobile-more-link" type="button" data-mobile-tab="tab-ai">AI analiz</button>
+            </div></section>
+            <section class="mobile-more-group"><h3>Planlama</h3><div class="mobile-more-items">
+              <button class="mobile-more-link" type="button" data-mobile-tab="tab-schedule">Ders programı</button>
+              <button class="mobile-more-link" type="button" data-mobile-tab="tab-events">Etkinlikler</button>
             </div></section>
             <section class="mobile-more-group"><h3>Okul ve iletişim</h3><div class="mobile-more-items">
               <button class="mobile-more-link" type="button" data-mobile-tab="tab-meetings">Veli görüşmeleri</button>

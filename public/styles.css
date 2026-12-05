@@ -2283,3 +2283,17 @@ p{line-height:1.5}
   .mobile-more-panel{border-radius:12px 12px 0 0;background:var(--color-surface)}
   .mobile-more-link{min-height:48px;border-color:var(--color-divider);border-radius:6px;background:var(--color-surface);color:var(--color-primary);font:500 14px Inter,Arial,sans-serif}
 }
+
+/* Tabler-inspired teacher workspace: grouped, persistent navigation and roomy content. */
+.sidebar-nav{position:sticky;top:92px;display:flex;flex-direction:column;align-items:stretch;gap:12px;max-height:calc(100vh - 112px);overflow:auto;margin:0;padding:14px;border:1px solid var(--color-divider);border-radius:10px;background:var(--color-surface)}
+.sidebar-group{display:grid;gap:3px}
+.sidebar-group h2{margin:8px 8px 3px;color:var(--color-text-secondary);font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase}
+.sidebar-nav .tab-btn{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-height:40px;padding:0 10px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--color-text-secondary);font-size:13px;font-weight:550;text-align:left;white-space:nowrap}
+.sidebar-nav .tab-btn:hover{background:var(--color-bg);color:var(--color-text)}
+.sidebar-nav .tab-btn.btn-primary{border-color:var(--color-accent-soft);background:var(--color-accent-soft);color:var(--color-primary)}
+.sidebar-icon{display:inline-grid;place-items:center;flex:0 0 22px;width:22px;height:22px;border-radius:6px;background:var(--color-bg);color:var(--color-primary);font-size:16px;line-height:1}
+.sidebar-nav .message-count-badge{margin-left:auto}
+.teacher-workspace-grid{min-width:0}
+@media(min-width:901px){#teacher-view{grid-template-columns:232px minmax(0,1fr);align-items:start;gap:18px}#teacher-view>.alert,#teacher-view>.friend-request-notification{grid-column:1/-1}#teacher-view>.dashboard-tabs{grid-column:1}#teacher-view>.teacher-workspace-grid{grid-column:2}}
+@media(max-width:900px){#teacher-view{display:block}.sidebar-nav{display:none!important}.teacher-workspace-grid{margin-top:0}}
+@media(max-width:900px){#teacher-view:not(.hidden) .mobile-tabbar{grid-template-columns:repeat(3,minmax(0,1fr))}}

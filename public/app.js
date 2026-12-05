@@ -2707,7 +2707,7 @@ document.getElementById("forum-reply-form")?.addEventListener("submit", async (e
 
 loadForumHome();
 
-const mobilePrimaryTabs = new Set(["tab-home", "tab-notes", "tab-ai-contents", "tab-profile"]);
+const mobilePrimaryTabs = new Set(["tab-home", "tab-notes"]);
 let deferredInstallPrompt = null;
 initMobileApp();
 
