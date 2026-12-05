@@ -2485,3 +2485,74 @@ p{line-height:1.5}
 .teacher-suggestion-follow { width: 100%; }
 .teacher-suggestion-card .teacher-events-list { margin: 10px 0 0; }
 @media(max-width:700px){.site-header{padding:8px 0}.site-header .header-inner{grid-template-columns:minmax(0,1fr) max-content;gap:8px 12px}.site-header .site-search{grid-column:1/-1;grid-row:2}.teacher-leaderboard-list>li{flex-basis:min(210px,78vw)}}
+
+/* Instagram-inspired teacher workspace: icon rail, discovery stories and a calm feed. */
+html[data-theme="light"][data-accent="olive"] {
+  --color-primary:#40513a; --color-primary-dark:#2f3c2b; --color-accent:#62784e; --color-accent-dark:#4b603b;
+  --color-accent-soft:#e7edde; --color-text:#262626; --color-text-secondary:#737373; --color-bg:#f7f7f7;
+  --color-surface:#fff; --color-divider:#e5e5e5; --color-border:#dbdbdb;
+}
+.site-header { border-bottom:1px solid #e8e8e8; background:#fff; box-shadow:0 1px 5px rgb(0 0 0 / 3%); }
+.site-header .brand { font-weight:750; letter-spacing:-.02em; }
+.site-header .site-search-input-row .form-control { border-radius:10px; background:#f5f5f5; box-shadow:none; }
+#teacher-view { max-width:1500px; }
+.sidebar-nav { border-color:#ededed; border-radius:14px; background:#fff; box-shadow:0 2px 12px rgb(0 0 0 / 4%); }
+.sidebar-brand { justify-content:center; padding:6px 0 12px; }
+.sidebar-brand span, .sidebar-group > h2 { display:none; }
+.sidebar-nav .navbar-nav { gap:7px; }
+.sidebar-group { gap:5px; }
+.sidebar-nav .tab-btn { position:relative; justify-content:center; width:48px; min-height:48px; margin:0 auto; padding:0; border-radius:12px; font-size:0; }
+.sidebar-nav .tab-btn:hover { background:#f5f5f5; }
+.sidebar-nav .tab-btn.btn-primary { border-color:#f0f0f0; background:#f4f4f4; color:var(--color-text); }
+.sidebar-icon { width:23px; height:23px; flex-basis:23px; background:transparent; color:#262626; }
+.sidebar-nav .message-count-badge { position:absolute; top:2px; right:2px; display:inline-grid; min-width:17px; height:17px; place-items:center; border-radius:50%; font-size:10px; }
+.teacher-workspace-grid { min-width:0; }
+.teacher-home-panel { max-width:1120px; margin:0 auto; }
+.teacher-home-feed-grid { display:grid; grid-template-columns:minmax(0, 640px) minmax(270px, 320px); align-items:start; justify-content:center; gap:28px; }
+.teacher-home-feed-main, .teacher-home-side { display:grid; min-width:0; gap:16px; }
+.teacher-home-side { position:sticky; top:92px; }
+.teacher-home-welcome { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:22px 24px; border:1px solid #e7e7e7; border-radius:14px; background:#fff; box-shadow:0 1px 4px rgb(0 0 0 / 3%); }
+.teacher-home-eyebrow { color:var(--color-primary); font-size:11px; letter-spacing:.12em; }
+.teacher-home-welcome h1 { font-size:24px; letter-spacing:-.03em; }
+.teacher-home-actions { justify-content:flex-end; margin:0; }
+.teacher-home-actions .btn { min-height:38px; border-radius:9px; }
+.teacher-home-stories, .teacher-leaderboard, .event-countdown-card { min-width:0; height:auto; min-height:0; max-height:none; padding:18px; border:1px solid #e7e7e7; border-radius:14px; background:#fff; box-shadow:0 1px 4px rgb(0 0 0 / 3%); }
+.teacher-home-stories .section-heading-row { margin-bottom:12px; }
+.teacher-home-stories h2, .teacher-leaderboard h2, .event-countdown-card h2 { margin:0; font-size:16px; font-weight:700; }
+.teacher-home-stories .section-heading-row p, .teacher-leaderboard .leaderboard-heading p, .event-countdown-card .section-heading-row p { margin:3px 0 0; font-size:12px; }
+.teacher-story-list { display:flex; gap:15px; overflow-x:auto; padding:2px 1px 6px; scrollbar-width:thin; }
+.teacher-story { display:grid; flex:0 0 68px; justify-items:center; gap:5px; padding:0; border:0; background:transparent; color:var(--color-text); font-size:11px; cursor:pointer; }
+.teacher-story > span:last-child { width:68px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.teacher-story-ring { display:grid; width:62px; height:62px; place-items:center; border-radius:50%; background:conic-gradient(#f9ce34,#ee2a7b,#8b43bd,#f9ce34); }
+.teacher-story-avatar { width:54px; height:54px; flex-basis:54px; border:2px solid #fff; }
+.teacher-story:hover .teacher-story-ring, .teacher-story:focus-visible .teacher-story-ring { transform:scale(1.05); }
+.teacher-leaderboard { position:static; }
+.leaderboard-heading { align-items:flex-start; }
+.teacher-leaderboard-list { display:grid; flex:0 1 auto; max-height:520px; gap:12px; overflow-y:auto; margin:16px 0 0; padding:0; list-style:none; }
+.teacher-leaderboard-list > li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; padding:0; border:0; background:transparent; }
+.teacher-suggestion-profile { display:flex; min-width:0; min-height:0; flex-direction:row; justify-content:flex-start; gap:10px; text-align:left; }
+.teacher-suggestion-profile .teacher-avatar { width:42px; height:42px; flex:0 0 42px; }
+.teacher-suggestion-profile > span { display:grid; min-width:0; gap:2px; }
+.teacher-suggestion-profile strong { max-width:100%; font-size:13px; }
+.teacher-suggestion-profile small { display:block; min-height:0; max-width:100%; overflow:hidden; color:var(--color-text-secondary); font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
+.teacher-suggestion-follow { padding:5px 0; border:0; background:transparent; color:#4c6c9a; font-size:12px; font-weight:700; white-space:nowrap; cursor:pointer; }
+.teacher-suggestion-follow.is-following { color:var(--color-text-secondary); }
+.teacher-suggestion-card .teacher-events-list { grid-column:1/-1; margin:0; }
+.event-countdown-card { display:grid; gap:8px; overflow:visible; }
+.event-countdown-card .section-heading-row { margin-bottom:0; }
+.event-countdown-viewport { max-height:370px; overflow-y:auto; }
+.event-countdown-track { display:grid; gap:0; animation:none; }
+.event-countdown-track:hover { animation-play-state:running; }
+.event-countdown-item { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 12px; padding:12px 2px; border-bottom:1px solid #ededed; }
+.event-countdown-name { color:var(--color-text); font-size:14px; font-weight:600; }
+.event-countdown-date { grid-column:1; font-size:12px; }
+.event-countdown-time { grid-column:2; grid-row:1/3; align-self:center; color:var(--color-text-secondary); font-size:11px; }
+.event-countdown-source { margin-top:2px; }
+.event-countdown-source a { color:var(--color-text-secondary); }
+.teacher-home-panel .btn, .teacher-workspace-center .btn { border-radius:9px; }
+.teacher-workspace-center .card, .teacher-workspace-center .card-white { border-color:#e7e7e7; border-radius:14px; background:#fff; box-shadow:0 1px 4px rgb(0 0 0 / 3%); }
+.teacher-workspace-center .form-control { border-color:#dbdbdb; border-radius:9px; box-shadow:none; }
+@media(min-width:901px){#teacher-view{grid-template-columns:68px minmax(0,1fr);gap:24px}#teacher-view>.dashboard-tabs{grid-column:1;width:68px;padding:9px 5px}#teacher-view>.teacher-workspace-grid{grid-column:2}}
+@media(max-width:1100px) and (min-width:901px){.teacher-home-feed-grid{grid-template-columns:minmax(0,1fr) 270px;gap:18px}.teacher-home-welcome{align-items:flex-start;flex-direction:column}.teacher-home-actions{justify-content:flex-start}}
+@media(max-width:900px){.teacher-home-feed-grid{grid-template-columns:minmax(0,1fr);gap:12px}.teacher-home-feed-main{grid-row:1}.teacher-home-side{position:static;grid-row:2}.teacher-leaderboard-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}.teacher-home-welcome{align-items:flex-start;flex-direction:column}.teacher-home-actions{justify-content:flex-start}}
+@media(max-width:600px){.teacher-home-panel{gap:12px}.teacher-home-feed-grid{gap:12px}.teacher-home-welcome,.teacher-home-stories,.teacher-leaderboard,.event-countdown-card{padding:14px;border-radius:12px}.teacher-home-actions{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.teacher-home-actions .btn{width:100%;padding:0 7px;font-size:12px}.teacher-leaderboard-list{grid-template-columns:1fr}.teacher-story-list{gap:12px}.event-countdown-viewport{max-height:310px}}

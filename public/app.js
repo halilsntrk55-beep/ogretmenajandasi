@@ -1119,23 +1119,32 @@ function updateLimitBanner() {
 
 async function loadLeaderboard() {
   const data = await api("/api/leaderboard");
-  document.getElementById("leaderboard-month").textContent = "Sizin için önerilenler";
+  document.getElementById("leaderboard-month").textContent = "Öğretmenleri keşfet";
   const list = document.getElementById("teacher-leaderboard");
+  const storyList = document.getElementById("teacher-story-list");
+  const greeting = document.getElementById("teacher-home-greeting");
+  if (greeting && state.user?.name) greeting.textContent = `Merhaba, ${state.user.name.trim().split(/\s+/)[0]}`;
   if (!data.teachers.length) {
     list.innerHTML = "<li class='text-secondary'>Şu anda önerilebilecek başka öğretmen yok.</li>";
+    storyList.innerHTML = "<p class='text-secondary'>Yeni öğretmenler katıldıkça burada görünecek.</p>";
     return;
   }
-  list.innerHTML = data.teachers.map((teacher) => {
+  storyList.innerHTML = data.teachers.slice(0, 12).map((teacher) => `
+    <button class="teacher-story" type="button" title="${escapeHtml(teacher.name)} profilini aç" onclick="openTeacherProfile(${teacher.id})">
+      <span class="teacher-story-ring">${teacherAvatarMarkup(teacher, "teacher-story-avatar")}</span>
+      <span>${escapeHtml(teacher.name.split(/\s+/)[0])}</span>
+    </button>
+  `).join("");
+  list.innerHTML = data.teachers.slice(0, 7).map((teacher) => {
     const isFollowing = Boolean(teacher.is_following);
     const teacherDetails = [teacher.specialty, teacher.institution].filter((value) => String(value || "").trim()).map(escapeHtml).join(" · ") || "Branş ve görev yeri eklenmemiş";
     return `
       <li class="teacher-suggestion-card">
         <button class="teacher-suggestion-profile" type="button" title="${escapeHtml(teacher.name)} profilini aç" onclick="openTeacherProfile(${teacher.id})">
           ${teacherAvatarMarkup(teacher, "leaderboard-avatar")}
-          <strong>${escapeHtml(teacher.name)}</strong>
-          <small>${teacherDetails}</small>
+          <span><strong>${escapeHtml(teacher.name)}</strong><small>${teacherDetails}</small></span>
         </button>
-        <button class="btn ${isFollowing ? "btn-secondary" : "btn-primary"} btn-sm teacher-suggestion-follow" type="button" onclick="toggleTeacherFollow(${teacher.id}, ${isFollowing})">${isFollowing ? "Takip ediliyor" : "Takip et"}</button>
+        <button class="teacher-suggestion-follow ${isFollowing ? "is-following" : ""}" type="button" onclick="toggleTeacherFollow(${teacher.id}, ${isFollowing})">${isFollowing ? "Takip ediliyor" : "Takip et"}</button>
         <div id="teacher-events-${teacher.id}" class="teacher-events-list hidden"></div>
         <div id="teacher-ai-contents-${teacher.id}" class="teacher-events-list hidden"></div>
       </li>
@@ -1359,6 +1368,14 @@ function showForumSection(section) {
 
 document.querySelectorAll(".forum-section-btn").forEach((button) => {
   button.addEventListener("click", () => showForumSection(button.dataset.forumSection));
+});
+
+document.querySelectorAll(".sidebar-nav .tab-btn").forEach((button) => {
+  const labelSource = button.cloneNode(true);
+  labelSource.querySelectorAll("svg, .message-count-badge").forEach((item) => item.remove());
+  const label = labelSource.textContent.trim().replace(/\s+/g, " ");
+  button.title = label;
+  button.setAttribute("aria-label", label);
 });
 
 // Tabs
@@ -2650,7 +2667,7 @@ function renderUpcomingEventTicker() {
       <span class="event-countdown-time" data-event-target="${event.timestamp}" data-event-date="${escapeHtml(event.date)}"></span>
     </div>`;
   }).join("");
-  track.innerHTML = items + items;
+  track.innerHTML = items;
   updateEventCountdowns();
 }
 

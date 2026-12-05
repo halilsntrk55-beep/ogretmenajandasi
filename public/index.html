@@ -24,7 +24,7 @@
   <link rel="icon" type="image/svg+xml" href="/logo.svg">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=agenda-calendar-sync-2026-12-05">
+  <link rel="stylesheet" href="/styles.css?v=instagram-home-2026-12-05">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.1/dist/css/tabler.min.css">
   <link rel="stylesheet" href="/css/tabler-app.css?v=3">
 </head>
@@ -193,32 +193,31 @@
       <div class="teacher-workspace-grid">
         <div class="teacher-workspace-center">
       <section id="tab-home" class="tab-panel teacher-home-panel">
-        <div class="teacher-home-welcome">
-          <p class="teacher-home-eyebrow">Öğretmen Ajandası</p>
-          <h1>Ana sayfa</h1>
-          <p class="text-secondary">Takviminizi, sınıflarınızı ve öğretmen topluluğunu tek yerden yönetin.</p>
-          <div class="teacher-home-actions">
-            <button class="btn btn-primary tab-btn" data-tab="tab-notes" type="button">Takvimi aç</button>
-            <button class="btn btn-secondary tab-btn" data-tab="tab-classes" type="button">Sınıfları görüntüle</button>
-            <button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button">Etkinliklere git</button>
-          </div>
-        </div>
-        <div class="teacher-home-summary-grid">
-          <div class="card-white teacher-leaderboard" aria-label="Önerilen öğretmenler">
-            <div class="leaderboard-heading">
-              <div><h2>Öğretmenler</h2><p id="leaderboard-month" class="text-secondary">Sizin için önerilenler</p></div>
+        <div class="teacher-home-feed-grid">
+          <div class="teacher-home-feed-main">
+            <div class="teacher-home-welcome">
+              <div><p class="teacher-home-eyebrow">ÖĞRETMEN AJANDASI</p><h1 id="teacher-home-greeting">Öğretmen çalışma alanınız</h1><p class="text-secondary">Derslerinizi planlayın, öğretmenlerle bağlantıda kalın.</p></div>
+              <div class="teacher-home-actions">
+                <button class="btn btn-primary tab-btn" data-tab="tab-notes" type="button">Takvim</button>
+                <button class="btn btn-secondary tab-btn" data-tab="tab-classes" type="button">Sınıflarım</button>
+                <button class="btn btn-secondary tab-btn" data-tab="tab-agenda" type="button">Ajandam</button>
+              </div>
             </div>
-            <ul id="teacher-leaderboard" class="teacher-leaderboard-list"><li class="text-secondary">Öğretmenler yükleniyor…</li></ul>
+            <section class="card-white teacher-home-stories" aria-label="Öğretmenler">
+              <div class="section-heading-row"><div><h2>Öğretmenler</h2><p class="text-secondary">Öğretmen profillerini keşfet</p></div></div>
+              <div id="teacher-story-list" class="teacher-story-list"><span class="text-secondary">Öneriler yükleniyor…</span></div>
+            </section>
+            <aside id="event-countdown" class="card-white event-countdown-card" aria-label="Yaklaşan etkinlik akışı">
+              <div class="section-heading-row"><div><h2>Yaklaşanlar</h2><p class="text-secondary">Takvim ve Ajandam kayıtları</p></div><button class="btn btn-secondary btn-sm tab-btn" data-tab="tab-notes" type="button">Takvimi aç →</button></div>
+              <div class="event-countdown-viewport"><div id="event-countdown-track" class="event-countdown-track"></div></div>
+              <p class="event-countdown-source">Resmî tarihler: <a href="https://www.meb.gov.tr/2026-2027-egitim-ogretim-yili-takvimi-aciklandi/haber/41057/tr" target="_blank" rel="noopener noreferrer">MEB</a> · <a href="https://tubitak.gov.tr/tr/duyuru/2204-lise-ogrencileri-arastirma-projeleri-yarismasi-ve-2204-b-ortaokul-ogrencileri-arastirma-projeleri-yarismasi-2027-yili-cagrilari-yayinlandi" target="_blank" rel="noopener noreferrer">TÜBİTAK</a></p>
+            </aside>
           </div>
-          <aside id="event-countdown" class="card-white event-countdown-card" aria-label="Yaklaşan etkinlik geri sayımı">
-            <h2>Yaklaşan etkinlikler</h2>
-            <div class="event-countdown-viewport"><div id="event-countdown-track" class="event-countdown-track"></div></div>
-            <p class="event-countdown-source">
-              2027 takvimi: <a href="https://vakithesaplama.diyanet.gov.tr/icerik.php?icerik=154" target="_blank" rel="noopener noreferrer">Diyanet</a> ·
-              <a href="https://dhmi.gov.tr/AIPDocuments/LT_GEN_2_1_en.pdf" target="_blank" rel="noopener noreferrer">DHMİ</a> ·
-              <a href="https://www.meb.gov.tr/2026-2027-egitim-ogretim-yili-takvimi-aciklandi/haber/41057/tr" target="_blank" rel="noopener noreferrer">MEB</a> ·
-              <a href="https://tubitak.gov.tr/tr/duyuru/2204-lise-ogrencileri-arastirma-projeleri-yarismasi-ve-2204-b-ortaokul-ogrencileri-arastirma-projeleri-yarismasi-2027-yili-cagrilari-yayinlandi" target="_blank" rel="noopener noreferrer">TÜBİTAK</a>
-            </p>
+          <aside class="teacher-home-side">
+            <div class="card-white teacher-leaderboard" aria-label="Senin için önerilen öğretmenler">
+              <div class="leaderboard-heading"><div><h2>Senin için önerilenler</h2><p id="leaderboard-month" class="text-secondary">Öğretmenleri keşfet</p></div></div>
+              <ul id="teacher-leaderboard" class="teacher-leaderboard-list"><li class="text-secondary">Öğretmenler yükleniyor…</li></ul>
+            </div>
           </aside>
         </div>
       </section>
@@ -919,6 +918,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=agenda-calendar-sync-2026-12-05"></script>
+  <script src="/app.js?v=instagram-home-2026-12-05"></script>
 </body>
 </html>
