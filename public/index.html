@@ -241,6 +241,28 @@
       </section>
       <!-- Classes Tab -->
       <div id="tab-classes" class="tab-panel grid-12 hidden">
+        <nav class="classes-subnav col-12" aria-label="Sınıf menüsü">
+          <button type="button" class="active" data-classes-view="overview">Genel Bakış</button>
+          <button type="button" data-classes-view="manage">Sınıflarım</button>
+          <button type="button" data-classes-view="attendance-report">Devamsızlık Raporu</button>
+        </nav>
+        <section id="classes-overview-view" class="col-12 classes-subview">
+          <div class="classes-welcome card-white"><div><p class="text-secondary">ÖĞRETMEN ÇALIŞMA ALANI</p><h2>Genel Bakış</h2><p id="classes-welcome-line">Sınıflarınızı, öğrencilerinizi ve haftalık ders yükünüzü tek ekrandan takip edin.</p></div><button class="btn btn-secondary" type="button" data-classes-go="schedule">Ders programına git →</button></div>
+          <div class="classes-stat-grid">
+            <button type="button" class="classes-stat-card" data-classes-view="manage"><strong id="overview-class-count">0</strong><span>Sınıf / grup</span></button>
+            <button type="button" class="classes-stat-card" data-classes-view="manage"><strong id="overview-student-count">0</strong><span>Sınıf öğrencisi kaydı</span></button>
+            <button type="button" class="classes-stat-card" data-classes-go="schedule"><strong id="overview-weekly-hours">0</strong><span>Haftalık ders saati</span></button>
+            <button type="button" class="classes-stat-card" data-classes-go="schedule"><strong id="overview-annual-hours">0</strong><span>Yıllık plan saati</span></button>
+          </div>
+          <section class="card-white overview-classes"><div class="section-heading-row"><h2>Sınıflarım</h2><button type="button" class="btn btn-secondary btn-sm" data-classes-view="manage">Tüm sınıflar →</button></div><div id="overview-classes-list" class="overview-class-grid"></div></section>
+          <section class="card-white overview-attendance"><div class="section-heading-row"><div><h2>Devamsızlık özeti</h2><p class="text-secondary">Yalnızca kaydedilmiş yoklamalar gösterilir.</p></div><button type="button" class="btn btn-secondary btn-sm" data-classes-view="attendance-report">Devamsızlık raporuna git →</button></div><div id="overview-attendance-summary" class="overview-attendance-summary"></div></section>
+        </section>
+        <section id="attendance-report-view" class="col-12 classes-subview card-white hidden">
+          <div class="section-heading-row"><div><p class="text-secondary">ÖĞRETMEN ÇALIŞMA ALANI</p><h2>Devamsızlık Raporu</h2></div><label class="report-class-filter">Sınıf<select id="attendance-report-class" class="form-control"></select></label></div>
+          <p class="text-secondary">Yalnızca kaydedilmiş yoklamalar sayılır. Gelmediği her kayıt, bir yoklama yapılan gün olarak gösterilir.</p>
+          <div class="table-wrap"><table class="attendance-report-table"><thead><tr><th>Sınıf</th><th>Öğrenci</th><th>Geldiği gün</th><th>Gelmediği gün</th><th>İzinli gün</th></tr></thead><tbody id="attendance-report-rows"></tbody></table></div>
+        </section>
+        <div id="classes-manage-view" class="col-12 classes-subview grid-12 hidden">
         <details id="excel-import-panel" class="col-12 card-white excel-import-panel">
           <summary><span><strong>Excel’den sınıf ve öğrenci aktar</strong><small>Dosyadaki sınıfları ve öğrencileri veritabanına ekleyin</small></span><span class="excel-import-chevron" aria-hidden="true">⌄</span></summary>
           <div class="excel-import-content">
@@ -310,6 +332,7 @@
             <div id="homework-list"></div>
           </div>
         </section>
+        </div>
       </div>
 
       <div id="tab-schedule" class="tab-panel hidden">
