@@ -1440,7 +1440,7 @@ async function loadClasses() {
   eSelect.innerHTML = `<option value="">Seçiniz</option>` + sSelect.innerHTML;
   const managementSelect = document.getElementById("student-management-class");
   const previousManagementClass = String(state.selectedManagementClassId || managementSelect.value || "");
-  managementSelect.innerHTML = data.classes.length ? data.classes.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}${c.grade ? ` (${escapeHtml(c.grade)})` : ""}</option>`).join("") : '<option value="">Önce sınıf oluşturun</option>';
+  managementSelect.innerHTML = data.classes.length ? data.classes.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("") : '<option value="">Önce sınıf oluşturun</option>';
   state.selectedManagementClassId = data.classes.some((c) => String(c.id) === previousManagementClass) ? previousManagementClass : String(data.classes[0]?.id || "");
   managementSelect.value = state.selectedManagementClassId;
   renderStudentManagement();
@@ -1462,7 +1462,7 @@ async function loadClasses() {
       <article class="card class-list-card">
         <div class="class-list-card-heading">
           <button class="class-open-button" type="button" data-class-open="${c.id}" aria-expanded="${Number(state.selectedClassDetailId) === Number(c.id)}">
-            <span><strong>${escapeHtml(c.name)} ${c.grade ? `(${escapeHtml(c.grade)})` : ""}</strong><small>${studs.length} öğrenci · Sınıf ayrıntılarını aç</small></span><span aria-hidden="true">›</span>
+            <span><strong>${escapeHtml(c.name)}</strong><small>${c.grade ? `${escapeHtml(c.grade)} · ` : ""}${studs.length} öğrenci · Sınıf ayrıntılarını aç</small></span><span aria-hidden="true">›</span>
           </button>
           <div class="class-card-actions"><button class="btn btn-secondary" type="button" onclick="editClass(${c.id})">Düzenle</button><button class="btn btn-danger" type="button" onclick="deleteClass(${c.id})">Sınıfı Sil</button></div>
         </div>
@@ -1485,7 +1485,7 @@ function renderStudentManagement() {
   if (!select || !body) return;
   const classId = Number(select.value || state.selectedManagementClassId);
   const students = state.students.filter((student) => Number(student.class_id) === classId);
-  body.innerHTML = students.length ? students.map((student) => `<tr><td><strong>${escapeHtml(student.name)}</strong><small>${student.student_number ? `Okul no: ${escapeHtml(student.student_number)}` : ""}</small></td><td><select class="form-control student-target-class" data-target-for="${student.id}" aria-label="${escapeHtml(student.name)} için hedef sınıf"><option value="">Sınıf seç...</option>${state.classes.filter((item) => Number(item.id) !== Number(student.class_id)).map((item) => `<option value="${item.id}">${escapeHtml(item.name)}${item.grade ? ` (${escapeHtml(item.grade)})` : ""}</option>`).join("")}</select></td><td><div class="student-management-actions"><button class="btn btn-secondary btn-sm" type="button" data-student-move="${student.id}">Taşı</button><button class="btn btn-danger btn-sm" type="button" data-student-delete="${student.id}">Sınıftan sil</button></div></td></tr>`).join("") : '<tr><td colspan="3" class="text-secondary">Bu sınıfta öğrenci bulunmuyor.</td></tr>';
+  body.innerHTML = students.length ? students.map((student) => `<tr><td><strong>${escapeHtml(student.name)}</strong><small>${student.student_number ? `Okul no: ${escapeHtml(student.student_number)}` : ""}</small></td><td><select class="form-control student-target-class" data-target-for="${student.id}" aria-label="${escapeHtml(student.name)} için hedef sınıf"><option value="">Sınıf seç...</option>${state.classes.filter((item) => Number(item.id) !== Number(student.class_id)).map((item) => `<option value="${item.id}">${escapeHtml(item.name)}</option>`).join("")}</select></td><td><div class="student-management-actions"><button class="btn btn-secondary btn-sm" type="button" data-student-move="${student.id}">Taşı</button><button class="btn btn-danger btn-sm" type="button" data-student-delete="${student.id}">Sınıftan sil</button></div></td></tr>`).join("") : '<tr><td colspan="3" class="text-secondary">Bu sınıfta öğrenci bulunmuyor.</td></tr>';
   document.getElementById("student-management-count").textContent = `${students.length} aktif öğrenci. Taşıma işlemi öğrencinin önceki yoklama kayıtlarını korur.`;
 }
 
@@ -2344,8 +2344,17 @@ scheduleExcelFileInput.addEventListener("change", async () => {
 async function saveSchedule(rows, academicYear) {
   const result = await api("/api/weekly-program", "PUT", { rows, academic_year: academicYear });
   state.weeklyProgramRows = rows;
+  await loadClasses();
   renderClassesOverview();
   return result;
+}
+
+function scheduleClassSyncMessage(result) {
+  const updated = Number(result.classes_updated) || 0;
+  const created = Number(result.classes_created) || 0;
+  return updated || created
+    ? `${updated} mevcut sınıf adı güncellendi, ${created} yeni sınıf/grup oluşturuldu.`
+    : "Sınıf/grup adları zaten güncel.";
 }
 
 scheduleExcelImportButton.addEventListener("click", async () => {
@@ -2353,9 +2362,9 @@ scheduleExcelImportButton.addEventListener("click", async () => {
   scheduleExcelImportButton.disabled = true;
   scheduleExcelStatus.textContent = "Ders programı kaydediliyor…";
   try {
-    await saveSchedule(pendingScheduleImport, document.getElementById("schedule-academic-year").value.trim());
+    const result = await saveSchedule(pendingScheduleImport, document.getElementById("schedule-academic-year").value.trim());
     renderSchedule(pendingScheduleImport);
-    scheduleExcelStatus.textContent = "Ders programı Excel dosyasından kaydedildi.";
+    scheduleExcelStatus.textContent = `Ders programı kaydedildi; ${scheduleClassSyncMessage(result)}`;
     scheduleExcelStatus.className = "text-secondary excel-import-status success";
     pendingScheduleImport = null;
     scheduleExcelFileInput.value = "";
@@ -2400,8 +2409,8 @@ async function loadSchedule() {
 document.getElementById("schedule-save-btn").addEventListener("click", async () => {
   const rows = readScheduleRows();
   try {
-    await saveSchedule(rows, document.getElementById("schedule-academic-year").value.trim());
-    showAlert("Haftalık ders programınız kaydedildi.", "success");
+    const result = await saveSchedule(rows, document.getElementById("schedule-academic-year").value.trim());
+    showAlert(`Haftalık ders programı kaydedildi. ${scheduleClassSyncMessage(result)}`, "success");
   } catch (error) {
     showAlert(error.message, "error");
   }

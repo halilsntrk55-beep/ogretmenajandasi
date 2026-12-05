@@ -2967,6 +2967,61 @@ class AppHandler(BaseHTTPRequestHandler):
                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                         (sess["user_id"], *row, order, datetime.now().isoformat()),
                     )
+                def class_key(value):
+                    return re.sub(r"[^0-9a-zğüşöçıİĞÜŞÖÇ]+", "", str(value or "").casefold())
+                def class_base(value):
+                    base = re.sub(r"\s*\([^)]*\)\s*$", "", str(value or "")).strip()
+                    base = re.sub(r"\s+[A-Za-zÇĞİÖŞÜçğıöşü]{1,2}$", "", base).strip()
+                    return class_key(base)
+                group_names = []
+                seen_group_keys = set()
+                for row in normalized_rows:
+                    group_name = row[1]
+                    group_name_key = class_key(group_name)
+                    if group_name and group_name_key not in seen_group_keys:
+                        seen_group_keys.add(group_name_key)
+                        group_names.append(group_name)
+                class_rows = [dict(row) for row in conn.execute(
+                    "SELECT id, name, grade FROM classes WHERE teacher_id = ? ORDER BY id",
+                    (sess["user_id"],),
+                ).fetchall()]
+                matched = {}
+                used_class_ids = set()
+                for group_name in group_names:
+                    exact = [item for item in class_rows if class_key(item["name"]) == class_key(group_name) and item["id"] not in used_class_ids]
+                    if exact:
+                        matched[group_name] = exact[0]
+                        used_class_ids.add(exact[0]["id"])
+                pending_groups = [name for name in group_names if name not in matched]
+                groups_by_base = {}
+                classes_by_base = {}
+                for group_name in pending_groups:
+                    groups_by_base.setdefault(class_base(group_name), []).append(group_name)
+                for item in class_rows:
+                    if item["id"] not in used_class_ids:
+                        classes_by_base.setdefault(class_base(item["name"]), []).append(item)
+                for base, names in groups_by_base.items():
+                    candidates = classes_by_base.get(base, [])
+                    if base and len(names) == 1 and len(candidates) == 1:
+                        matched[names[0]] = candidates[0]
+                        used_class_ids.add(candidates[0]["id"])
+                classes_updated = 0
+                classes_created = 0
+                for group_name in group_names:
+                    existing = matched.get(group_name)
+                    if existing:
+                        if existing["name"] != group_name:
+                            conn.execute(
+                                "UPDATE classes SET name = ? WHERE id = ? AND teacher_id = ?",
+                                (group_name, existing["id"], sess["user_id"]),
+                            )
+                            classes_updated += 1
+                    else:
+                        conn.execute(
+                            "INSERT INTO classes (teacher_id, name, grade, created_at) VALUES (?, ?, '', ?) RETURNING id",
+                            (sess["user_id"], group_name, datetime.now().isoformat()),
+                        )
+                        classes_created += 1
                 conn.execute(
                     """INSERT INTO weekly_program_settings (teacher_id, academic_year, updated_at)
                        VALUES (?, ?, ?) ON CONFLICT (teacher_id)
@@ -2979,7 +3034,11 @@ class AppHandler(BaseHTTPRequestHandler):
                 conn.close()
                 return self.send_json(500, {"error": "Ders programı kaydedilemedi."})
             conn.close()
-            return self.send_json(200, {"message": "Haftalık ders programı kaydedildi."})
+            return self.send_json(200, {
+                "message": "Haftalık ders programı kaydedildi.",
+                "classes_updated": classes_updated,
+                "classes_created": classes_created,
+            })
 
         if path == "/api/schedule":
             if not sess or sess["role"] != "teacher":
