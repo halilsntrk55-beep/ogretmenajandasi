@@ -1787,10 +1787,21 @@ document.getElementById("excel-template-download").addEventListener("click", asy
   try { XLSX = await loadSheetJs(); }
   catch (error) { excelStatus.textContent = error.message; excelStatus.className = "text-secondary excel-import-status error"; return; }
   const workbook = XLSX.utils.book_new();
-  const data = XLSX.utils.aoa_to_sheet([["Sınıf Adı", "Kademe / Şube", "Öğrenci Adı Soyadı", "Okul Numarası"]]);
+  const data = XLSX.utils.aoa_to_sheet([
+    ["Sınıf Adı", "Kademe / Şube", "Öğrenci Adı Soyadı", "Okul Numarası"],
+    ["4-A", "4. Sınıf / A Şubesi", "Ayşe Yılmaz", "0001"],
+    ["", "", "Mehmet Demir", "0002"],
+    ["5-B", "5. Sınıf / B Şubesi", "Zeynep Kaya", "0001"],
+  ]);
   data["!cols"] = [{ wch: 22 }, { wch: 18 }, { wch: 28 }, { wch: 18 }];
   XLSX.utils.book_append_sheet(workbook, data, "Öğrenciler");
-  const guide = XLSX.utils.aoa_to_sheet([["Kullanım"], ["Her öğrenci için ayrı bir satır ekleyin."], ["Aynı sınıftaki sonraki öğrencilerde Sınıf Adı ve Kademe / Şube hücrelerini boş bırakabilirsiniz."], ["Sınıfı öğrencisiz oluşturmak için yalnızca Sınıf Adı ve isteğe bağlı Kademe / Şube yazın."]]);
+  const guide = XLSX.utils.aoa_to_sheet([
+    ["Kullanım"],
+    ["Öğrenciler sayfasındaki örnek satırları kendi sınıf ve öğrenci bilgilerinizle değiştirin veya altına yeni satırlar ekleyin."],
+    ["Her öğrenci için ayrı bir satır kullanın. Aynı sınıftaki sonraki öğrencilerde Sınıf Adı ve Kademe / Şube hücrelerini boş bırakabilirsiniz."],
+    ["Okul numaraları metin olarak tutulur; baştaki sıfırları koruyabilirsiniz."],
+    ["Sınıfı öğrencisiz oluşturmak için yalnızca Sınıf Adı ve isteğe bağlı Kademe / Şube yazın."],
+  ]);
   guide["!cols"] = [{ wch: 100 }];
   XLSX.utils.book_append_sheet(workbook, guide, "Kullanım");
   XLSX.writeFile(workbook, "ogretmen-ajandasi-sinif-sablonu.xlsx");
