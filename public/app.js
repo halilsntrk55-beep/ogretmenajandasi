@@ -1612,6 +1612,7 @@ async function renderClassDetail(classId) {
       return `<div class="class-attendance-row" data-attendance-row data-student-id="${student.id}" data-status="${status}"><strong>${escapeHtml(student.name)}</strong><div class="attendance-choice-group"><button type="button" class="attendance-choice ${status === "present" ? "active present" : ""}" data-attendance-choice="present" aria-pressed="${status === "present"}">Geldi</button><button type="button" class="attendance-choice ${status === "absent" ? "active absent" : ""}" data-attendance-choice="absent" aria-pressed="${status === "absent"}">Gelmedi</button><button type="button" class="attendance-choice ${status === "excused" ? "active excused" : ""}" data-attendance-choice="excused" aria-pressed="${status === "excused"}">İzinli</button></div></div>`;
     }).join("") || "<p class='text-secondary'>Bu sınıfa henüz öğrenci eklenmedi.</p>"}</div>
     <div class="class-detail-save-row"><span class="text-secondary">${students.length} öğrenci · Seçili tarih için</span><button class="btn btn-primary" type="button" data-attendance-save ${students.length ? "" : "disabled"}>Yoklamayı Kaydet</button></div>
+    <details class="class-history-details class-transfer-details"><summary>Öğrenciyi başka sınıfa taşı</summary><form class="class-student-transfer-form"><label class="form-group"><span class="form-label">Taşınacak öğrenci</span><select class="form-control" name="student_id" required>${students.map((student) => `<option value="${student.id}">${escapeHtml(student.name)}</option>`).join("")}</select></label><label class="form-group"><span class="form-label">Hedef sınıf</span><select class="form-control" name="class_id" required>${state.classes.filter((item) => Number(item.id) !== Number(classId)).map((item) => `<option value="${item.id}">${escapeHtml(item.name)}</option>`).join("")}</select></label><button class="btn btn-secondary" type="submit" ${!students.length || state.classes.length < 2 ? "disabled" : ""}>Öğrenciyi Taşı</button></form><p class="text-secondary">Taşınan öğrencinin yoklama geçmişi korunur. Diğer öğrenciler ve sınıf kaydı yerinde kalır.</p></details>
     <details class="class-history-details"><summary>Yoklama geçmişi (${data.attendance_history.length} kayıt)</summary><div class="table-wrap"><table><thead><tr><th>Tarih</th><th>Öğrenci</th><th>Durum</th></tr></thead><tbody>${data.attendance_history.map((record) => `<tr><td>${escapeHtml(record.attendance_date)}</td><td>${escapeHtml(record.student_name)}</td><td>${({ present: "Geldi", absent: "Gelmedi", excused: "İzinli" })[record.status] || ""}</td></tr>`).join("") || '<tr><td colspan="3" class="text-secondary">Henüz yoklama geçmişi bulunmuyor.</td></tr>'}</tbody></table></div></details>
     <details class="class-history-details"><summary>Öğrenci listesini yönet</summary><div class="class-detail-roster">${students.map((student) => `<div class="class-student-row"><div><strong>${escapeHtml(student.name)}</strong><small>Okul no: ${escapeHtml(student.student_number || "-")}</small></div><div class="class-student-actions"><select class="form-control" aria-label="${escapeHtml(student.name)} öğrencisini başka sınıfa taşı" onchange="moveStudent(${student.id}, this.value)">${state.classes.map((item) => `<option value="${item.id}" ${Number(item.id) === Number(classId) ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}</select><button class="btn btn-danger btn-sm" type="button" onclick="deleteStudent(${student.id})">Sil</button></div></div>`).join("") || "<p class='text-secondary'>Bu sınıfta öğrenci yok.</p>"}</div></details>`;
 }
@@ -1669,6 +1670,14 @@ document.getElementById("class-detail-panel").addEventListener("click", async (e
 document.getElementById("class-detail-panel").addEventListener("change", async (event) => {
   const dateInput = event.target.closest("[data-detail-date]");
   if (dateInput) { document.getElementById("tracking-date").value = dateInput.value; await renderClassDetail(state.selectedClassDetailId); return; }
+});
+
+document.getElementById("class-detail-panel").addEventListener("submit", async (event) => {
+  const form = event.target.closest(".class-student-transfer-form");
+  if (!form) return;
+  event.preventDefault();
+  const values = new FormData(form);
+  await moveStudent(Number(values.get("student_id")), Number(values.get("class_id")));
 });
 
 async function loadClassTracking() {
