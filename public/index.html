@@ -183,24 +183,32 @@
       <nav class="nav-links dashboard-tabs" aria-label="Öğretmen paneli menüsü">
         <button class="btn btn-secondary tab-btn" data-tab="tab-home" type="button">Ana sayfa</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-notes" type="button">Takvim</button>
-        <button class="btn btn-secondary tab-btn" data-tab="tab-classes" type="button">Sınıflar</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button">Etkinlikler</button>
         <button class="btn btn-secondary tab-btn" data-tab="tab-schedule" type="button">Ders programı</button>
         <div class="dashboard-more-wrap">
           <button id="dashboard-more-toggle" class="btn btn-secondary" type="button" aria-expanded="false" aria-controls="dashboard-more-menu">Diğer <span aria-hidden="true">⌄</span></button>
           <div id="dashboard-more-menu" class="dashboard-more-menu" hidden>
-            <button class="btn btn-secondary tab-btn" data-tab="tab-profile" type="button">Profilim</button>
-            <button class="btn btn-secondary tab-btn" data-tab="tab-ai-contents" type="button">AI içeriklerim</button>
-            <button class="btn btn-secondary tab-btn" data-tab="tab-ai" type="button">AI analiz</button>
-            <button class="btn btn-secondary tab-btn" data-tab="tab-friends" type="button">Arkadaşlarım</button>
-            <button class="btn btn-secondary tab-btn" data-tab="tab-messages" type="button">Mesajlar <span id="teacher-message-badge" class="message-count-badge hidden">0</span></button>
-            <button class="btn btn-secondary tab-btn" data-tab="tab-groups" type="button">Gruplarım</button>
-            <button class="btn btn-secondary tab-btn" data-tab="tab-colleagues" type="button">Zümrem</button>
-            <button class="btn btn-secondary tab-btn" data-tab="tab-links" type="button">Faydalı bağlantılar</button>
-            <button class="btn btn-secondary tab-btn" data-tab="tab-forum" type="button">Öğretmenler odası</button>
-            <button class="btn btn-secondary tab-btn" data-tab="tab-meetings" type="button">Veli görüşmeleri</button>
-            <button class="btn btn-secondary tab-btn" data-tab="tab-suggestions" type="button">Öneri / istek</button>
-            <button class="btn btn-secondary tab-btn" data-tab="tab-contacts" type="button">İletişim</button>
+            <section class="more-menu-group"><h3>Profilim ve çalışma alanım</h3><div class="more-menu-items">
+              <button class="btn btn-secondary tab-btn" data-tab="tab-profile" type="button">Profilim</button>
+              <button class="btn btn-secondary tab-btn" data-tab="tab-classes" type="button">Sınıflarım</button>
+              <button class="btn btn-secondary tab-btn" data-tab="tab-groups" type="button">Gruplarım</button>
+              <button class="btn btn-secondary tab-btn" data-tab="tab-colleagues" type="button">Zümrem</button>
+              <button class="btn btn-secondary tab-btn" data-tab="tab-friends" type="button">Arkadaşlarım</button>
+              <button class="btn btn-secondary tab-btn" data-tab="tab-messages" type="button">Mesajlar <span id="teacher-message-badge" class="message-count-badge hidden">0</span></button>
+            </div></section>
+            <section class="more-menu-group"><h3>Üretim araçları</h3><div class="more-menu-items">
+              <button class="btn btn-secondary tab-btn" data-tab="tab-ai-contents" type="button">AI içeriklerim</button>
+              <button class="btn btn-secondary tab-btn" data-tab="tab-ai" type="button">AI analiz</button>
+            </div></section>
+            <section class="more-menu-group"><h3>Okul ve iletişim</h3><div class="more-menu-items">
+              <button class="btn btn-secondary tab-btn" data-tab="tab-meetings" type="button">Veli görüşmeleri</button>
+              <button class="btn btn-secondary tab-btn" data-tab="tab-forum" type="button">Öğretmenler odası</button>
+              <button class="btn btn-secondary tab-btn" data-tab="tab-contacts" type="button">İletişim</button>
+            </div></section>
+            <section class="more-menu-group"><h3>Kaynaklar ve geri bildirim</h3><div class="more-menu-items">
+              <button class="btn btn-secondary tab-btn" data-tab="tab-links" type="button">Faydalı bağlantılar</button>
+              <button class="btn btn-secondary tab-btn" data-tab="tab-suggestions" type="button">Öneri / istek</button>
+            </div></section>
           </div>
         </div>
       </nav>
@@ -722,8 +730,6 @@
       <nav class="mobile-tabbar" aria-label="Mobil uygulama menüsü">
         <button class="mobile-tab" type="button" data-mobile-tab="tab-home"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#home"></use></svg>Ana sayfa</button>
         <button class="mobile-tab" type="button" data-mobile-tab="tab-notes"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg>Takvim</button>
-        <button class="mobile-tab" type="button" data-mobile-tab="tab-ai-contents"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#book-open"></use></svg><span class="mobile-tab-caption">AI içeriklerim</span></button>
-        <button class="mobile-tab" type="button" data-mobile-tab="tab-profile"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#user-round"></use></svg><span class="mobile-tab-caption">Profilim</span></button>
         <button id="mobile-more-btn" class="mobile-tab" type="button" aria-expanded="false" aria-controls="mobile-more-sheet"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#menu"></use></svg>Diğer</button>
       </nav>
       <div id="mobile-more-sheet" class="mobile-more-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="mobile-more-title">
@@ -731,19 +737,27 @@
         <div class="mobile-more-panel">
           <div class="mobile-more-heading"><h2 id="mobile-more-title">Tüm bölümler</h2><button id="mobile-more-close" class="btn btn-secondary" type="button">Kapat</button></div>
           <div class="mobile-more-grid">
-            <button class="mobile-more-link" type="button" data-mobile-tab="tab-friends">Arkadaşlarım</button>
-            <button class="mobile-more-link" type="button" data-mobile-tab="tab-ai">AI Analiz</button>
-            <button class="mobile-more-link" type="button" data-mobile-tab="tab-messages">Mesajlar <span id="mobile-message-badge" class="message-count-badge hidden">0</span></button>
-            <button class="mobile-more-link" type="button" data-mobile-tab="tab-groups">Gruplarım</button>
-            <button class="mobile-more-link" type="button" data-mobile-tab="tab-colleagues">Zümrem</button>
-            <button class="mobile-more-link" type="button" data-mobile-tab="tab-classes">Sınıflar</button>
-            <button class="mobile-more-link" type="button" data-mobile-tab="tab-schedule">Ders Programı</button>
-            <button class="mobile-more-link" type="button" data-mobile-tab="tab-events">Etkinlikler</button>
-            <button class="mobile-more-link" type="button" data-mobile-tab="tab-links">Faydalı Linkler</button>
-            <button class="mobile-more-link" type="button" data-mobile-tab="tab-forum">Öğretmenler Odası</button>
-            <button class="mobile-more-link" type="button" data-mobile-tab="tab-meetings">Veli Görüşmeleri</button>
-            <button class="mobile-more-link" type="button" data-mobile-tab="tab-suggestions">Öneri / İstek</button>
-            <button class="mobile-more-link" type="button" data-mobile-tab="tab-contacts">İletişim</button>
+            <section class="mobile-more-group"><h3>Profilim ve çalışma alanım</h3><div class="mobile-more-items">
+              <button class="mobile-more-link" type="button" data-mobile-tab="tab-profile">Profilim</button>
+              <button class="mobile-more-link" type="button" data-mobile-tab="tab-classes">Sınıflarım</button>
+              <button class="mobile-more-link" type="button" data-mobile-tab="tab-groups">Gruplarım</button>
+              <button class="mobile-more-link" type="button" data-mobile-tab="tab-colleagues">Zümrem</button>
+              <button class="mobile-more-link" type="button" data-mobile-tab="tab-friends">Arkadaşlarım</button>
+              <button class="mobile-more-link" type="button" data-mobile-tab="tab-messages">Mesajlar <span id="mobile-message-badge" class="message-count-badge hidden">0</span></button>
+            </div></section>
+            <section class="mobile-more-group"><h3>Üretim araçları</h3><div class="mobile-more-items">
+              <button class="mobile-more-link" type="button" data-mobile-tab="tab-ai-contents">AI içeriklerim</button>
+              <button class="mobile-more-link" type="button" data-mobile-tab="tab-ai">AI analiz</button>
+            </div></section>
+            <section class="mobile-more-group"><h3>Okul ve iletişim</h3><div class="mobile-more-items">
+              <button class="mobile-more-link" type="button" data-mobile-tab="tab-meetings">Veli görüşmeleri</button>
+              <button class="mobile-more-link" type="button" data-mobile-tab="tab-forum">Öğretmenler odası</button>
+              <button class="mobile-more-link" type="button" data-mobile-tab="tab-contacts">İletişim</button>
+            </div></section>
+            <section class="mobile-more-group"><h3>Kaynaklar ve geri bildirim</h3><div class="mobile-more-items">
+              <button class="mobile-more-link" type="button" data-mobile-tab="tab-links">Faydalı bağlantılar</button>
+              <button class="mobile-more-link" type="button" data-mobile-tab="tab-suggestions">Öneri / İstek</button>
+            </div></section>
           </div>
           <button id="mobile-install-btn" class="btn btn-primary hidden" type="button">Uygulamayı ana ekrana yükle</button>
           <p id="mobile-install-ios" class="text-secondary hidden">Safari’de Paylaş düğmesine, ardından Ana Ekrana Ekle’ye dokunun.</p>
