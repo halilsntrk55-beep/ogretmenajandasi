@@ -74,8 +74,8 @@ body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-s
 .teacher-workspace-center .card,
 .teacher-workspace-center .card-white {
   border: 1px solid transparent;
-  background: linear-gradient(#fff,#fff) padding-box,linear-gradient(135deg,#d6e7cb 0%,#d9d5f3 48%,#f3d9d1 100%) border-box;
-  box-shadow: 0 7px 22px rgb(78 66 102 / 6%);
+  background: linear-gradient(#fff,#fff) padding-box,linear-gradient(125deg,#e3eddc 0%,#e8e3f3 55%,#f3e5df 100%) border-box;
+  box-shadow: 0 5px 18px rgb(78 66 102 / 4%);
 }
 .teacher-workspace-center .tab-panel > h1,
 .teacher-workspace-center .tab-panel > h2,
@@ -95,6 +95,17 @@ body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-s
 .dashboard-tabs .tab-btn.btn-secondary,
 .classes-subnav button:not(.active) { border-color:#e5dfef; background:linear-gradient(135deg,#fff,#f8f6fc); color:#4f5c49; }
 .sidebar-nav .tab-btn.btn-primary { border-color:#cddbbc; background:linear-gradient(115deg,#eaf2df,#f2effb); color:#40513a; }
+.sidebar-nav { border-color:transparent; background:linear-gradient(#fff,#fff) padding-box,linear-gradient(135deg,#e3eddc,#e8e3f3 58%,#f3e5df) border-box; }
+.sidebar-nav .nav-link {
+  border:1px solid transparent;
+  background:linear-gradient(#fff,#fff) padding-box,linear-gradient(120deg,#edf3e9,#f0edf7 58%,#f7eee9) border-box;
+}
+.sidebar-nav .nav-link:hover { background:linear-gradient(#fbfcfa,#fbfaff) padding-box,linear-gradient(120deg,#dce9d3,#e2daf2 58%,#f0ddd4) border-box; }
+.sidebar-nav .nav-link.btn-primary { background:linear-gradient(110deg,#f1f6eb,#f4f1fa) padding-box,linear-gradient(120deg,#cfdfc2,#d8cfeb 58%,#eed9cf) border-box; box-shadow:inset 3px 0 #81966a; }
+.classes-subnav button:not(.active) { border-color:transparent; background:linear-gradient(#fff,#fff) padding-box,linear-gradient(120deg,#e7efe2,#eae5f4 58%,#f4e8e2) border-box; }
+.classes-subnav button.active { border:1px solid transparent; background:linear-gradient(135deg,#eaf2df,#f2effb) padding-box,linear-gradient(120deg,#c9d9ba,#d7cbed 58%,#eed9cf) border-box; }
+.mobile-more-link { border-color:transparent; background:linear-gradient(#fff,#fff) padding-box,linear-gradient(120deg,#e3eddc,#e8e3f3 58%,#f3e5df) border-box; }
+.mobile-more-link:hover, .mobile-more-link.is-active { background:linear-gradient(#fafcf8,#faf9fd) padding-box,linear-gradient(120deg,#d2e1c7,#d9d0eb 58%,#efdcd2) border-box; }
 .teacher-profile-dialog {
   border:2px solid transparent;
   border-radius:20px;
