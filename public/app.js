@@ -1412,6 +1412,7 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.classList.add("btn-primary");
     document.querySelectorAll(".tab-panel").forEach((p) => p.classList.add("hidden"));
     document.getElementById(btn.dataset.tab).classList.remove("hidden");
+    if (btn.dataset.tab === "tab-classes") switchClassesView("overview");
     if (btn.dataset.tab === "tab-forum") showForumSection("community");
     if (btn.dataset.tab === "tab-colleagues") loadTeacherColleagues(state.selectedTeacherSpecialty);
     if (btn.dataset.tab === "tab-groups") loadTeacherGroups();
@@ -1496,6 +1497,9 @@ async function loadClasses() {
       </article>
     `;
   }).join("");
+  list.querySelectorAll(".class-list-card").forEach((card) => {
+    card.addEventListener("click", handleClassCardClick);
+  });
   if (state.selectedClassDetailId && !data.classes.some((item) => Number(item.id) === Number(state.selectedClassDetailId))) state.selectedClassDetailId = null;
   if (state.selectedClassDetailId) await renderClassDetail(state.selectedClassDetailId);
   if (data.classes.length) loadClassTracking();
@@ -1651,9 +1655,9 @@ async function renderClassDetail(classId) {
     <div class="class-detail-edit-tools hidden"><details class="class-history-details"><summary>Öğrenci listesini yönet</summary><div class="class-detail-roster">${students.map((student) => `<div class="class-student-row"><div><strong>${escapeHtml(student.name)}</strong><small>Okul no: ${escapeHtml(student.student_number || "-")}</small></div><div class="class-student-actions"><select class="form-control" aria-label="${escapeHtml(student.name)} öğrencisini başka sınıfa taşı" onchange="moveStudent(${student.id}, this.value)">${state.classes.map((item) => `<option value="${item.id}" ${Number(item.id) === Number(classId) ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}</select><button class="btn btn-danger btn-sm" type="button" onclick="deleteStudent(${student.id})">Sil</button></div></div>`).join("") || "<p class='text-secondary'>Bu sınıfta öğrenci yok.</p>"}</div></details></div>`;
 }
 
-document.getElementById("classes-list").addEventListener("click", async (event) => {
-  const card = event.target.closest(".class-list-card");
-  if (!card || event.target.closest(".class-detail-panel, .class-card-actions")) return;
+async function handleClassCardClick(event) {
+  const card = event.currentTarget;
+  if (event.target.closest(".class-detail-panel, .class-card-actions")) return;
   const button = event.target.closest("[data-class-open]") || card.querySelector("[data-class-open]");
   if (!button) return;
   const classId = Number(button.dataset.classOpen);
@@ -1661,7 +1665,7 @@ document.getElementById("classes-list").addEventListener("click", async (event) 
   if (state.selectedClassDetailId) document.getElementById("tracking-class").value = String(classId);
   document.querySelectorAll("[data-class-open]").forEach((item) => item.setAttribute("aria-expanded", String(Number(item.dataset.classOpen) === Number(state.selectedClassDetailId))));
   await renderClassDetail(state.selectedClassDetailId);
-});
+}
 
 document.getElementById("class-detail-panel").addEventListener("click", async (event) => {
   const retry = event.target.closest("[data-class-detail-retry]");
