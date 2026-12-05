@@ -768,6 +768,11 @@ textarea.form-control {
 .teacher-agenda-category-subtitle, .teacher-agenda-category-notes { margin: 4px 0; color: var(--color-text-secondary); }
 .teacher-agenda-category-tools { display: flex; flex-wrap: wrap; gap: 8px; }
 .teacher-agenda-category-add { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0; }
+.teacher-agenda-category-date-summary { display: grid; gap: 6px; margin: 2px 0 8px; padding: 10px 12px; border-left: 3px solid var(--color-accent); border-radius: 6px; background: var(--color-bg); }
+.teacher-agenda-category-date-summary > strong { color: var(--color-primary); font-size: 13px; }
+.teacher-agenda-category-date-summary ul { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.teacher-agenda-category-date-summary li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.teacher-agenda-category-date-summary time { color: var(--color-text-secondary); white-space: nowrap; }
 .teacher-agenda-scope-label { grid-column: 1 / -1; margin: 0; padding: 8px 10px; border-radius: 8px; color: var(--color-text-secondary); background: var(--color-background, #f3f5f7); }
 .teacher-agenda-category .teacher-agenda-category { margin-top: 4px; }
 .teacher-agenda-category .teacher-agenda-category-content { padding-left: 20px; }
@@ -1209,6 +1214,7 @@ main {
 .calendar-day-tag i, .calendar-legend-dot { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--color-accent); }
 .meb-tag i, .calendar-legend-dot.meb { background: #94743e; }
 .event-tag i, .calendar-legend-dot.event { background: var(--color-primary); }
+.agenda-tag i, .calendar-legend-dot.agenda { background: #7b61a8; }
 .note-tag i, .calendar-legend-dot.note { background: #63764b; }
 .calendar-day-more { padding-left: 11px; color: var(--color-text-secondary); }
 .notes-calendar-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; color: var(--color-text-secondary); font-size: 12px; }
