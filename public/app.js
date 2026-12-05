@@ -1470,17 +1470,20 @@ async function renderClassDetail(classId) {
   const panel = document.getElementById("class-detail-panel");
   const classInfo = state.classes.find((item) => Number(item.id) === Number(classId));
   if (!classInfo) { panel.classList.add("hidden"); panel.innerHTML = ""; return; }
+  const card = [...document.querySelectorAll("[data-class-open]")].find((item) => Number(item.dataset.classOpen) === Number(classId))?.closest(".class-list-card");
+  if (card && panel.parentElement !== card) card.append(panel);
   panel.classList.remove("hidden");
   panel.innerHTML = "<p class='text-secondary'>Sınıf bilgileri yükleniyor…</p>";
   const dateValue = document.getElementById("tracking-date").value;
   const data = await api(`/api/class-tracking?class_id=${classId}&date=${dateValue}`);
   const students = state.students.filter((item) => Number(item.class_id) === Number(classId));
-  panel.innerHTML = `<div class="class-detail-heading"><div><p class="text-secondary">SINIF AYRINTILARI</p><h3>${escapeHtml(classInfo.name)} ${classInfo.grade ? `· ${escapeHtml(classInfo.grade)}` : ""}</h3></div><button class="btn btn-secondary btn-sm" type="button" data-class-close>Kapat</button></div>
-    <div class="class-detail-tabs" role="tablist"><button type="button" class="active" data-detail-tab="students">Öğrenciler (${students.length})</button><button type="button" data-detail-tab="attendance">Yoklama</button><button type="button" data-detail-tab="history">Geçmiş (${data.attendance_history.length})</button><button type="button" data-detail-tab="homework">Ödev / Performans (${data.homework.length})</button></div>
-    <section class="class-detail-section" data-detail-section="students"><div class="class-detail-roster">${students.map((student) => `<div class="class-student-row"><div><strong>${escapeHtml(student.name)}</strong><small>Okul no: ${escapeHtml(student.student_number || "-")}</small></div><div class="class-student-actions"><select class="form-control" aria-label="${escapeHtml(student.name)} öğrencisini başka sınıfa taşı" data-move-student="${student.id}">${state.classes.map((c) => `<option value="${c.id}" ${Number(c.id) === Number(classId) ? "selected" : ""}>${escapeHtml(c.name)}</option>`).join("")}</select><button class="btn btn-danger btn-sm" type="button" onclick="deleteStudent(${student.id})">Sil</button></div></div>`).join("") || "<p class='text-secondary'>Bu sınıfa henüz öğrenci eklenmedi.</p>"}</div></section>
-    <section class="class-detail-section hidden" data-detail-section="attendance"><div class="class-detail-section-heading"><div><h4>Yoklama listesi</h4><p class="text-secondary">Yoklama tarihi üstteki takip alanından seçilir.</p></div><input class="form-control" type="date" data-detail-date value="${escapeHtml(dateValue)}" aria-label="Yoklama tarihi"></div><div class="class-detail-attendance">${data.students.map((student) => `<label class="class-attendance-row"><span>${escapeHtml(student.name)}</span><select class="form-control attendance-status" data-student-id="${student.id}" aria-label="${escapeHtml(student.name)} yoklama durumu"><option value="" ${!data.attendance[student.id] ? "selected" : ""}>İşaretlenmedi</option><option value="present" ${data.attendance[student.id] === "present" ? "selected" : ""}>Geldi</option><option value="absent" ${data.attendance[student.id] === "absent" ? "selected" : ""}>Gelmedi</option><option value="excused" ${data.attendance[student.id] === "excused" ? "selected" : ""}>İzinli</option></select></label>`).join("") || "<p class='text-secondary'>Yoklama için öğrenci ekleyin.</p>"}</div></section>
-    <section class="class-detail-section hidden" data-detail-section="history"><div class="table-wrap"><table><thead><tr><th>Tarih</th><th>Öğrenci</th><th>Durum</th></tr></thead><tbody>${data.attendance_history.map((record) => `<tr><td>${escapeHtml(record.attendance_date)}</td><td>${escapeHtml(record.student_name)}</td><td>${({ present: "Geldi", absent: "Gelmedi", excused: "İzinli" })[record.status] || "İşaretlenmedi"}</td></tr>`).join("") || '<tr><td colspan="3" class="text-secondary">Henüz yoklama geçmişi bulunmuyor.</td></tr>'}</tbody></table></div></section>
-    <section class="class-detail-section hidden" data-detail-section="homework"><form class="class-homework-form tracking-controls"><div class="form-group"><label class="form-label">Ödev / Performans adı</label><input class="form-control" name="title" maxlength="160" required></div><div class="form-group"><label class="form-label">Teslim tarihi</label><input class="form-control" name="due_date" type="date" required></div><button class="btn btn-primary" type="submit">Ödev Ekle</button></form><div class="class-detail-homework">${data.homework.map((work) => `<article class="homework-item"><h4>${escapeHtml(work.title)} <small class="text-secondary">· ${escapeHtml(work.due_date)}</small></h4><div class="homework-student-list">${data.students.map((student) => `<label class="checkbox-row"><input type="checkbox" class="homework-check" data-assignment-id="${work.id}" data-student-id="${student.id}" ${data.homework_checks[`${work.id}-${student.id}`] ? "checked" : ""}><span>${escapeHtml(student.name)}</span></label>`).join("")}</div></article>`).join("") || "<p class='text-secondary'>Bu sınıf için henüz ödev eklenmedi.</p>"}</div></section>`;
+  panel.innerHTML = `<div class="class-detail-heading"><div><p class="text-secondary">SINIF YOKLAMASI</p><h3>${escapeHtml(classInfo.name)} ${classInfo.grade ? `· ${escapeHtml(classInfo.grade)}` : ""}</h3></div><label class="class-detail-date">Yoklama tarihi<input class="form-control" type="date" data-detail-date value="${escapeHtml(dateValue)}" aria-label="Yoklama tarihi"></label><button class="btn btn-secondary btn-sm" type="button" data-class-close>Kapat</button></div>
+    <div class="class-detail-attendance">${students.map((student) => {
+      const status = data.attendance[student.id] || "";
+      return `<div class="class-attendance-row" data-attendance-row data-student-id="${student.id}" data-status="${status}"><strong>${escapeHtml(student.name)}</strong><div class="attendance-choice-group"><button type="button" class="attendance-choice ${status === "present" ? "active present" : ""}" data-attendance-choice="present" aria-pressed="${status === "present"}">Geldi</button><button type="button" class="attendance-choice ${status === "absent" ? "active absent" : ""}" data-attendance-choice="absent" aria-pressed="${status === "absent"}">Gelmedi</button><button type="button" class="attendance-choice ${status === "excused" ? "active excused" : ""}" data-attendance-choice="excused" aria-pressed="${status === "excused"}">İzinli</button></div></div>`;
+    }).join("") || "<p class='text-secondary'>Bu sınıfa henüz öğrenci eklenmedi.</p>"}</div>
+    <div class="class-detail-save-row"><span class="text-secondary">${students.length} öğrenci · Seçili tarih için</span><button class="btn btn-primary" type="button" data-attendance-save ${students.length ? "" : "disabled"}>Yoklamayı Kaydet</button></div>
+    <details class="class-history-details"><summary>Yoklama geçmişi (${data.attendance_history.length} kayıt)</summary><div class="table-wrap"><table><thead><tr><th>Tarih</th><th>Öğrenci</th><th>Durum</th></tr></thead><tbody>${data.attendance_history.map((record) => `<tr><td>${escapeHtml(record.attendance_date)}</td><td>${escapeHtml(record.student_name)}</td><td>${({ present: "Geldi", absent: "Gelmedi", excused: "İzinli" })[record.status] || ""}</td></tr>`).join("") || '<tr><td colspan="3" class="text-secondary">Henüz yoklama geçmişi bulunmuyor.</td></tr>'}</tbody></table></div></details>`;
 }
 
 document.getElementById("classes-list").addEventListener("click", async (event) => {
@@ -1500,36 +1503,41 @@ document.getElementById("class-detail-panel").addEventListener("click", async (e
     document.querySelectorAll("[data-detail-tab]").forEach((item) => item.classList.toggle("active", item === tab));
     document.querySelectorAll("[data-detail-section]").forEach((item) => item.classList.toggle("hidden", item.dataset.detailSection !== tab.dataset.detailTab));
   }
+  const choice = event.target.closest("[data-attendance-choice]");
+  if (choice) {
+    const row = choice.closest("[data-attendance-row]");
+    row.dataset.status = choice.dataset.attendanceChoice;
+    row.querySelectorAll("[data-attendance-choice]").forEach((item) => {
+      const active = item === choice;
+      item.classList.toggle("active", active);
+      item.classList.toggle("present", active && item.dataset.attendanceChoice === "present");
+      item.classList.toggle("absent", active && item.dataset.attendanceChoice === "absent");
+      item.classList.toggle("excused", active && item.dataset.attendanceChoice === "excused");
+      item.setAttribute("aria-pressed", String(active));
+    });
+    return;
+  }
+  if (event.target.closest("[data-attendance-save]")) {
+    const rows = [...document.querySelectorAll("#class-detail-panel [data-attendance-row]")];
+    if (rows.some((row) => !row.dataset.status)) { showAlert("Kaydetmeden önce her öğrenci için yoklama durumu seçin.", "error"); return; }
+    const saveButton = event.target.closest("[data-attendance-save]");
+    saveButton.disabled = true;
+    try {
+      const result = await api("/api/attendance/bulk", "POST", {
+        class_id: Number(state.selectedClassDetailId),
+        date: document.getElementById("class-detail-panel").querySelector("[data-detail-date]").value,
+        records: rows.map((row) => ({ student_id: Number(row.dataset.studentId), status: row.dataset.status })),
+      });
+      document.getElementById("tracking-date").value = document.getElementById("class-detail-panel").querySelector("[data-detail-date]").value;
+      await renderClassDetail(state.selectedClassDetailId);
+      showAlert(`${result.saved} öğrencinin yoklaması kaydedildi.`, "success");
+    } catch (error) { saveButton.disabled = false; showAlert(error.message, "error"); }
+  }
 });
 
 document.getElementById("class-detail-panel").addEventListener("change", async (event) => {
   const dateInput = event.target.closest("[data-detail-date]");
-  const move = event.target.closest("[data-move-student]");
   if (dateInput) { document.getElementById("tracking-date").value = dateInput.value; await renderClassDetail(state.selectedClassDetailId); return; }
-  if (move) { await moveStudent(Number(move.dataset.moveStudent), move.value); return; }
-  const status = event.target.closest(".attendance-status");
-  const check = event.target.closest(".homework-check");
-  try {
-    if (status && status.value) {
-      await api("/api/attendance", "POST", { student_id: Number(status.dataset.studentId), date: document.getElementById("tracking-date").value, status: status.value });
-      showAlert("Yoklama kaydedildi.", "success");
-    } else if (check) {
-      await api("/api/homework-check", "POST", { assignment_id: Number(check.dataset.assignmentId), student_id: Number(check.dataset.studentId), completed: check.checked });
-      showAlert("Ödev durumu kaydedildi.", "success");
-    }
-  } catch (error) { showAlert(error.message, "error"); if (check) check.checked = !check.checked; }
-});
-
-document.getElementById("class-detail-panel").addEventListener("submit", async (event) => {
-  const form = event.target.closest(".class-homework-form");
-  if (!form) return;
-  event.preventDefault();
-  const values = new FormData(form);
-  try {
-    await api("/api/homework", "POST", { class_id: Number(state.selectedClassDetailId), title: values.get("title"), due_date: values.get("due_date") });
-    await renderClassDetail(state.selectedClassDetailId);
-    showAlert("Ödev eklendi.", "success");
-  } catch (error) { showAlert(error.message, "error"); }
 });
 
 async function loadClassTracking() {

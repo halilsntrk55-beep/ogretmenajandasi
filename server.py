@@ -2194,6 +2194,50 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.close()
             return self.send_json(200, {"message": "Yoklama kaydedildi."})
 
+        if path == "/api/attendance/bulk":
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            try:
+                class_id = int(data.get("class_id"))
+                attendance_date = (data.get("date") or "").strip()
+                date.fromisoformat(attendance_date)
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "Sınıf veya yoklama tarihi geçersiz."})
+            records = data.get("records")
+            if not isinstance(records, list) or len(records) > 2000:
+                return self.send_json(400, {"error": "Yoklama öğrenci listesi geçersiz."})
+            if any(not isinstance(item, dict) or item.get("status") not in ("present", "absent", "excused") for item in records):
+                return self.send_json(400, {"error": "Her öğrenci için geçerli yoklama durumu seçin."})
+            try:
+                student_ids = [int(item.get("student_id")) for item in records]
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "Yoklama öğrenci listesi geçersiz."})
+            if len(set(student_ids)) != len(student_ids):
+                return self.send_json(400, {"error": "Yoklama listesinde yinelenen öğrenci var."})
+            conn = get_db()
+            class_row = conn.execute("SELECT id FROM classes WHERE id = ? AND teacher_id = ?", (class_id, sess["user_id"])).fetchone()
+            if not class_row:
+                conn.close()
+                return self.send_json(404, {"error": "Sınıf bulunamadı."})
+            if student_ids:
+                placeholders = ",".join("?" for _ in student_ids)
+                valid_rows = conn.execute(
+                    f"SELECT id FROM students WHERE teacher_id = ? AND class_id = ? AND id IN ({placeholders})",
+                    (sess["user_id"], class_id, *student_ids),
+                ).fetchall()
+                if len(valid_rows) != len(student_ids):
+                    conn.close()
+                    return self.send_json(400, {"error": "Yoklama listesinde bu sınıfa ait olmayan öğrenci var."})
+            now = datetime.now().isoformat()
+            for item in records:
+                conn.execute(
+                    "INSERT INTO attendance_records (teacher_id, student_id, attendance_date, status, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (student_id, attendance_date) DO UPDATE SET status = EXCLUDED.status, updated_at = EXCLUDED.updated_at",
+                    (sess["user_id"], int(item["student_id"]), attendance_date, item["status"], now),
+                )
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Sınıf yoklaması kaydedildi.", "saved": len(records)})
+
         if path == "/api/homework":
             if sess["role"] != "teacher":
                 return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
