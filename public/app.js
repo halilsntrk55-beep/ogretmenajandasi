@@ -37,6 +37,10 @@ const state = {
   selectedTeacherSpecialty: null,
   teacherColleagueRequestSeq: 0,
   teacherColleaguePoll: null,
+  apiPendingCount: 0,
+  apiSlowTimer: null,
+  apiSlowAlertShown: false,
+  globalAlertTimer: null,
   teacherProfileCalendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   teacherProfileCalendarEvents: [],
 };
@@ -106,39 +110,62 @@ function teacherAvatarMarkup(teacher, extraClass = "") {
 
 function showAlert(msg, type = "success") {
   const el = document.getElementById("global-alert");
+  if (state.globalAlertTimer) clearTimeout(state.globalAlertTimer);
   el.textContent = msg;
   el.className = `alert alert-${type}`;
   el.classList.remove("hidden");
-  setTimeout(() => el.classList.add("hidden"), 6000);
+  state.globalAlertTimer = setTimeout(() => {
+    el.classList.add("hidden");
+    state.globalAlertTimer = null;
+  }, 6000);
 }
 
 async function api(path, method = "GET", body = null) {
-  const headers = { "Content-Type": "application/json" };
-  if (state.token) headers["Authorization"] = `Bearer ${state.token}`;
-  if (state.csrf && method !== "GET") headers["X-CSRF-Token"] = state.csrf;
-
-  const res = await fetch(path, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : null,
-  });
-  const contentType = res.headers.get("content-type") || "";
-  if (!contentType.toLowerCase().includes("application/json")) {
-    const responseText = (await res.text()).trim();
-    const detail = responseText.replace(/\s+/g, " ").slice(0, 180);
-    throw new Error(
-      `Sunucu JSON yerine farklı bir yanıt verdi (HTTP ${res.status}). ` +
-      (detail || "API adresi bulunamadı veya sunucu çalışmıyor.")
-    );
+  state.apiPendingCount += 1;
+  if (state.apiPendingCount === 1) {
+    state.apiSlowAlertShown = false;
+    state.apiSlowTimer = setTimeout(() => {
+      if (state.apiPendingCount > 0 && !state.apiSlowAlertShown) {
+        state.apiSlowAlertShown = true;
+        showAlert("Sunucu 5 saniyedir yanıt vermedi. İsteğiniz devam ediyor; lütfen bekleyin.", "warning");
+      }
+    }, 5000);
   }
-  let data;
   try {
-    data = await res.json();
-  } catch (_) {
-    throw new Error(`Sunucunun yanıtı okunamadı (HTTP ${res.status}).`);
+    const headers = { "Content-Type": "application/json" };
+    if (state.token) headers["Authorization"] = `Bearer ${state.token}`;
+    if (state.csrf && method !== "GET") headers["X-CSRF-Token"] = state.csrf;
+
+    const res = await fetch(path, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : null,
+    });
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.toLowerCase().includes("application/json")) {
+      const responseText = (await res.text()).trim();
+      const detail = responseText.replace(/\s+/g, " ").slice(0, 180);
+      throw new Error(
+        `Sunucu JSON yerine farklı bir yanıt verdi (HTTP ${res.status}). ` +
+        (detail || "API adresi bulunamadı veya sunucu çalışmıyor.")
+      );
+    }
+    let data;
+    try {
+      data = await res.json();
+    } catch (_) {
+      throw new Error(`Sunucunun yanıtı okunamadı (HTTP ${res.status}).`);
+    }
+    if (!res.ok) throw new Error(data.error || "Bir hata oluştu.");
+    return data;
+  } finally {
+    state.apiPendingCount = Math.max(0, state.apiPendingCount - 1);
+    if (state.apiPendingCount === 0) {
+      clearTimeout(state.apiSlowTimer);
+      state.apiSlowTimer = null;
+      state.apiSlowAlertShown = false;
+    }
   }
-  if (!res.ok) throw new Error(data.error || "Bir hata oluştu.");
-  return data;
 }
 
 async function loadCaptchas() {
@@ -1625,7 +1652,9 @@ async function renderClassDetail(classId) {
 }
 
 document.getElementById("classes-list").addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-class-open]");
+  const card = event.target.closest(".class-list-card");
+  if (!card || event.target.closest(".class-detail-panel, .class-card-actions")) return;
+  const button = event.target.closest("[data-class-open]") || card.querySelector("[data-class-open]");
   if (!button) return;
   const classId = Number(button.dataset.classOpen);
   state.selectedClassDetailId = Number(state.selectedClassDetailId) === classId ? null : classId;
