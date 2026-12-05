@@ -101,6 +101,15 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+function eventDescriptionMarkup(value) {
+  return String(value || "").split(/(https?:\/\/[^\s]+)/gi).map((part) => {
+    if (!/^https?:\/\//i.test(part)) return escapeHtml(part).replace(/\n/g, "<br>");
+    const suffix = (part.match(/[.,;!?)]*$/) || [""])[0];
+    const url = suffix ? part.slice(0, -suffix.length) : part;
+    return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(url)}</a>${escapeHtml(suffix)}`;
+  }).join("");
+}
+
 function teacherAvatarMarkup(teacher, extraClass = "") {
   const className = `teacher-avatar ${extraClass}`.trim();
   if (teacher.profile_image) return `<img class="${className}" src="${escapeHtml(teacher.profile_image)}" alt="" aria-hidden="true" loading="lazy" decoding="async">`;
@@ -379,7 +388,7 @@ function renderSiteSearchResults(query, serverResults = { teachers: [], topics: 
   group("Öğretmenler", (serverResults.teachers || []).map((teacher) => `<div class="site-search-item site-search-teacher-row"><button class="site-search-teacher-profile" type="button" onclick="openTeacherProfile(${teacher.id})">${teacherAvatarMarkup(teacher)}<span class="site-search-item-copy"><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.specialty || "Öğretmen")} · Profili aç</small></span></button><button class="btn ${teacher.is_following ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleSearchTeacherFollow(${teacher.id}, ${Boolean(teacher.is_following)})">${teacher.is_following ? "Takibi Bırak" : "Takip Et"}</button></div>`).join(""));
   group("Öğretmenler Odası paylaşımları", (serverResults.topics || []).map((item) => `<button class="site-search-item" type="button" onclick="openForumTab(${item.id})"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.author_name)} · ${escapeHtml(item.category || "Paylaşım")}</small></span></button>`).join(""));
   group("Öğretmen içerikleri", guides.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('guide','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.category)} · ${escapeHtml(item.summary)}</small></span></button>`).join(""));
-  group("Etkinlikleriniz", events.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('event','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.event_date)}</small></span></button>`).join(""));
+  group("Etkinlikleriniz", events.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('event','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.event_date || "Tarihsiz bilgi")}</small></span></button>`).join(""));
   group("Takvim notlarınız", notes.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('note','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.note_date)}</small></span></button>`).join(""));
   if (!sections.length) {
     resultBox.innerHTML = `<p class="site-search-empty">“${escapeHtml(query)}” için sonuç bulunamadı.${state.user ? "" : " Öğretmen ve paylaşım aramak için giriş yapın."}</p>`;
@@ -650,8 +659,8 @@ window.showTeacherProfileEvent = (eventId) => {
   const event = state.teacherProfileCalendarEvents.find((item) => Number(item.id) === Number(eventId));
   const detail = document.getElementById("teacher-profile-event-detail");
   if (!event || !detail) return;
-  const eventDate = new Date(`${String(event.event_date).slice(0, 10)}T00:00:00`).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
-  detail.innerHTML = `<strong>${escapeHtml(event.title)}</strong><p>${eventDate}${event.event_time ? ` · ${escapeHtml(event.event_time)}` : ""}</p><p>${escapeHtml(event.description || "Etkinlik açıklaması eklenmemiş.")}</p>`;
+  const eventDate = event.event_date ? new Date(`${String(event.event_date).slice(0, 10)}T00:00:00`).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" }) : "Tarihsiz bilgi";
+  detail.innerHTML = `<strong>${escapeHtml(event.title)}</strong><p>${eventDate}${event.event_time ? ` · ${escapeHtml(event.event_time)}` : ""}</p><p>${eventDescriptionMarkup(event.description || "Etkinlik açıklaması eklenmemiş.")}</p>`;
   detail.classList.remove("hidden");
   detail.scrollIntoView({ behavior: "smooth", block: "nearest" });
 };
@@ -840,7 +849,7 @@ window.showSearchTeacherEvents = async (teacherId) => {
   try {
     const data = await api(`/api/teachers/${teacherId}/events`);
     list.innerHTML = `<strong>${escapeHtml(data.teacher.name)} · Etkinlikleri</strong>${data.events.length
-      ? `<ul>${data.events.map((item) => `<li><span>${escapeHtml(item.title)}</span><time>${new Date(`${String(item.event_date).slice(0, 10)}T00:00:00`).toLocaleDateString("tr-TR")}${item.event_time ? ` · ${escapeHtml(item.event_time)}` : ""}</time></li>`).join("")}</ul>`
+      ? `<ul>${data.events.map((item) => `<li><span>${escapeHtml(item.title)}</span><time>${item.event_date ? new Date(`${String(item.event_date).slice(0, 10)}T00:00:00`).toLocaleDateString("tr-TR") : "Tarihsiz bilgi"}${item.event_time ? ` · ${escapeHtml(item.event_time)}` : ""}</time></li>`).join("")}</ul>`
       : "<p class='text-secondary'>Henüz etkinlik paylaşılmamış.</p>"}`;
   } catch (error) {
     list.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`;
@@ -1227,7 +1236,7 @@ window.showTeacherEvents = async (teacherId, forceOpen = false) => {
   try {
     const data = await api(`/api/teachers/${teacherId}/events`);
     list.innerHTML = `<strong>${escapeHtml(data.teacher.name)} · Etkinlikleri</strong>${data.events.length
-      ? `<ul>${data.events.map((event) => `<li><span>${escapeHtml(event.title)}</span><time>${new Date(`${String(event.event_date).slice(0, 10)}T00:00:00`).toLocaleDateString("tr-TR")}${event.event_time ? ` · ${escapeHtml(event.event_time)}` : ""}</time></li>`).join("")}</ul>`
+      ? `<ul>${data.events.map((event) => `<li><span>${escapeHtml(event.title)}</span><time>${event.event_date ? new Date(`${String(event.event_date).slice(0, 10)}T00:00:00`).toLocaleDateString("tr-TR") : "Tarihsiz bilgi"}${event.event_time ? ` · ${escapeHtml(event.event_time)}` : ""}</time></li>`).join("")}</ul>`
       : "<p class='text-secondary'>Henüz etkinlik paylaşılmamış.</p>"}`;
   } catch (error) {
     list.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`;
@@ -2731,8 +2740,8 @@ async function loadEvents() {
           <button class="btn btn-danger" type="button" onclick="deleteEvent(${ev.id})">Sil</button>
         </div>
       </div>
-      <p class="text-secondary">${escapeHtml(ev.event_date)} ${escapeHtml(ev.event_time || "")} ${ev.class_name ? `| Sınıf: ${escapeHtml(ev.class_name)}` : ""}</p>
-      <p>${escapeHtml(ev.description)}</p>
+      <p class="text-secondary">${escapeHtml(ev.event_date || "Tarihsiz bilgi")} ${escapeHtml(ev.event_time || "")} ${ev.class_name ? `| Sınıf: ${escapeHtml(ev.class_name)}` : ""}</p>
+      <p>${eventDescriptionMarkup(ev.description)}</p>
     </div>
   `).join("");
 }

@@ -570,6 +570,7 @@ def init_db(seed_admin=True):
     ]
     for stmt in ddl_statements:
         conn.execute(stmt)
+    conn.execute("ALTER TABLE events ALTER COLUMN event_date DROP NOT NULL")
     conn.execute("ALTER TABLE user_links ADD COLUMN IF NOT EXISTS is_default BOOLEAN NOT NULL DEFAULT FALSE")
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT")
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS specialty TEXT NOT NULL DEFAULT ''")
@@ -1427,7 +1428,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 conn.close()
                 return self.send_json(404, {"error": "Öğretmen bulunamadı."})
             events = [dict(row) for row in conn.execute(
-                "SELECT id, title, event_date, event_time, description FROM events WHERE teacher_id = ? ORDER BY event_date DESC, event_time DESC LIMIT 100",
+                "SELECT id, title, event_date, event_time, description FROM events WHERE teacher_id = ? ORDER BY event_date DESC NULLS LAST, event_time DESC NULLS LAST LIMIT 100",
                 (teacher_id,),
             ).fetchall()]
             conn.close()
@@ -1568,7 +1569,7 @@ class AppHandler(BaseHTTPRequestHandler):
             rows = [dict(r) for r in conn.execute(
                 """SELECT e.*, c.name as class_name FROM events e
                    LEFT JOIN classes c ON e.class_id = c.id AND c.teacher_id = e.teacher_id
-                   WHERE e.teacher_id = ? ORDER BY e.event_date ASC, e.event_time ASC""",
+                   WHERE e.teacher_id = ? ORDER BY e.event_date ASC NULLS LAST, e.event_time ASC NULLS LAST""",
                 (sess["user_id"],),
             ).fetchall()]
             conn.close()
@@ -2467,12 +2468,17 @@ class AppHandler(BaseHTTPRequestHandler):
 
         if path == "/api/events":
             title = (data.get("title") or "").strip()
-            event_date = (data.get("event_date") or "").strip()
+            event_date = (data.get("event_date") or "").strip() or None
             event_time = (data.get("event_time") or "").strip()
             description = (data.get("description") or "").strip()
             class_id = data.get("class_id") or None
-            if not title or not event_date:
-                return self.send_json(400, {"error": "Etkinlik başlığı ve tarihi zorunludur."})
+            if not title:
+                return self.send_json(400, {"error": "Etkinlik başlığı zorunludur."})
+            if event_date:
+                try:
+                    date.fromisoformat(event_date)
+                except ValueError:
+                    return self.send_json(400, {"error": "Etkinlik tarihi geçerli değil."})
             if class_id is not None:
                 try:
                     class_id = int(class_id)
@@ -3224,13 +3230,19 @@ class AppHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/events/"):
             eid = path.split("/")[-1]
             title = (data.get("title") or "").strip()
-            event_date = (data.get("event_date") or "").strip()
+            event_date = (data.get("event_date") or "").strip() or None
             event_time = (data.get("event_time") or "").strip()
             description = (data.get("description") or "").strip()
             class_id = data.get("class_id") or None
-            if not title or not event_date:
+            if not title:
                 conn.close()
-                return self.send_json(400, {"error": "Etkinlik başlığı ve tarihi zorunludur."})
+                return self.send_json(400, {"error": "Etkinlik başlığı zorunludur."})
+            if event_date:
+                try:
+                    date.fromisoformat(event_date)
+                except ValueError:
+                    conn.close()
+                    return self.send_json(400, {"error": "Etkinlik tarihi geçerli değil."})
             if class_id is not None:
                 try:
                     class_id = int(class_id)
