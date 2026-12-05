@@ -954,6 +954,28 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.close()
             return self.send_json(200, {"students": students, "attendance": attendance, "attendance_history": history_rows, "homework": assignment_rows, "homework_checks": checks})
 
+        if path == "/api/attendance-report":
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            conn = get_db()
+            rows = [dict(row) for row in conn.execute(
+                """SELECT c.id AS class_id, c.name AS class_name, c.grade AS class_grade,
+                          s.id AS student_id, s.name AS student_name,
+                          COUNT(a.id) FILTER (WHERE a.status = 'present') AS present_days,
+                          COUNT(a.id) FILTER (WHERE a.status = 'absent') AS absent_days,
+                          COUNT(a.id) FILTER (WHERE a.status = 'excused') AS excused_days
+                   FROM classes c
+                   JOIN students s ON s.class_id = c.id AND s.teacher_id = c.teacher_id
+                   LEFT JOIN attendance_records a ON a.student_id = s.id AND a.teacher_id = s.teacher_id
+                   WHERE c.teacher_id = ?
+                   GROUP BY c.id, c.name, c.grade, s.id, s.name
+                   ORDER BY c.name, s.name""",
+                (sess["user_id"],),
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {"rows": rows})
+
         if path == "/api/schedule":
             sess = self.get_session()
             if not sess or sess["role"] != "teacher":
