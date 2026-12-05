@@ -1156,6 +1156,29 @@ main {
 .schedule-remove-row { min-width: 54px; }
 .schedule-cell-print { display: none; }
 .class-tracking-card { margin-top: var(--space-3); }
+.classes-subnav { display: flex; gap: 8px; padding: 8px; border: 1px solid var(--color-divider); border-radius: 12px; background: var(--color-surface); }
+.classes-subnav button { padding: 10px 15px; border: 0; border-radius: 8px; background: transparent; color: var(--color-text-secondary); cursor: pointer; }
+.classes-subnav button.active { background: var(--color-primary); color: #fff; font-weight: 700; }
+.classes-welcome { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 28px 32px; border-radius: 14px; background: linear-gradient(110deg, #183f6b, #246d8d); color: #fff; }
+.classes-welcome .text-secondary { color: rgba(255,255,255,.76); }
+.classes-welcome h2 { margin: 4px 0 8px; color: #fff; font-size: 28px; }
+.classes-welcome p { margin-bottom: 0; }
+.classes-stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 18px 0; }
+.classes-stat-card { display: grid; gap: 5px; min-height: 112px; padding: 20px 22px; border: 1px solid var(--color-divider); border-radius: 12px; background: var(--color-surface); color: var(--color-text); text-align: left; cursor: pointer; }
+.classes-stat-card:hover, .overview-class-card:hover { border-color: var(--color-primary); box-shadow: 0 5px 18px rgba(26,58,91,.1); }
+.classes-stat-card strong { font-size: 32px; line-height: 1.1; }
+.classes-stat-card span, .overview-class-card span { color: var(--color-text-secondary); font-size: 13px; }
+.overview-classes, .overview-attendance { margin-top: 16px; padding: 20px; }
+.overview-class-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.overview-class-card { display: grid; grid-template-columns: 1fr auto; gap: 5px 10px; align-items: center; padding: 14px; border: 1px solid var(--color-divider); border-radius: 10px; background: var(--color-surface); color: var(--color-text); text-align: left; cursor: pointer; }
+.overview-class-card strong { overflow-wrap: anywhere; }
+.overview-class-card span { grid-column: 1; }
+.overview-class-card b { grid-column: 2; grid-row: 1 / span 2; color: var(--color-primary); font-size: 20px; }
+.overview-attendance-summary { display: flex; align-items: baseline; gap: 9px; }
+.overview-attendance-summary strong { color: #b33a36; font-size: 26px; }
+.report-class-filter { display: grid; min-width: 210px; gap: 5px; }
+.attendance-report-table th, .attendance-report-table td { padding: 12px; }
+.attendance-report-absence { color: #b33a36; font-weight: 700; }
 .class-list-card { margin: 10px 0; padding: 14px 16px; }
 .class-list-card-heading, .class-detail-heading, .class-detail-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .class-open-button { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 14px; padding: 4px 0; border: 0; background: transparent; color: var(--color-text); text-align: left; cursor: pointer; }
@@ -2331,3 +2354,4 @@ p{line-height:1.5}
 @media(min-width:901px){#teacher-view{grid-template-columns:232px minmax(0,1fr);align-items:start;gap:18px}#teacher-view>.alert,#teacher-view>.friend-request-notification{grid-column:1/-1}#teacher-view>.dashboard-tabs{grid-column:1}#teacher-view>.teacher-workspace-grid{grid-column:2}}
 @media(max-width:900px){#teacher-view{display:block}.sidebar-nav{display:none!important}.teacher-workspace-grid{margin-top:0}}
 @media(max-width:900px){#teacher-view:not(.hidden) .mobile-tabbar{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){.classes-welcome{align-items:flex-start;flex-direction:column;padding:22px}.classes-welcome h2{font-size:24px}.classes-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.classes-stat-card{min-height:94px;padding:15px}.classes-stat-card strong{font-size:27px}.classes-subnav{overflow-x:auto}.classes-subnav button{flex:0 0 auto}.class-detail-heading{align-items:stretch;flex-wrap:wrap}.class-detail-date{flex:1 1 100%;order:3}.class-attendance-row{align-items:flex-start;flex-direction:column}.attendance-choice-group{width:100%}.attendance-choice{flex:1}.class-detail-save-row{align-items:flex-start;flex-direction:column}.report-class-filter{min-width:100%}}

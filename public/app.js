@@ -12,6 +12,8 @@ const state = {
   classes: [],
   students: [],
   selectedClassDetailId: null,
+  weeklyProgramRows: [],
+  attendanceReportRows: [],
   events: [],
   editingEventId: null,
   usefulLinks: [],
@@ -1414,6 +1416,7 @@ async function loadClasses() {
   const data = await api("/api/classes");
   state.classes = data.classes;
   state.students = data.students;
+  renderClassesOverview();
   if (state.parentMeetings) renderParentMeetings();
 
   const trackingSelect = document.getElementById("tracking-class");
@@ -1441,6 +1444,7 @@ async function loadClasses() {
     list.innerHTML = "<p class='text-secondary'>Henüz sınıf oluşturulmadı.</p>";
     document.getElementById("attendance-list").innerHTML = "<tr><td colspan='2' class='text-secondary'>Önce bir sınıf oluşturun.</td></tr>";
     document.getElementById("homework-list").innerHTML = "";
+    loadAttendanceReport();
     return;
   }
 
@@ -1458,13 +1462,89 @@ async function loadClasses() {
     `;
   }).join("");
   if (state.selectedClassDetailId && !data.classes.some((item) => Number(item.id) === Number(state.selectedClassDetailId))) state.selectedClassDetailId = null;
-  if (state.selectedClassDetailId) renderClassDetail(state.selectedClassDetailId);
+  if (state.selectedClassDetailId) await renderClassDetail(state.selectedClassDetailId);
   if (data.classes.length) loadClassTracking();
   else {
     document.getElementById("attendance-list").innerHTML = "<tr><td colspan='2' class='text-secondary'>Önce bir sınıf oluşturun.</td></tr>";
     document.getElementById("homework-list").innerHTML = "";
   }
+  loadAttendanceReport();
 }
+
+function renderClassesOverview() {
+  const classes = state.classes || [];
+  const students = state.students || [];
+  const scheduleRows = state.weeklyProgramRows || [];
+  const weekly = scheduleRows.reduce((sum, row) => sum + (Number(row.weekly_hours) || 0), 0);
+  const annual = scheduleRows.reduce((sum, row) => sum + (Number(row.annual_plan_hours) || 0), 0);
+  document.getElementById("overview-class-count").textContent = classes.length;
+  document.getElementById("overview-student-count").textContent = students.length;
+  document.getElementById("overview-weekly-hours").textContent = weekly;
+  document.getElementById("overview-annual-hours").textContent = annual;
+  document.getElementById("classes-welcome-line").textContent = `${state.user?.institution || "Öğretmen çalışma alanı"} · ${classes.length} sınıf/grup ve ${students.length} öğrenci kaydı`;
+  document.getElementById("overview-classes-list").innerHTML = classes.length ? classes.map((item) => {
+    const count = students.filter((student) => Number(student.class_id) === Number(item.id)).length;
+    return `<button type="button" class="overview-class-card" data-overview-class="${item.id}"><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.grade || "Sınıf / grup")} · ${count} öğrenci</span><b aria-hidden="true">→</b></button>`;
+  }).join("") : "<p class='text-secondary'>Henüz sınıf eklenmemiş. Sınıf oluşturmak için Sınıflarım menüsüne geçin.</p>";
+}
+
+async function loadAttendanceReport() {
+  const filter = document.getElementById("attendance-report-class");
+  if (!filter) return;
+  const previous = filter.value;
+  try {
+    const data = await api("/api/attendance-report");
+    state.attendanceReportRows = data.rows || [];
+    filter.innerHTML = `<option value="">Tüm sınıflar</option>${state.classes.map((item) => `<option value="${item.id}">${escapeHtml(item.name)}${item.grade ? ` (${escapeHtml(item.grade)})` : ""}</option>`).join("")}`;
+    if ([...filter.options].some((option) => option.value === previous)) filter.value = previous;
+    renderAttendanceReport();
+  } catch (error) { showAlert(error.message, "error"); }
+}
+
+function renderAttendanceReport() {
+  const filterValue = document.getElementById("attendance-report-class").value;
+  const rows = state.attendanceReportRows.filter((item) => !filterValue || String(item.class_id) === filterValue);
+  const classHours = (className) => {
+    const normalize = (value) => String(value || "").toLocaleLowerCase("tr-TR").replace(/\s+/g, "").replace(/\([^)]*\)/g, "");
+    const classKey = normalize(className);
+    const program = (state.weeklyProgramRows || []).find((item) => {
+      const groupKey = normalize(item.group_name);
+      return groupKey && (classKey === groupKey || classKey.startsWith(groupKey) || groupKey.startsWith(classKey));
+    });
+    return program ? Number(program.weekly_hours) : null;
+  };
+  document.getElementById("attendance-report-rows").innerHTML = rows.length ? rows.map((item) => {
+    const hours = classHours(item.class_name);
+    const absent = Number(item.absent_days) || 0;
+    return `<tr><td>${escapeHtml(item.class_name)}${item.class_grade ? ` (${escapeHtml(item.class_grade)})` : ""}</td><td>${escapeHtml(item.student_name)}</td><td>${Number(item.present_days) || 0}</td><td class="${absent ? "attendance-report-absence" : ""}">${absent}</td><td>${hours === null ? "—" : absent * hours}</td></tr>`;
+  }).join("") : '<tr><td colspan="5" class="text-secondary">Gösterilecek öğrenci veya yoklama kaydı bulunmuyor.</td></tr>';
+  const absent = rows.reduce((sum, item) => sum + (Number(item.absent_days) || 0), 0);
+  document.getElementById("overview-attendance-summary").innerHTML = absent ? `<strong>${absent}</strong><span>gelmedi kaydı</span>` : "<span>Henüz gelmedi olarak işaretlenmiş yoklama bulunmuyor.</span>";
+}
+
+function switchClassesView(view) {
+  document.querySelectorAll(".classes-subview").forEach((panel) => panel.classList.add("hidden"));
+  document.getElementById(({ overview: "classes-overview-view", manage: "classes-manage-view", "attendance-report": "attendance-report-view" })[view] || "classes-overview-view").classList.remove("hidden");
+  document.querySelectorAll("[data-classes-view]").forEach((button) => button.classList.toggle("active", button.dataset.classesView === view));
+  if (view === "attendance-report") loadAttendanceReport();
+}
+
+document.getElementById("tab-classes").addEventListener("click", async (event) => {
+  const viewButton = event.target.closest("[data-classes-view]");
+  if (viewButton) { switchClassesView(viewButton.dataset.classesView); return; }
+  if (event.target.closest("[data-classes-go='schedule']")) {
+    document.querySelector('.tab-btn[data-tab="tab-schedule"]')?.click();
+    return;
+  }
+  const overviewClass = event.target.closest("[data-overview-class]");
+  if (overviewClass) {
+    const classId = Number(overviewClass.dataset.overviewClass);
+    switchClassesView("manage");
+    state.selectedClassDetailId = classId;
+    await loadClasses();
+  }
+});
+document.getElementById("attendance-report-class").addEventListener("change", renderAttendanceReport);
 
 async function renderClassDetail(classId) {
   const panel = document.getElementById("class-detail-panel");
@@ -1483,7 +1563,8 @@ async function renderClassDetail(classId) {
       return `<div class="class-attendance-row" data-attendance-row data-student-id="${student.id}" data-status="${status}"><strong>${escapeHtml(student.name)}</strong><div class="attendance-choice-group"><button type="button" class="attendance-choice ${status === "present" ? "active present" : ""}" data-attendance-choice="present" aria-pressed="${status === "present"}">Geldi</button><button type="button" class="attendance-choice ${status === "absent" ? "active absent" : ""}" data-attendance-choice="absent" aria-pressed="${status === "absent"}">Gelmedi</button><button type="button" class="attendance-choice ${status === "excused" ? "active excused" : ""}" data-attendance-choice="excused" aria-pressed="${status === "excused"}">İzinli</button></div></div>`;
     }).join("") || "<p class='text-secondary'>Bu sınıfa henüz öğrenci eklenmedi.</p>"}</div>
     <div class="class-detail-save-row"><span class="text-secondary">${students.length} öğrenci · Seçili tarih için</span><button class="btn btn-primary" type="button" data-attendance-save ${students.length ? "" : "disabled"}>Yoklamayı Kaydet</button></div>
-    <details class="class-history-details"><summary>Yoklama geçmişi (${data.attendance_history.length} kayıt)</summary><div class="table-wrap"><table><thead><tr><th>Tarih</th><th>Öğrenci</th><th>Durum</th></tr></thead><tbody>${data.attendance_history.map((record) => `<tr><td>${escapeHtml(record.attendance_date)}</td><td>${escapeHtml(record.student_name)}</td><td>${({ present: "Geldi", absent: "Gelmedi", excused: "İzinli" })[record.status] || ""}</td></tr>`).join("") || '<tr><td colspan="3" class="text-secondary">Henüz yoklama geçmişi bulunmuyor.</td></tr>'}</tbody></table></div></details>`;
+    <details class="class-history-details"><summary>Yoklama geçmişi (${data.attendance_history.length} kayıt)</summary><div class="table-wrap"><table><thead><tr><th>Tarih</th><th>Öğrenci</th><th>Durum</th></tr></thead><tbody>${data.attendance_history.map((record) => `<tr><td>${escapeHtml(record.attendance_date)}</td><td>${escapeHtml(record.student_name)}</td><td>${({ present: "Geldi", absent: "Gelmedi", excused: "İzinli" })[record.status] || ""}</td></tr>`).join("") || '<tr><td colspan="3" class="text-secondary">Henüz yoklama geçmişi bulunmuyor.</td></tr>'}</tbody></table></div></details>
+    <details class="class-history-details"><summary>Öğrenci listesini yönet</summary><div class="class-detail-roster">${students.map((student) => `<div class="class-student-row"><div><strong>${escapeHtml(student.name)}</strong><small>Okul no: ${escapeHtml(student.student_number || "-")}</small></div><div class="class-student-actions"><select class="form-control" aria-label="${escapeHtml(student.name)} öğrencisini başka sınıfa taşı" onchange="moveStudent(${student.id}, this.value)">${state.classes.map((item) => `<option value="${item.id}" ${Number(item.id) === Number(classId) ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}</select><button class="btn btn-danger btn-sm" type="button" onclick="deleteStudent(${student.id})">Sil</button></div></div>`).join("") || "<p class='text-secondary'>Bu sınıfta öğrenci yok.</p>"}</div></details>`;
 }
 
 document.getElementById("classes-list").addEventListener("click", async (event) => {
@@ -1530,6 +1611,7 @@ document.getElementById("class-detail-panel").addEventListener("click", async (e
       });
       document.getElementById("tracking-date").value = document.getElementById("class-detail-panel").querySelector("[data-detail-date]").value;
       await renderClassDetail(state.selectedClassDetailId);
+      await loadAttendanceReport();
       showAlert(`${result.saved} öğrencinin yoklaması kaydedildi.`, "success");
     } catch (error) { saveButton.disabled = false; showAlert(error.message, "error"); }
   }
@@ -2174,7 +2256,10 @@ scheduleExcelFileInput.addEventListener("change", async () => {
 });
 
 async function saveSchedule(rows, academicYear) {
-  return api("/api/weekly-program", "PUT", { rows, academic_year: academicYear });
+  const result = await api("/api/weekly-program", "PUT", { rows, academic_year: academicYear });
+  state.weeklyProgramRows = rows;
+  renderClassesOverview();
+  return result;
 }
 
 scheduleExcelImportButton.addEventListener("click", async () => {
@@ -2216,9 +2301,11 @@ function renderSchedule(rows = []) {
 async function loadSchedule() {
   try {
     const data = await api("/api/weekly-program");
+    state.weeklyProgramRows = data.rows || [];
     scheduleProfile = data.profile || scheduleProfile;
     document.getElementById("schedule-academic-year").value = data.academic_year || "2026–2027";
     renderSchedule(data.rows || []);
+    renderClassesOverview();
   } catch (error) {
     showAlert(error.message, "error");
   }
