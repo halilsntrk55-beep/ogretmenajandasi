@@ -2633,7 +2633,7 @@ function renderUpcomingEventTicker() {
       date: event.event_date,
       type: "teacher",
     })),
-    ...(state.teacherAgenda.events || []).filter((event) => event.date).map((event) => ({
+    ...(state.teacherAgenda.events || []).filter((event) => event.date && !event.estimated).map((event) => ({
       title: `Ajandam: ${event.name || "Etkinlik"}`,
       date: event.date,
       type: "agenda",
@@ -2801,23 +2801,14 @@ function teacherAgendaCalendarItems() {
     agenda_context: item.parent ? programs.get(String(item.parent))?.name || "" : "Ajandam kategorisi",
   }));
   const datedEvents = (state.teacherAgenda.events || []).flatMap((item) => {
+    if (item.estimated) return [];
     const start = String(item.date || "").slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return [];
     const storedEnd = /^\d{4}-\d{2}-\d{2}$/.test(String(item.end || "").slice(0, 10)) && String(item.end).slice(0, 10) >= start ? String(item.end).slice(0, 10) : start;
-    // Estimated periods should appear once on their start date, not fill every day in the calendar.
-    const end = item.estimated ? start : storedEnd;
     const program = programs.get(String(item.program || ""));
     const project = projects.get(String(item.project || ""));
     const context = [program?.name, project?.name].filter(Boolean).join(" · ");
-    const items = [];
-    const cursor = new Date(`${start}T00:00:00Z`);
-    const finalDate = new Date(`${end}T00:00:00Z`);
-    for (let day = 0; cursor <= finalDate && day < 366; day += 1) {
-      const date = cursor.toISOString().slice(0, 10);
-      items.push({ ...item, id: `agenda-${item.id}-${date}`, event_date: date, title: item.name || "Ajandam kaydı", agenda: true, agenda_kind: "event", agenda_context: context, agenda_estimated: Boolean(item.estimated), agenda_period_end: item.estimated && storedEnd !== start ? storedEnd : "" });
-      cursor.setUTCDate(cursor.getUTCDate() + 1);
-    }
-    return items;
+    return [{ ...item, id: `agenda-${item.id}-${start}`, event_date: start, title: item.name || "Ajandam kaydı", agenda: true, agenda_kind: "event", agenda_context: context, agenda_period_end: storedEnd !== start ? storedEnd : "" }];
   });
   return [...datedCategories, ...datedEvents];
 }
@@ -3181,14 +3172,14 @@ function renderNotesCalendar() {
   grid.innerHTML = Array.from({ length: cellCount }, (_, index) => {
     const date = new Date(year, month, index - mondayOffset + 1);
     const key = calendarDateKey(date);
-    const mebItems = mebCalendarItems.filter((item) => key >= item.start && key <= item.end);
+    const mebItems = mebCalendarItems.filter((item) => key === item.start);
     const events = calendarEvents.filter((item) => String(item.event_date || "").slice(0, 10) === key);
     const notes = (state.notes || []).filter((item) => String(item.note_date || "").slice(0, 10) === key);
     const isToday = key === calendarDateKey(new Date());
     const classes = ["notes-calendar-day", date.getMonth() !== month ? "outside-month" : "", key === state.selectedCalendarDate ? "selected" : "", isToday ? "today" : ""].filter(Boolean).join(" ");
     const markers = [
       ...mebItems.map((item) => `<span class="calendar-day-tag meb-tag" title="MEB: ${escapeHtml(item.title)}"><i></i>${escapeHtml(item.title)}</span>`),
-      ...events.slice(0, 2).map((item) => `<span class="calendar-day-tag ${item.agenda ? "agenda-tag" : "event-tag"}" title="${item.agenda ? "Ajandam" : "Etkinlik"}: ${escapeHtml(item.title)}"><i></i>${escapeHtml(item.title)}${item.agenda_estimated ? " · Tahmini" : ""}</span>`),
+      ...events.slice(0, 2).map((item) => `<span class="calendar-day-tag ${item.agenda ? "agenda-tag" : "event-tag"}" title="${item.agenda ? "Ajandam" : "Etkinlik"}: ${escapeHtml(item.title)}"><i></i>${escapeHtml(item.title)}</span>`),
       ...notes.slice(0, 1).map((item) => `<span class="calendar-day-tag note-tag" title="Not: ${escapeHtml(item.title)}"><i></i>${escapeHtml(item.title)}</span>`),
       (events.length > 2 || notes.length > 1) ? `<span class="calendar-day-more">+${Math.max(0, events.length - 2) + Math.max(0, notes.length - 1)} başka</span>` : "",
     ].join("");
@@ -3203,13 +3194,13 @@ function renderCalendarDayDetail() {
   if (!detail || !state.selectedCalendarDate) return;
   const key = state.selectedCalendarDate;
   const date = calendarDateFromKey(key);
-  const mebItems = mebCalendarItems.filter((item) => key >= item.start && key <= item.end);
+  const mebItems = mebCalendarItems.filter((item) => key === item.start);
   const events = [...(state.events || []), ...teacherAgendaCalendarItems()].filter((item) => String(item.event_date || "").slice(0, 10) === key);
   const notes = (state.notes || []).filter((item) => String(item.note_date || "").slice(0, 10) === key);
   const entries = [
-    ...mebItems.map((item) => `<li class="detail-meb">MEB: ${escapeHtml(item.title)}</li>`),
+    ...mebItems.map((item) => `<li class="detail-meb">MEB: ${escapeHtml(item.title)}${item.end && item.end !== item.start ? ` · Tarih aralığı: ${escapeHtml(teacherAgendaDateLabel(item.start))} – ${escapeHtml(teacherAgendaDateLabel(item.end))}` : ""}</li>`),
     ...events.map((item) => item.agenda
-      ? `<li class="detail-agenda-event">Ajandam${item.agenda_context ? ` · ${escapeHtml(item.agenda_context)}` : ""}: ${escapeHtml(item.title)}${item.agenda_estimated ? ` · Tahmini${item.agenda_period_end ? ` dönem: ${escapeHtml(teacherAgendaDateLabel(item.date))} – ${escapeHtml(teacherAgendaDateLabel(item.agenda_period_end))}` : ""}` : ""}</li>`
+      ? `<li class="detail-agenda-event">Ajandam${item.agenda_context ? ` · ${escapeHtml(item.agenda_context)}` : ""}: ${escapeHtml(item.title)}${item.agenda_period_end ? ` · Tarih aralığı: ${escapeHtml(teacherAgendaDateLabel(item.date))} – ${escapeHtml(teacherAgendaDateLabel(item.agenda_period_end))}` : ""}</li>`
       : `<li class="detail-event">Etkinlik: ${escapeHtml(item.title)}</li>`),
     ...notes.map((item) => `<li class="detail-note">Not: ${escapeHtml(item.title)}</li>`),
   ];
