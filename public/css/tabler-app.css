@@ -157,3 +157,56 @@ body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-s
   .excel-import-toolbar { align-items: stretch; flex-direction: column; }
   .excel-import-toolbar .btn { width: 100%; }
 }
+
+/* Refined entry and home screen: familiar greens with soft community accents. */
+#auth-view > .card {
+  border: 1px solid transparent;
+  background: linear-gradient(#fff,#fff) padding-box,linear-gradient(135deg,#cfe1c2,#d7d0ed 58%,#f0d3c5) border-box;
+  box-shadow: 0 12px 34px rgb(67 78 60 / 8%);
+  transition: transform .18s ease,box-shadow .18s ease;
+}
+#auth-view > .card:hover { transform:translateY(-2px); box-shadow:0 16px 38px rgb(67 78 60 / 12%); }
+#auth-view > .card h2 { color:#40583b; }
+#auth-view .btn { min-height:42px; border-radius:11px; transition:transform .16s ease,box-shadow .16s ease; }
+#auth-view .btn:hover { transform:translateY(-2px); box-shadow:0 7px 16px rgb(73 99 66 / 17%); }
+#auth-view .form-control { border-color:#d9dfd5; background:#fff; }
+.teacher-home-welcome {
+  border:1px solid transparent;
+  background:linear-gradient(#fff,#fff) padding-box,linear-gradient(115deg,#d6e7cb,#d9d5f3 58%,#f3d9d1) border-box;
+  box-shadow:0 8px 24px rgb(64 73 54 / 7%);
+}
+.teacher-home-actions { display:grid; grid-template-columns:repeat(3,minmax(105px,1fr)); gap:8px; max-width:420px; }
+.teacher-home-actions .btn { min-height:40px; border-radius:11px; transition:transform .16s ease,box-shadow .16s ease; }
+.teacher-home-actions .btn:hover { transform:translateY(-2px); box-shadow:0 6px 14px rgb(65 72 55 / 14%); }
+.teacher-home-actions .btn:nth-child(2) { border-color:#c9d8b8; background:linear-gradient(135deg,#f3f8ec,#e8f0df); }
+.teacher-home-actions .btn:nth-child(3) { border-color:#d8ccef; background:linear-gradient(135deg,#f6f1fc,#eee9f8); color:#55477e; }
+.teacher-home-actions .btn:nth-child(4) { border-color:#c9d9eb; background:linear-gradient(135deg,#f1f7fd,#e8f0fb); color:#3b5b7b; }
+.teacher-home-actions .btn:nth-child(5) { border-color:#ecd1c3; background:linear-gradient(135deg,#fff5ef,#f9e9e5); color:#875744; }
+.event-countdown-card {
+  border:1px solid transparent !important;
+  background:linear-gradient(#fff,#fff) padding-box,linear-gradient(120deg,#cfe3c2,#d8d0ef 54%,#efcdbf) border-box !important;
+  box-shadow:0 8px 24px rgb(64 73 54 / 7%) !important;
+}
+.event-countdown-viewport { max-height:370px; overflow:hidden !important; }
+.event-countdown-track { display:block !important; animation:none !important; }
+.event-countdown-track.is-scrolling { animation:event-countdown-scroll var(--event-countdown-duration,36s) linear infinite !important; }
+.event-countdown-track.is-scrolling:hover,
+.event-countdown-track.is-scrolling:focus-within { animation-play-state:paused !important; }
+.event-countdown-sequence { display:grid; gap:0; }
+.event-countdown-item { border-bottom-color:#ece8f1 !important; }
+.event-countdown-item:last-child { border-bottom:0; }
+.event-countdown-name a { color:#40583b; text-decoration-color:#b8c9a7; text-underline-offset:3px; }
+.event-countdown-name a:hover { color:#68528f; }
+@media(max-width:900px) {
+  .teacher-home-actions { max-width:520px; }
+}
+@media(max-width:600px) {
+  .teacher-home-actions { width:100%; max-width:none; grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .teacher-home-actions .btn { min-height:38px; padding:0 6px; font-size:12px; }
+  .event-countdown-viewport { max-height:310px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  #auth-view > .card, #auth-view .btn, .teacher-home-actions .btn { transition:none; }
+  #auth-view > .card:hover, #auth-view .btn:hover, .teacher-home-actions .btn:hover { transform:none; }
+  .event-countdown-track.is-scrolling { animation:none !important; }
+}

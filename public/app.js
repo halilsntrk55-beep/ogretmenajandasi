@@ -1398,7 +1398,10 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     if (btn.dataset.tab === "tab-contacts") loadContacts();
     if (btn.dataset.tab === "tab-ai-contents") loadMyAIContents();
     if (btn.dataset.tab === "tab-suggestions") loadMySuggestions();
-    if (btn.dataset.tab === "tab-home") loadLeaderboard();
+    if (btn.dataset.tab === "tab-home") {
+      loadLeaderboard();
+      renderUpcomingEventTicker();
+    }
     if (btn.dataset.tab === "tab-agenda") loadTeacherAgenda();
     syncMobileNav(btn.dataset.tab);
     closeMobileMore();
@@ -2667,7 +2670,20 @@ function renderUpcomingEventTicker() {
       <span class="event-countdown-time" data-event-target="${event.timestamp}" data-event-date="${escapeHtml(event.date)}"></span>
     </div>`;
   }).join("");
-  track.innerHTML = items;
+  track.innerHTML = `<div class="event-countdown-sequence">${items}</div>`;
+  track.classList.remove("is-scrolling");
+  const viewport = track.closest(".event-countdown-viewport");
+  if (viewport && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    requestAnimationFrame(() => {
+      if (!viewport.isConnected || viewport.clientHeight === 0) return;
+      const sequence = track.querySelector(".event-countdown-sequence");
+      if (!sequence || sequence.scrollHeight <= viewport.clientHeight + 8) return;
+      const duration = Math.max(24, Math.min(75, Math.round(sequence.scrollHeight / 12)));
+      track.style.setProperty("--event-countdown-duration", `${duration}s`);
+      track.insertAdjacentHTML("beforeend", `<div class="event-countdown-sequence" aria-hidden="true">${items}</div>`);
+      track.classList.add("is-scrolling");
+    });
+  }
   updateEventCountdowns();
 }
 
