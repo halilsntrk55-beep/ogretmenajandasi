@@ -767,6 +767,8 @@ textarea.form-control {
 .teacher-agenda-category-content { display: grid; gap: 8px; padding: 12px 16px 16px 36px; border-top: 1px solid var(--color-divider); }
 .teacher-agenda-category-subtitle, .teacher-agenda-category-notes { margin: 4px 0; color: var(--color-text-secondary); }
 .teacher-agenda-category-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.teacher-agenda-category-add { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0; }
+.teacher-agenda-scope-label { grid-column: 1 / -1; margin: 0; padding: 8px 10px; border-radius: 8px; color: var(--color-text-secondary); background: var(--color-background, #f3f5f7); }
 .teacher-agenda-category .teacher-agenda-category { margin-top: 4px; }
 .teacher-agenda-category .teacher-agenda-category-content { padding-left: 20px; }
 .teacher-agenda-bucket { display: grid; gap: 4px; margin: 2px 0 6px; }
@@ -779,6 +781,10 @@ textarea.form-control {
 .teacher-agenda-entry-open { display: grid; justify-items: start; gap: 2px; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
 .teacher-agenda-entry-open:hover strong, .teacher-agenda-entry-copy a:hover { color: var(--color-primary); text-decoration: underline; }
 .teacher-agenda-entry-actions { display: flex; gap: 6px; }
+.teacher-agenda-project-related { display: grid; gap: 4px; margin: 0 0 8px 30px; padding: 8px 0 8px 12px; border-left: 2px solid var(--color-divider); }
+.teacher-agenda-project-tools { display: flex; flex-wrap: wrap; gap: 7px; padding: 0 0 5px; }
+.teacher-agenda-project-related .teacher-agenda-bucket { margin: 0; }
+.teacher-agenda-project-related .teacher-agenda-bucket h4 { margin: 4px 0 0; font-size: 12px; }
 .teacher-agenda-no-items { margin: 2px 0; }
 .teacher-agenda-empty { padding: 35px 20px; border: 1px dashed var(--color-divider); border-radius: 12px; text-align: center; }
 .teacher-agenda-empty h2 { margin-top: 0; }
@@ -804,6 +810,7 @@ textarea.form-control {
   .teacher-agenda-category .teacher-agenda-category-content { padding-left: 10px; }
   .teacher-agenda-entry { grid-template-columns: 18px minmax(0, 1fr); }
   .teacher-agenda-entry-actions { grid-column: 2; }
+  .teacher-agenda-project-related { margin-left: 18px; }
   .teacher-agenda-form-grid { grid-template-columns: 1fr; }
 }
 

@@ -2827,6 +2827,10 @@ function teacherAgendaDateLabel(value) {
   return Number.isNaN(dateValue.getTime()) ? String(value) : dateValue.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
 }
 
+function teacherAgendaAddButton(type, label, programId, projectId = "") {
+  return `<button class="btn btn-secondary btn-sm teacher-agenda-add-scoped" type="button" data-agenda-add="${type}" data-program-id="${escapeHtml(programId)}" ${projectId ? `data-project-id="${escapeHtml(projectId)}"` : ""}>+ ${label}</button>`;
+}
+
 function renderTeacherAgendaItemRows(type, items) {
   if (!items.length) return "";
   const key = teacherAgendaTypes[type].key;
@@ -2835,6 +2839,16 @@ function renderTeacherAgendaItemRows(type, items) {
     const name = escapeHtml(item.name || "Başlıksız kayıt");
     const edit = `<button class="btn btn-secondary btn-sm" type="button" data-agenda-edit="${type}" data-id="${id}" aria-label="${teacherAgendaTypes[type].label} bilgisini düzenle">Düzenle</button>`;
     const del = `<button class="btn btn-danger btn-sm" type="button" data-agenda-delete="${type}" data-id="${id}" aria-label="${teacherAgendaTypes[type].label} kaydını sil">Sil</button>`;
+    if (type === "project") {
+      const projectId = String(item.id);
+      const programId = String(item.program || "");
+      const relatedEvents = state.teacherAgenda.events.filter((entry) => String(entry.project || "") === projectId);
+      const relatedLinks = state.teacherAgenda.links.filter((entry) => String(entry.project || "") === projectId);
+      const relatedFiles = state.teacherAgenda.files.filter((entry) => String(entry.project || "") === projectId);
+      const related = renderTeacherAgendaItemRows("event", relatedEvents) + renderTeacherAgendaItemRows("link", relatedLinks) + renderTeacherAgendaItemRows("file", relatedFiles);
+      const scopedActions = `<div class="teacher-agenda-project-tools">${teacherAgendaAddButton("event", "Tarih", programId, projectId)}${teacherAgendaAddButton("link", "Bağlantı", programId, projectId)}${teacherAgendaAddButton("file", "Dosya", programId, projectId)}</div>`;
+      return `<div class="teacher-agenda-project-block"><div class="teacher-agenda-entry"><span class="teacher-agenda-entry-icon" aria-hidden="true">▰</span><button class="teacher-agenda-entry-open" type="button" data-agenda-open="project" data-id="${id}"><strong>${name}</strong><small>${escapeHtml(item.status || "Proje")}${item.createdAt ? ` · ${escapeHtml(item.createdAt)}` : ""}</small></button><div class="teacher-agenda-entry-actions">${edit}${del}</div></div><div class="teacher-agenda-project-related">${scopedActions}${related}</div></div>`;
+    }
     if (type === "link") {
       const url = safeWebUrl(item.url);
       return `<div class="teacher-agenda-entry"><span class="teacher-agenda-entry-icon" aria-hidden="true">↗</span><div class="teacher-agenda-entry-copy">${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${name}</a>` : `<strong>${name}</strong>`}<small>${escapeHtml(item.notes || "")}</small></div><div class="teacher-agenda-entry-actions">${edit}${del}</div></div>`;
@@ -2846,7 +2860,8 @@ function renderTeacherAgendaItemRows(type, items) {
     const dateText = type === "event" ? `<small>${escapeHtml(teacherAgendaDateLabel(item.date))}${item.time ? ` · ${escapeHtml(item.time)}` : ""}${item.done ? " · Tamamlandı" : ""}${item.estimated ? " · Tahmini" : ""}</small>` : `<small>${escapeHtml(item.status || "Proje")}${item.createdAt ? ` · ${escapeHtml(item.createdAt)}` : ""}</small>`;
     return `<div class="teacher-agenda-entry"><span class="teacher-agenda-entry-icon" aria-hidden="true">${type === "event" ? "▦" : "▰"}</span><button class="teacher-agenda-entry-open" type="button" data-agenda-open="${type}" data-id="${id}"><strong>${name}</strong>${dateText}</button><div class="teacher-agenda-entry-actions">${edit}${del}</div></div>`;
   }).join("");
-  return `<section class="teacher-agenda-bucket"><h4>${teacherAgendaTypes[type].label === "Tarih" ? "Tarihler" : `${teacherAgendaTypes[type].label}${items.length === 1 ? "" : "ler"}`}</h4>${rows}</section>`;
+  const heading = ({ project: "Projeler", event: "Tarihler", link: "Bağlantılar", file: "Dosyalar" })[type] || teacherAgendaTypes[type].label;
+  return `<section class="teacher-agenda-bucket"><h4>${heading}</h4>${rows}</section>`;
 }
 
 function renderTeacherAgendaCategory(program, ancestors = new Set()) {
@@ -2860,11 +2875,12 @@ function renderTeacherAgendaCategory(program, ancestors = new Set()) {
   const categoryEdit = `<div class="teacher-agenda-category-tools"><button class="btn btn-secondary btn-sm" type="button" data-agenda-edit="program" data-id="${escapeHtml(program.id)}">Kategoriyi düzenle</button><button class="btn btn-danger btn-sm" type="button" data-agenda-delete="program" data-id="${escapeHtml(program.id)}">Sil</button></div>`;
   const childMarkup = children.map((item) => renderTeacherAgendaCategory(item, nextAncestors)).join("");
   const itemsMarkup = renderTeacherAgendaItemRows("project", state.teacherAgenda.projects.filter((item) => String(item.program || "") === id)) +
-    renderTeacherAgendaItemRows("event", state.teacherAgenda.events.filter((item) => String(item.program || "") === id)) +
-    renderTeacherAgendaItemRows("link", state.teacherAgenda.links.filter((item) => String(item.program || "") === id)) +
-    renderTeacherAgendaItemRows("file", state.teacherAgenda.files.filter((item) => String(item.program || "") === id));
+    renderTeacherAgendaItemRows("event", state.teacherAgenda.events.filter((item) => String(item.program || "") === id && !item.project)) +
+    renderTeacherAgendaItemRows("link", state.teacherAgenda.links.filter((item) => String(item.program || "") === id && !item.project)) +
+    renderTeacherAgendaItemRows("file", state.teacherAgenda.files.filter((item) => String(item.program || "") === id && !item.project));
   const countText = `${stats.children ? `${stats.children} alt kategori · ` : ""}${stats.projects} proje · ${stats.events} tarih · ${stats.links} bağlantı · ${stats.files} dosya`;
-  return `<details class="teacher-agenda-category" style="--agenda-category-color:${color}"><summary><span class="teacher-agenda-category-dot"></span><strong>${escapeHtml(program.name || "Başlıksız kategori")}</strong><small>${countText}</small></summary><div class="teacher-agenda-category-content">${program.subtitle ? `<p class="teacher-agenda-category-subtitle">${escapeHtml(program.subtitle)}</p>` : ""}${program.notes ? `<p class="teacher-agenda-category-notes">${eventDescriptionMarkup(program.notes)}</p>` : ""}${categoryEdit}${childMarkup}${itemsMarkup || "<p class='text-secondary teacher-agenda-no-items'>Bu kategoride henüz kayıt yok.</p>"}</div></details>`;
+  const scopedActions = `<div class="teacher-agenda-category-add">${teacherAgendaAddButton("program", "Alt kategori", id)}${teacherAgendaAddButton("project", "Proje", id)}${teacherAgendaAddButton("event", "Tarih", id)}${teacherAgendaAddButton("link", "Bağlantı", id)}${teacherAgendaAddButton("file", "Dosya", id)}</div>`;
+  return `<details class="teacher-agenda-category" style="--agenda-category-color:${color}"><summary><span class="teacher-agenda-category-dot"></span><strong>${escapeHtml(program.name || "Başlıksız kategori")}</strong><small>${countText}</small></summary><div class="teacher-agenda-category-content">${program.subtitle ? `<p class="teacher-agenda-category-subtitle">${escapeHtml(program.subtitle)}</p>` : ""}${program.notes ? `<p class="teacher-agenda-category-notes">${eventDescriptionMarkup(program.notes)}</p>` : ""}${categoryEdit}${scopedActions}${childMarkup}${(itemsMarkup || childMarkup) ? "" : "<p class='text-secondary teacher-agenda-no-items'>Bu kategoride henüz kayıt yok.</p>"}</div></details>`;
 }
 
 function renderTeacherAgenda() {
@@ -2892,17 +2908,32 @@ function openTeacherAgendaForm(type, item = null) {
   const field = (name, label, value = "", attrs = "") => `<label class="form-group"><span class="form-label">${label}</span><input class="form-control" name="${name}" value="${escapeHtml(value)}" ${attrs}></label>`;
   const textarea = (name, label, value = "") => `<label class="form-group"><span class="form-label">${label}</span><textarea class="form-control" name="${name}" rows="3">${escapeHtml(value)}</textarea></label>`;
   const checkbox = (name, label, checked) => `<label class="teacher-agenda-checkbox"><input type="checkbox" name="${name}" ${checked ? "checked" : ""}> ${label}</label>`;
+  const fixedProgram = !item?.id && item?.program ? programOptions.find((program) => String(program.id) === String(item.program)) : null;
+  const programField = fixedProgram
+    ? `<input type="hidden" name="program" value="${escapeHtml(fixedProgram.id)}"><p class="teacher-agenda-scope-label">Kategori: <strong>${escapeHtml(fixedProgram.name)}</strong></p>`
+    : teacherAgendaSelect("program", "Kategori", item?.program || "", programOptions, (p) => p.name);
+  const fixedProject = !item?.id && item?.project ? projectOptions.find((project) => String(project.id) === String(item.project)) : null;
+  const scopedProjects = item?.program ? projectOptions.filter((project) => String(project.program || "") === String(item.program)) : projectOptions;
+  const projectField = fixedProject
+    ? `<input type="hidden" name="project" value="${escapeHtml(fixedProject.id)}"><p class="teacher-agenda-scope-label">Proje: <strong>${escapeHtml(fixedProject.name)}</strong></p>`
+    : fixedProgram && ["event", "link", "file"].includes(type)
+      ? `<input type="hidden" name="project" value=""><p class="teacher-agenda-scope-label">Bu kayıt yalnızca <strong>${escapeHtml(fixedProgram.name)}</strong> kategorisine eklenecek.</p>`
+    : teacherAgendaSelect("project", "İlgili proje", item?.project || "", scopedProjects, (p) => p.name, true);
+  const fixedParent = !item?.id && item?.parent ? programOptions.find((program) => String(program.id) === String(item.parent)) : null;
+  const parentField = fixedParent
+    ? `<input type="hidden" name="parent" value="${escapeHtml(fixedParent.id)}"><p class="teacher-agenda-scope-label">Üst kategori: <strong>${escapeHtml(fixedParent.name)}</strong></p>`
+    : teacherAgendaSelect("parent", "Üst kategori", item?.parent || "", programOptions.filter((p) => !excludedParentIds.has(String(p.id))), (p) => p.name, true);
   let fields = "";
   if (type === "program") {
-    fields = field("name", "Kategori adı", item?.name || "", "required maxlength=180") + field("subtitle", "Alt başlık", item?.subtitle || "") + teacherAgendaSelect("parent", "Üst kategori", item?.parent || "", programOptions.filter((p) => !excludedParentIds.has(String(p.id))), (p) => p.name, true) + field("color", "Renk", item?.color || "#58866c", 'type="color"') + field("sortOrder", "Sıralama", item?.sortOrder ?? "", 'type="number"') + textarea("notes", "Açıklama", item?.notes || "");
+    fields = field("name", "Kategori adı", item?.name || "", "required maxlength=180") + field("subtitle", "Alt başlık", item?.subtitle || "") + parentField + field("color", "Renk", item?.color || "#58866c", 'type="color"') + field("sortOrder", "Sıralama", item?.sortOrder ?? "", 'type="number"') + textarea("notes", "Açıklama", item?.notes || "");
   } else if (type === "project") {
-    fields = field("name", "Proje adı", item?.name || "", "required maxlength=240") + teacherAgendaSelect("program", "Kategori", item?.program || "", programOptions, (p) => p.name) + field("website", "Web adresi", item?.website || "", 'type="url" placeholder="https://"') + field("status", "Durum", item?.status || "Hazırlanıyor") + field("advisor", "Danışman", item?.advisor || "") + field("students", "Öğrenciler", item?.students || "") + textarea("notes", "Açıklama", item?.notes || "");
+    fields = field("name", "Proje adı", item?.name || "", "required maxlength=240") + programField + field("website", "Web adresi", item?.website || "", 'type="url" placeholder="https://"') + field("status", "Durum", item?.status || "Hazırlanıyor") + field("advisor", "Danışman", item?.advisor || "") + field("students", "Öğrenciler", item?.students || "") + textarea("notes", "Açıklama", item?.notes || "");
   } else if (type === "event") {
-    fields = field("name", "Tarih / konu başlığı", item?.name || "", "required maxlength=200") + teacherAgendaSelect("program", "Kategori", item?.program || "", programOptions, (p) => p.name) + teacherAgendaSelect("project", "İlgili proje", item?.project || "", projectOptions, (p) => p.name, true) + field("date", "Başlangıç tarihi", item?.date || "", 'type="date"') + field("end", "Bitiş tarihi", item?.end || "", 'type="date"') + field("time", "Saat", item?.time || "", 'type="time"') + field("remind", "Kaç gün önce hatırlatılsın?", item?.remind ?? 7, 'type="number" min="0" max="365"') + checkbox("estimated", "Tahmini tarih / dönem", item?.estimated) + checkbox("done", "Tamamlandı", item?.done) + checkbox("historical", "Geçmiş takvim kaydı", item?.historical) + checkbox("archived", "Arşivlenmiş", item?.archived) + textarea("notes", "Açıklama", item?.notes || "");
+    fields = field("name", "Tarih / konu başlığı", item?.name || "", "required maxlength=200") + programField + projectField + field("date", "Başlangıç tarihi", item?.date || "", 'type="date"') + field("end", "Bitiş tarihi", item?.end || "", 'type="date"') + field("time", "Saat", item?.time || "", 'type="time"') + field("remind", "Kaç gün önce hatırlatılsın?", item?.remind ?? 7, 'type="number" min="0" max="365"') + checkbox("estimated", "Tahmini tarih / dönem", item?.estimated) + checkbox("done", "Tamamlandı", item?.done) + checkbox("historical", "Geçmiş takvim kaydı", item?.historical) + checkbox("archived", "Arşivlenmiş", item?.archived) + textarea("notes", "Açıklama", item?.notes || "");
   } else if (type === "link") {
-    fields = field("name", "Bağlantı adı", item?.name || "", "required maxlength=180") + teacherAgendaSelect("program", "Kategori", item?.program || "", programOptions, (p) => p.name) + teacherAgendaSelect("project", "İlgili proje", item?.project || "", projectOptions, (p) => p.name, true) + field("url", "Web adresi", item?.url || "", 'type="url" required placeholder="https://"') + textarea("notes", "Açıklama", item?.notes || "");
+    fields = field("name", "Bağlantı adı", item?.name || "", "required maxlength=180") + programField + projectField + field("url", "Web adresi", item?.url || "", 'type="url" required placeholder="https://"') + textarea("notes", "Açıklama", item?.notes || "");
   } else {
-    fields = field("name", "Dosya adı", item?.name || "", "required maxlength=180") + teacherAgendaSelect("program", "Kategori", item?.program || "", programOptions, (p) => p.name) + teacherAgendaSelect("project", "İlgili proje", item?.project || "", projectOptions, (p) => p.name, true) + field("url", "Dosya / web adresi", item?.url || item?.downloadURL || "", 'type="url" placeholder="https://"') + textarea("notes", "Açıklama", item?.notes || "");
+    fields = field("name", "Dosya adı", item?.name || "", "required maxlength=180") + programField + projectField + field("url", "Dosya / web adresi", item?.url || item?.downloadURL || "", 'type="url" placeholder="https://"') + textarea("notes", "Açıklama", item?.notes || "");
   }
   form.dataset.type = type;
   form.dataset.id = item?.id || "";
@@ -2927,7 +2958,14 @@ function openTeacherAgendaItem(type, id) {
 document.getElementById("tab-agenda").addEventListener("click", async (event) => {
   if (event.target.closest("[data-agenda-retry]")) { state.teacherAgendaLoaded = false; await loadTeacherAgenda(); return; }
   const add = event.target.closest("[data-agenda-add]");
-  if (add) { openTeacherAgendaForm(add.dataset.agendaAdd); return; }
+  if (add) {
+    const type = add.dataset.agendaAdd;
+    const programId = add.dataset.programId || "";
+    const project = add.dataset.projectId ? state.teacherAgenda.projects.find((item) => String(item.id) === String(add.dataset.projectId)) : null;
+    const defaults = project ? { program: project.program, project: project.id } : (programId ? (type === "program" ? { parent: programId } : { program: programId }) : null);
+    openTeacherAgendaForm(type, defaults);
+    return;
+  }
   if (event.target.closest("[data-agenda-dialog-close]")) { document.getElementById("teacher-agenda-dialog").close(); return; }
   if (event.target.closest("[data-agenda-detail-close]")) { document.getElementById("teacher-agenda-item-dialog").close(); return; }
   const edit = event.target.closest("[data-agenda-edit]");
@@ -2979,6 +3017,10 @@ document.getElementById("teacher-agenda-form").addEventListener("submit", async 
   if (values.has("sortOrder")) item.sortOrder = Number(values.get("sortOrder")) || 0;
   if (values.has("remind")) item.remind = Math.max(0, Number(values.get("remind")) || 0);
   ["estimated", "done", "historical", "archived"].forEach((field) => { if (form.querySelector(`[name="${field}"]`)) item[field] = values.has(field); });
+  if (item.project) {
+    const relatedProject = state.teacherAgenda.projects.find((project) => String(project.id) === String(item.project));
+    if (relatedProject) item.program = relatedProject.program;
+  }
   if (type === "file" && item.url) item.downloadURL = item.url;
   const index = state.teacherAgenda[key].findIndex((entry) => String(entry.id) === String(item.id));
   if (index >= 0) state.teacherAgenda[key][index] = item;
