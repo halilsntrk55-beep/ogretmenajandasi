@@ -217,12 +217,24 @@
             <button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button">Etkinliklere git</button>
           </div>
         </div>
-        <div class="card-white teacher-leaderboard" aria-label="Ayın öğretmenleri">
-          <div class="leaderboard-heading">
-            <div><h2>Ayın öğretmenleri</h2><p id="leaderboard-month" class="text-secondary"></p></div>
-            <div class="leaderboard-own-score"><span>Bu ayki puanınız</span><strong id="leaderboard-own-points">0</strong></div>
+        <div class="teacher-home-summary-grid">
+          <div class="card-white teacher-leaderboard" aria-label="Ayın öğretmenleri">
+            <div class="leaderboard-heading">
+              <div><h2>Ayın öğretmenleri</h2><p id="leaderboard-month" class="text-secondary"></p></div>
+              <div class="leaderboard-own-score"><span>Bu ayki puanınız</span><strong id="leaderboard-own-points">0</strong></div>
+            </div>
+            <ol id="teacher-leaderboard" class="teacher-leaderboard-list"><li class="text-secondary">Sıralama yükleniyor…</li></ol>
           </div>
-          <ol id="teacher-leaderboard" class="teacher-leaderboard-list"><li class="text-secondary">Sıralama yükleniyor…</li></ol>
+          <aside id="event-countdown" class="card-white event-countdown-card" aria-label="Yaklaşan etkinlik geri sayımı">
+            <h2>Yaklaşan etkinlikler</h2>
+            <div class="event-countdown-viewport"><div id="event-countdown-track" class="event-countdown-track"></div></div>
+            <p class="event-countdown-source">
+              2027 takvimi: <a href="https://vakithesaplama.diyanet.gov.tr/icerik.php?icerik=154" target="_blank" rel="noopener noreferrer">Diyanet</a> ·
+              <a href="https://dhmi.gov.tr/AIPDocuments/LT_GEN_2_1_en.pdf" target="_blank" rel="noopener noreferrer">DHMİ</a> ·
+              <a href="https://www.meb.gov.tr/2026-2027-egitim-ogretim-yili-takvimi-aciklandi/haber/41057/tr" target="_blank" rel="noopener noreferrer">MEB</a> ·
+              <a href="https://tubitak.gov.tr/tr/duyuru/2204-lise-ogrencileri-arastirma-projeleri-yarismasi-ve-2204-b-ortaokul-ogrencileri-arastirma-projeleri-yarismasi-2027-yili-cagrilari-yayinlandi" target="_blank" rel="noopener noreferrer">TÜBİTAK</a>
+            </p>
+          </aside>
         </div>
       </section>
       <!-- Classes Tab -->
@@ -706,16 +718,6 @@
         </div>
       </section>
         </div>
-        <aside id="event-countdown" class="card-white event-countdown-card teacher-workspace-right" aria-label="Yaklaşan etkinlik geri sayımı">
-          <h2>Yaklaşan Etkinlikler</h2>
-          <div class="event-countdown-viewport"><div id="event-countdown-track" class="event-countdown-track"></div></div>
-          <p class="event-countdown-source">
-            2027 takvimi: <a href="https://vakithesaplama.diyanet.gov.tr/icerik.php?icerik=154" target="_blank" rel="noopener noreferrer">Diyanet</a> ·
-            <a href="https://dhmi.gov.tr/AIPDocuments/LT_GEN_2_1_en.pdf" target="_blank" rel="noopener noreferrer">DHMİ</a> ·
-            <a href="https://www.meb.gov.tr/2026-2027-egitim-ogretim-yili-takvimi-aciklandi/haber/41057/tr" target="_blank" rel="noopener noreferrer">MEB</a> ·
-            <a href="https://tubitak.gov.tr/tr/duyuru/2204-lise-ogrencileri-arastirma-projeleri-yarismasi-ve-2204-b-ortaokul-ogrencileri-arastirma-projeleri-yarismasi-2027-yili-cagrilari-yayinlandi" target="_blank" rel="noopener noreferrer">TÜBİTAK</a>
-          </p>
-        </aside>
       </div>
       <nav class="mobile-tabbar" aria-label="Mobil uygulama menüsü">
         <button class="mobile-tab" type="button" data-mobile-tab="tab-home"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg#home"></use></svg>Ana sayfa</button>
