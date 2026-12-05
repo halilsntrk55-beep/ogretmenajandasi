@@ -9,7 +9,7 @@
 - Girişte “Ben robot değilim” kutusu ve sunucuda doğrulanan kısa toplama sorusu
 - Yönetici onayından sonra öğretmen hesabına erişim
 - Sınıf, öğrenci, etkinlik ve takvim notlarını yönetme
-- Haftalık ders programı; boş ders ve nöbet işaretleme
+- Eğitim öğretim yılı, sınıf/grup, program, ders saatleri, haftalık ve yıllık toplamları içeren haftalık ders programı; Excel şablonu ile içe aktarma
 - Sınıf bazlı günlük yoklama ve ödev/performans tamamlama takibi
 - Token bakiyesiyle ders planı, rubrik ve 5 soruluk mini quiz şablonları
 - Öğrenci/veli görüşme notlarını kullanıcıya özel şifreli saklama

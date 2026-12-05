@@ -1828,45 +1828,333 @@ excelImportButton.addEventListener("click", async () => {
   }
 });
 
-const scheduleDays = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma"];
-function renderSchedule(entries = []) {
-  const saved = new Map(entries.map((entry) => [`${entry.weekday}-${entry.period}`, entry]));
-  const tbody = document.getElementById("schedule-grid");
-  tbody.innerHTML = Array.from({ length: 8 }, (_, index) => {
-    const period = index + 1;
-    const cells = scheduleDays.map((_, weekday) => {
-      const entry = saved.get(`${weekday}-${period}`) || { entry_type: "lesson", details: "" };
-      return `<td><select class="form-control schedule-type" data-weekday="${weekday}" data-period="${period}" aria-label="${scheduleDays[weekday]} ${period}. ders türü"><option value="lesson" ${entry.entry_type === "lesson" ? "selected" : ""}>Ders</option><option value="free" ${entry.entry_type === "free" ? "selected" : ""}>Boş</option><option value="duty" ${entry.entry_type === "duty" ? "selected" : ""}>Nöbet</option></select><input class="form-control schedule-details" data-weekday="${weekday}" data-period="${period}" maxlength="100" value="${escapeHtml(entry.details)}" placeholder="Ders / sınıf" aria-label="${scheduleDays[weekday]} ${period}. ders açıklaması"></td>`;
-    }).join("");
-    return `<tr><th>${period}. ders</th>${cells}</tr>`;
-  }).join("");
-  tbody.querySelectorAll(".schedule-type").forEach((select) => select.addEventListener("change", () => {
-    const input = tbody.querySelector(`.schedule-details[data-weekday="${select.dataset.weekday}"][data-period="${select.dataset.period}"]`);
-    input.disabled = select.value !== "lesson";
-    if (select.value !== "lesson") input.value = "";
-  }));
-  tbody.querySelectorAll(".schedule-type").forEach((select) => {
-    if (select.value !== "lesson") tbody.querySelector(`.schedule-details[data-weekday="${select.dataset.weekday}"][data-period="${select.dataset.period}"]`).disabled = true;
+const scheduleDays = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
+const scheduleFieldColumns = ["Gün", "Sınıf / Grup", "Program", "Ders Saatleri", "Haftalık Saat", "Yıllık Plan Saati", "Ders Günü", "Durum"];
+const sampleScheduleRows = [
+  { weekday: "Çarşamba", group_name: "B1/235-A6", program_name: "BYF 1", lesson_times: "16.20–17.00 / 17.10–17.50", weekly_hours: 2, annual_plan_hours: 70, lesson_days: 35, status: "B1 = BYF 1 kabulüyle düzenlendi" },
+  { weekday: "Çarşamba", group_name: "B1/235-A5", program_name: "BYF 1", lesson_times: "18.00–18.40 / 18.50–19.30", weekly_hours: 2, annual_plan_hours: 70, lesson_days: 35, status: "B1 = BYF 1 kabulüyle düzenlendi" },
+  { weekday: "Cuma", group_name: "B1/345-A2", program_name: "BYF 1", lesson_times: "16.20–17.00 / 17.10–17.50", weekly_hours: 2, annual_plan_hours: 70, lesson_days: 35, status: "B1 = BYF 1 kabulüyle düzenlendi" },
+  { weekday: "Cuma", group_name: "B1/245-A1", program_name: "BYF 1", lesson_times: "18.00–18.40 / 18.50–19.30", weekly_hours: 2, annual_plan_hours: 70, lesson_days: 35, status: "B1 = BYF 1 kabulüyle düzenlendi" },
+  { weekday: "Cumartesi", group_name: "B1/6-S4", program_name: "BYF 1", lesson_times: "09.00–09.40 / 10.00–10.40", weekly_hours: 2, annual_plan_hours: 64, lesson_days: 32, status: "B1 = BYF 1 kabulüyle düzenlendi" },
+  { weekday: "Cumartesi", group_name: "U/6-S1", program_name: "Uyum", lesson_times: "10.50–11.30 / 11.40–12.20", weekly_hours: 2, annual_plan_hours: 64, lesson_days: 32, status: "Temel bilgisayar becerileriyle dolduruldu" },
+  { weekday: "Cumartesi", group_name: "D2/6-Ö1", program_name: "Destek 2", lesson_times: "12.40–13.20 / 13.30–14.10", weekly_hours: 2, annual_plan_hours: 62, lesson_days: 31, status: "Kaynak kazanım kodları teyit bekliyor" },
+  { weekday: "Cumartesi", group_name: "B1/6-Ö3", program_name: "BYF 1", lesson_times: "14.20–15.00 / 15.10–15.50", weekly_hours: 2, annual_plan_hours: 62, lesson_days: 31, status: "B1 = BYF 1 kabulüyle düzenlendi" },
+];
+let pendingScheduleImport = null;
+let scheduleProfile = { name: "", specialty: "", institution: "" };
+
+function scheduleYearTitle(year) {
+  return `${year || "2026–2027"} HAFTALIK DERS PROGRAMI`;
+}
+
+function scheduleProfileCaption(profile = (state.user || scheduleProfile)) {
+  const teacher = [profile.name, profile.specialty ? `${profile.specialty} Öğretmeni` : ""].filter(Boolean).join(" / ");
+  return [profile.institution, teacher].filter(Boolean).join(" — ") || "Öğretmen ve kurum bilgileri profilinizden alınır.";
+}
+
+function updateScheduleHeader() {
+  document.getElementById("schedule-title").textContent = scheduleYearTitle(document.getElementById("schedule-academic-year").value.trim());
+  document.getElementById("schedule-profile-line").textContent = scheduleProfileCaption();
+}
+
+function readScheduleRows() {
+  return [...document.querySelectorAll("#schedule-grid tr")].map((tr) => {
+    const value = (key) => tr.querySelector(`[data-field="${key}"]`)?.value?.trim() || "";
+    return {
+      weekday: value("weekday"),
+      group_name: value("group_name"),
+      program_name: value("program_name"),
+      lesson_times: value("lesson_times"),
+      weekly_hours: Number(value("weekly_hours") || 0),
+      annual_plan_hours: Number(value("annual_plan_hours") || 0),
+      lesson_days: Number(value("lesson_days") || 0),
+      status: value("status"),
+    };
+  }).filter((row) => row.group_name || row.program_name || row.lesson_times || row.weekly_hours || row.annual_plan_hours || row.lesson_days || row.status);
+}
+
+function updateScheduleTotals() {
+  document.querySelectorAll("#schedule-grid tr").forEach((tr) => {
+    tr.querySelectorAll("[data-field]").forEach((field) => {
+      const printValue = field.parentElement.querySelector(".schedule-cell-print");
+      if (printValue) printValue.textContent = field.value;
+    });
   });
+  const rows = readScheduleRows();
+  const total = (key) => rows.reduce((sum, row) => sum + (Number(row[key]) || 0), 0);
+  document.getElementById("schedule-total-weekly").textContent = total("weekly_hours");
+  document.getElementById("schedule-total-annual").textContent = total("annual_plan_hours");
+  document.getElementById("schedule-total-days").textContent = total("lesson_days");
+}
+
+function renderSchedule(rows = []) {
+  const tbody = document.getElementById("schedule-grid");
+  tbody.innerHTML = rows.map((row) => `<tr>
+    <td><select class="form-control" data-field="weekday" aria-label="Gün">${scheduleDays.map((day) => `<option value="${day}" ${row.weekday === day ? "selected" : ""}>${day}</option>`).join("")}</select><span class="print-only schedule-cell-print">${escapeHtml(row.weekday || "")}</span></td>
+    <td><input class="form-control" data-field="group_name" maxlength="120" value="${escapeHtml(row.group_name || "")}" aria-label="Sınıf / Grup"><span class="print-only schedule-cell-print">${escapeHtml(row.group_name || "")}</span></td>
+    <td><input class="form-control" data-field="program_name" maxlength="120" value="${escapeHtml(row.program_name || "")}" aria-label="Program"><span class="print-only schedule-cell-print">${escapeHtml(row.program_name || "")}</span></td>
+    <td><input class="form-control" data-field="lesson_times" maxlength="120" value="${escapeHtml(row.lesson_times || "")}" placeholder="09.00–09.40 / 10.00–10.40" aria-label="Ders Saatleri"><span class="print-only schedule-cell-print">${escapeHtml(row.lesson_times || "")}</span></td>
+    <td><input class="form-control schedule-number" data-field="weekly_hours" type="number" min="0" max="40" step="1" value="${Number(row.weekly_hours) || 0}" aria-label="Haftalık Saat"><span class="print-only schedule-cell-print">${Number(row.weekly_hours) || 0}</span></td>
+    <td><input class="form-control schedule-number" data-field="annual_plan_hours" type="number" min="0" max="2000" step="1" value="${Number(row.annual_plan_hours) || 0}" aria-label="Yıllık Plan Saati"><span class="print-only schedule-cell-print">${Number(row.annual_plan_hours) || 0}</span></td>
+    <td><input class="form-control schedule-number" data-field="lesson_days" type="number" min="0" max="365" step="1" value="${Number(row.lesson_days) || 0}" aria-label="Ders Günü"><span class="print-only schedule-cell-print">${Number(row.lesson_days) || 0}</span></td>
+    <td><input class="form-control" data-field="status" maxlength="500" value="${escapeHtml(row.status || "")}" aria-label="Durum"><span class="print-only schedule-cell-print">${escapeHtml(row.status || "")}</span></td>
+    <td><button class="btn btn-secondary btn-sm schedule-remove-row" type="button" aria-label="Satırı sil">Sil</button></td>
+  </tr>`).join("");
+  updateScheduleTotals();
+  updateScheduleHeader();
+}
+
+document.getElementById("schedule-grid").addEventListener("input", updateScheduleTotals);
+document.getElementById("schedule-grid").addEventListener("change", updateScheduleTotals);
+document.getElementById("schedule-grid").addEventListener("click", (event) => {
+  if (event.target.closest(".schedule-remove-row")) {
+    event.target.closest("tr").remove();
+    updateScheduleTotals();
+  }
+});
+document.getElementById("schedule-academic-year").addEventListener("input", updateScheduleHeader);
+document.getElementById("schedule-add-row").addEventListener("click", () => {
+  const rows = readScheduleRows();
+  rows.push({ weekday: "Pazartesi", group_name: "", program_name: "", lesson_times: "", weekly_hours: 0, annual_plan_hours: 0, lesson_days: 0, status: "" });
+  renderSchedule(rows);
+});
+
+function parseExcelSchedule(rows) {
+  const aliases = {
+    day: new Set(["gun", "haftagunu", "weekday", "day"]),
+    group: new Set(["sinifgrup", "sinif", "grup", "classgroup", "group"]),
+    program: new Set(["program", "dersprogrami", "courseprogram"]),
+    times: new Set(["derssaatleri", "derssaati", "saatler", "timeslots", "lessonhours"]),
+    weekly: new Set(["haftaliksaat", "haftaliksaatler", "haftalikderssaati", "weeklyhours"]),
+    annual: new Set(["yillikplansaat", "yillikplansaatleri", "yilliksaati", "annualplanhours"]),
+    days: new Set(["dersgunu", "dersgunleri", "yillikdersgunu", "lessondays"]),
+    status: new Set(["durum", "status", "not", "aciklama"]),
+  };
+  let headerRow = -1;
+  let columns = {};
+  for (let index = 0; index < Math.min(rows.length, 20); index += 1) {
+    const normalized = rows[index].map(normalizeExcelHeader);
+    const found = {};
+    for (const [field, values] of Object.entries(aliases)) found[field] = normalized.findIndex((cell) => values.has(cell));
+    if (found.day >= 0 && found.group >= 0 && found.program >= 0 && found.times >= 0) { headerRow = index; columns = found; break; }
+  }
+  if (headerRow < 0) throw new Error("Başlıklar bulunamadı. Gün, Sınıf / Grup, Program ve Ders Saatleri sütunlarını kontrol edin.");
+
+  const dayNames = new Map([
+    ["pazartesi", "Pazartesi"], ["pzt", "Pazartesi"], ["monday", "Pazartesi"],
+    ["sali", "Salı"], ["sal", "Salı"], ["tuesday", "Salı"],
+    ["carsamba", "Çarşamba"], ["cars", "Çarşamba"], ["wednesday", "Çarşamba"],
+    ["persembe", "Perşembe"], ["pers", "Perşembe"], ["thursday", "Perşembe"],
+    ["cuma", "Cuma"], ["friday", "Cuma"],
+    ["cumartesi", "Cumartesi"], ["cmt", "Cumartesi"], ["saturday", "Cumartesi"],
+    ["pazar", "Pazar"], ["sunday", "Pazar"],
+  ]);
+  const errors = [];
+  const imported = [];
+  const cell = (row, column) => column >= 0 ? String(row[column] ?? "").trim() : "";
+  const number = (value, label, line, max) => {
+    if (!value) return 0;
+    const parsed = Number(String(value).replace(",", "."));
+    if (!Number.isInteger(parsed) || parsed < 0 || parsed > max) {
+      errors.push(`Satır ${line}: ${label} 0 ile ${max} arasında bir sayı olmalı.`);
+      return null;
+    }
+    return parsed;
+  };
+  let lastDay = "";
+  for (let index = headerRow + 1; index < rows.length; index += 1) {
+    const row = rows[index];
+    const rawDay = cell(row, columns.day);
+    const rawGroup = cell(row, columns.group);
+    const rawProgram = cell(row, columns.program);
+    const rawTimes = cell(row, columns.times);
+    const rawWeekly = cell(row, columns.weekly);
+    const rawAnnual = cell(row, columns.annual);
+    const rawDays = cell(row, columns.days);
+    const status = cell(row, columns.status);
+    if (![rawDay, rawGroup, rawProgram, rawTimes, rawWeekly, rawAnnual, rawDays, status].some(Boolean)) continue;
+    const dayKey = normalizeExcelHeader(rawDay);
+    if (dayKey === "toplam") break;
+    if (dayKey) lastDay = dayNames.get(dayKey) || "";
+    const weekday = lastDay;
+    const line = index + 1;
+    if (!weekday) { errors.push(`Satır ${line}: Gün geçersiz veya eksik.`); continue; }
+    if (rawGroup.length > 120 || rawProgram.length > 120 || rawTimes.length > 120 || status.length > 500) {
+      errors.push(`Satır ${line}: Metin alanlarından biri izin verilen uzunluğu aşıyor.`);
+      continue;
+    }
+    const weekly = number(rawWeekly, "Haftalık Saat", line, 40);
+    const annual = number(rawAnnual, "Yıllık Plan Saati", line, 2000);
+    const lessonDays = number(rawDays, "Ders Günü", line, 365);
+    if ([weekly, annual, lessonDays].includes(null)) continue;
+    imported.push({ weekday, group_name: rawGroup, program_name: rawProgram, lesson_times: rawTimes, weekly_hours: weekly, annual_plan_hours: annual, lesson_days: lessonDays, status });
+    if (imported.length > 200) throw new Error("Tek dosyada en fazla 200 program satırı aktarabilirsiniz.");
+  }
+  if (!imported.length) throw new Error(errors[0] || "Dosyada aktarılacak program satırı bulunamadı.");
+  const titleText = rows.slice(0, headerRow).flat().map(String).join(" ");
+  const yearMatch = titleText.match(/(20\d{2})\s*[–—-]\s*(20\d{2})/);
+  return { rows: imported, errors, academic_year: yearMatch ? `${yearMatch[1]}–${yearMatch[2]}` : "" };
+}
+
+document.getElementById("schedule-excel-template-download").addEventListener("click", async () => {
+  let XLSX;
+  try { XLSX = await loadSheetJs(); }
+  catch (error) {
+    scheduleExcelStatus.textContent = error.message;
+    scheduleExcelStatus.className = "text-secondary excel-import-status error";
+    return;
+  }
+  const workbook = XLSX.utils.book_new();
+  const year = document.getElementById("schedule-academic-year").value.trim() || "2026–2027";
+  const rows = sampleScheduleRows.map((row) => [row.weekday, row.group_name, row.program_name, row.lesson_times, row.weekly_hours, row.annual_plan_hours, row.lesson_days, row.status]);
+  const data = XLSX.utils.aoa_to_sheet([
+    [scheduleYearTitle(year)],
+    [scheduleProfileCaption()],
+    [],
+    scheduleFieldColumns,
+    ...rows,
+    ["TOPLAM", "", "", "", 16, 532, 266, ""],
+    [],
+    ["8 grubun toplam haftalık yükü 16 ders saatidir. U/6-S1 dahil yıllık toplam 532 ders saati planlanmıştır; tatil günlerine kazanım atanmamıştır."],
+  ]);
+  data["!cols"] = [{ wch: 17 }, { wch: 20 }, { wch: 18 }, { wch: 34 }, { wch: 17 }, { wch: 20 }, { wch: 14 }, { wch: 56 }];
+  data["!merges"] = ["A1:H1", "A2:H2", "A15:H15"].map((range) => XLSX.utils.decode_range(range));
+  data.E13 = { t: "n", f: "SUM(E5:E12)", v: 16 };
+  data.F13 = { t: "n", f: "SUM(F5:F12)", v: 532 };
+  data.G13 = { t: "n", f: "SUM(G5:G12)", v: 266 };
+  XLSX.utils.book_append_sheet(workbook, data, "Ders Programı");
+  const guide = XLSX.utils.aoa_to_sheet([
+    ["Kullanım"],
+    ["Ders Programı sayfasındaki örnek satırları kendi programınızla değiştirin. Başlık satırını ve sütun adlarını koruyun."],
+    ["Gün, Sınıf / Grup, Program ve Ders Saatleri alanları gereklidir. Aynı günün devam satırlarında Gün hücresi boş bırakılabilir."],
+    ["Haftalık Saat, Yıllık Plan Saati ve Ders Günü alanlarına sıfır veya pozitif sayı girin. Durum alanı kısa bir not içindir."],
+    ["TOPLAM satırı otomatik hesaplanır. Dosyada bu satırdan sonra ek kayıt yazmayın."],
+  ]);
+  guide["!cols"] = [{ wch: 115 }];
+  XLSX.utils.book_append_sheet(workbook, guide, "Kullanım");
+  XLSX.writeFile(workbook, "ogretmen-ajandasi-ders-programi-sablonu.xlsx");
+});
+
+const scheduleExcelFileInput = document.getElementById("schedule-excel-file");
+const scheduleExcelPreview = document.getElementById("schedule-excel-preview");
+const scheduleExcelErrors = document.getElementById("schedule-excel-errors");
+const scheduleExcelStatus = document.getElementById("schedule-excel-status");
+const scheduleExcelImportButton = document.getElementById("schedule-excel-import-submit");
+
+function showScheduleExcelError(message) {
+  pendingScheduleImport = null;
+  scheduleExcelPreview.hidden = true;
+  scheduleExcelImportButton.disabled = true;
+  scheduleExcelStatus.textContent = message;
+  scheduleExcelStatus.className = "text-secondary excel-import-status error";
+}
+
+scheduleExcelFileInput.addEventListener("change", async () => {
+  const file = scheduleExcelFileInput.files?.[0];
+  scheduleExcelStatus.textContent = "";
+  scheduleExcelPreview.hidden = true;
+  scheduleExcelImportButton.disabled = true;
+  pendingScheduleImport = null;
+  if (!file) return;
+  if (file.size > 10 * 1024 * 1024) return showScheduleExcelError("Excel dosyası 10 MB’tan küçük olmalı.");
+  try {
+    const XLSX = await loadSheetJs();
+    const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", sheetRows: 501 });
+    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+    if (!firstSheet) throw new Error("Dosyada okunabilir bir çalışma sayfası yok.");
+    const fullRange = firstSheet["!fullref"] || firstSheet["!ref"];
+    if (fullRange && XLSX.utils.decode_range(fullRange).e.r > 500) throw new Error("Bir dosyada en fazla 500 satır işlenebilir.");
+    const sheetRows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: "", raw: false, blankrows: true });
+    const parsed = parseExcelSchedule(sheetRows);
+    pendingScheduleImport = parsed.rows;
+    if (parsed.academic_year) document.getElementById("schedule-academic-year").value = parsed.academic_year;
+    updateScheduleHeader();
+    document.getElementById("schedule-excel-summary").textContent = `${file.name}: ${parsed.rows.length} program satırı aktarılmaya hazır.${parsed.errors.length ? ` ${parsed.errors.length} sorunlu satır aktarılmayacak.` : ""}`;
+    scheduleExcelErrors.hidden = parsed.errors.length === 0;
+    scheduleExcelErrors.textContent = parsed.errors.length ? `${parsed.errors.length} sorunlu satır aktarılmayacak: ${parsed.errors.slice(0, 6).join(" ")}${parsed.errors.length > 6 ? " Diğer satırlar da atlandı." : ""}` : "";
+    const body = document.getElementById("schedule-excel-rows");
+    body.replaceChildren();
+    for (const entry of parsed.rows.slice(0, 12)) {
+      const tr = document.createElement("tr");
+      for (const value of [entry.weekday, entry.group_name, entry.program_name, entry.lesson_times, entry.weekly_hours, entry.annual_plan_hours, entry.lesson_days, entry.status || "—"]) {
+        const td = document.createElement("td");
+        td.textContent = value;
+        tr.append(td);
+      }
+      body.append(tr);
+    }
+    if (parsed.rows.length > 12) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 8;
+      td.textContent = `… ve ${parsed.rows.length - 12} kayıt daha`;
+      tr.append(td);
+      body.append(tr);
+    }
+    scheduleExcelPreview.hidden = false;
+    scheduleExcelImportButton.disabled = false;
+    scheduleExcelStatus.textContent = parsed.errors.length ? "Ön izleme hazır. Sorunlu satırlar aktarılmayacak; kalan program kaydedilebilir." : "Ön izleme hazır. Programı kaydetmeden önce satırları kontrol edin.";
+    scheduleExcelStatus.className = "text-secondary excel-import-status";
+  } catch (error) {
+    showScheduleExcelError(error.message || "Excel dosyası okunamadı.");
+  }
+});
+
+async function saveSchedule(rows, academicYear) {
+  return api("/api/weekly-program", "PUT", { rows, academic_year: academicYear });
+}
+
+scheduleExcelImportButton.addEventListener("click", async () => {
+  if (!pendingScheduleImport?.length) return;
+  scheduleExcelImportButton.disabled = true;
+  scheduleExcelStatus.textContent = "Ders programı kaydediliyor…";
+  try {
+    await saveSchedule(pendingScheduleImport, document.getElementById("schedule-academic-year").value.trim());
+    renderSchedule(pendingScheduleImport);
+    scheduleExcelStatus.textContent = "Ders programı Excel dosyasından kaydedildi.";
+    scheduleExcelStatus.className = "text-secondary excel-import-status success";
+    pendingScheduleImport = null;
+    scheduleExcelFileInput.value = "";
+  } catch (error) {
+    scheduleExcelStatus.textContent = error.message || "Ders programı kaydedilemedi.";
+    scheduleExcelStatus.className = "text-secondary excel-import-status error";
+    scheduleExcelImportButton.disabled = false;
+  }
+});
+
+function renderSchedule(rows = []) {
+  const items = Array.isArray(rows) ? rows : [];
+  const tbody = document.getElementById("schedule-grid");
+  tbody.innerHTML = items.map((row) => `<tr>
+    <td><select class="form-control" data-field="weekday" aria-label="Gün">${scheduleDays.map((day) => `<option value="${day}" ${row.weekday === day ? "selected" : ""}>${day}</option>`).join("")}</select><span class="print-only schedule-cell-print">${escapeHtml(row.weekday || "")}</span></td>
+    <td><input class="form-control" data-field="group_name" maxlength="120" value="${escapeHtml(row.group_name || "")}" aria-label="Sınıf / Grup"><span class="print-only schedule-cell-print">${escapeHtml(row.group_name || "")}</span></td>
+    <td><input class="form-control" data-field="program_name" maxlength="120" value="${escapeHtml(row.program_name || "")}" aria-label="Program"><span class="print-only schedule-cell-print">${escapeHtml(row.program_name || "")}</span></td>
+    <td><input class="form-control" data-field="lesson_times" maxlength="120" value="${escapeHtml(row.lesson_times || "")}" placeholder="09.00–09.40 / 10.00–10.40" aria-label="Ders Saatleri"><span class="print-only schedule-cell-print">${escapeHtml(row.lesson_times || "")}</span></td>
+    <td><input class="form-control schedule-number" data-field="weekly_hours" type="number" min="0" max="40" step="1" value="${Number(row.weekly_hours) || 0}" aria-label="Haftalık Saat"><span class="print-only schedule-cell-print">${Number(row.weekly_hours) || 0}</span></td>
+    <td><input class="form-control schedule-number" data-field="annual_plan_hours" type="number" min="0" max="2000" step="1" value="${Number(row.annual_plan_hours) || 0}" aria-label="Yıllık Plan Saati"><span class="print-only schedule-cell-print">${Number(row.annual_plan_hours) || 0}</span></td>
+    <td><input class="form-control schedule-number" data-field="lesson_days" type="number" min="0" max="365" step="1" value="${Number(row.lesson_days) || 0}" aria-label="Ders Günü"><span class="print-only schedule-cell-print">${Number(row.lesson_days) || 0}</span></td>
+    <td><input class="form-control" data-field="status" maxlength="500" value="${escapeHtml(row.status || "")}" aria-label="Durum"><span class="print-only schedule-cell-print">${escapeHtml(row.status || "")}</span></td>
+    <td><button class="btn btn-secondary btn-sm schedule-remove-row" type="button" aria-label="Satırı sil">Sil</button></td>
+  </tr>`).join("");
+  updateScheduleTotals();
+  updateScheduleHeader();
 }
 
 async function loadSchedule() {
   try {
-    const data = await api("/api/schedule");
-    renderSchedule(data.entries);
+    const data = await api("/api/weekly-program");
+    scheduleProfile = data.profile || scheduleProfile;
+    document.getElementById("schedule-academic-year").value = data.academic_year || "2026–2027";
+    renderSchedule(data.rows || []);
   } catch (error) {
     showAlert(error.message, "error");
   }
 }
 
 document.getElementById("schedule-save-btn").addEventListener("click", async () => {
-  const entries = [];
-  document.querySelectorAll("#schedule-grid .schedule-type").forEach((select) => {
-    const input = document.querySelector(`#schedule-grid .schedule-details[data-weekday="${select.dataset.weekday}"][data-period="${select.dataset.period}"]`);
-    entries.push({ weekday: Number(select.dataset.weekday), period: Number(select.dataset.period), entry_type: select.value, details: input.value.trim() });
-  });
+  const rows = readScheduleRows();
   try {
-    await api("/api/schedule", "PUT", { entries });
+    await saveSchedule(rows, document.getElementById("schedule-academic-year").value.trim());
     showAlert("Haftalık ders programınız kaydedildi.", "success");
   } catch (error) {
     showAlert(error.message, "error");

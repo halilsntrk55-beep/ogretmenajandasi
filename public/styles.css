@@ -1147,6 +1147,14 @@ main {
 .schedule-table th, .schedule-table td { vertical-align: top; min-width: 140px; }
 .schedule-table th:first-child { min-width: 100px; }
 .schedule-table td .form-control { margin-bottom: 6px; min-width: 130px; }
+.schedule-year-field { display: grid; grid-template-columns: minmax(180px, 280px); gap: 5px; margin: 14px 0; }
+.weekly-program-table { min-width: 1500px; }
+.weekly-program-table td .form-control { min-width: 140px; }
+.weekly-program-table td .schedule-number { min-width: 92px; }
+.weekly-program-table tfoot { font-weight: 700; background: var(--color-bg, #f6f8fa); }
+.weekly-program-table tfoot th, .weekly-program-table tfoot td { padding: 12px 10px; }
+.schedule-remove-row { min-width: 54px; }
+.schedule-cell-print { display: none; }
 .class-tracking-card { margin-top: var(--space-3); }
 .tracking-controls { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-2); }
 .tracking-controls .form-group { flex: 1 1 200px; }
@@ -1285,6 +1293,13 @@ main {
   body.print-report-mode .print-report-active .card-white { background: #fff !important; color: #222 !important; box-shadow: none !important; break-inside: avoid; }
   body.print-report-mode .print-report-active .table-wrap { overflow: visible !important; }
   body.print-report-mode .print-report-active .schedule-table { min-width: 0 !important; width: 100% !important; }
+  body.print-report-mode #schedule-excel-import-panel,
+  body.print-report-mode .schedule-year-field,
+  body.print-report-mode .schedule-remove-row { display: none !important; }
+  body.print-report-mode .weekly-program-table { table-layout: fixed; font-size: 7pt; }
+  body.print-report-mode .weekly-program-table th,
+  body.print-report-mode .weekly-program-table td { min-width: 0 !important; padding: 4px 3px; overflow-wrap: anywhere; }
+  body.print-report-mode .schedule-cell-print { display: inline !important; font-size: 7pt; }
   body.print-report-mode .print-report-active h1,
   body.print-report-mode .print-report-active h2,
   body.print-report-mode .print-report-active h3,

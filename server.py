@@ -139,6 +139,9 @@ class PGConn:
     def commit(self):
         self._conn.commit()
 
+    def rollback(self):
+        self._conn.rollback()
+
     def close(self):
         self._conn.close()
 
@@ -303,6 +306,25 @@ def init_db(seed_admin=True):
             details TEXT NOT NULL DEFAULT '',
             updated_at TEXT NOT NULL,
             PRIMARY KEY (teacher_id, weekday, period)
+        )""",
+        """CREATE TABLE IF NOT EXISTS weekly_program_settings (
+            teacher_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            academic_year TEXT NOT NULL DEFAULT '2026–2027',
+            updated_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS weekly_program_rows (
+            id SERIAL PRIMARY KEY,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            weekday TEXT NOT NULL CHECK (weekday IN ('Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar')),
+            group_name TEXT NOT NULL DEFAULT '',
+            program_name TEXT NOT NULL DEFAULT '',
+            lesson_times TEXT NOT NULL DEFAULT '',
+            weekly_hours INTEGER NOT NULL DEFAULT 0 CHECK (weekly_hours BETWEEN 0 AND 40),
+            annual_plan_hours INTEGER NOT NULL DEFAULT 0 CHECK (annual_plan_hours BETWEEN 0 AND 2000),
+            lesson_days INTEGER NOT NULL DEFAULT 0 CHECK (lesson_days BETWEEN 0 AND 365),
+            status TEXT NOT NULL DEFAULT '',
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL
         )""",
         """CREATE TABLE IF NOT EXISTS students (
             id SERIAL PRIMARY KEY,
@@ -936,6 +958,62 @@ class AppHandler(BaseHTTPRequestHandler):
             ).fetchall()]
             conn.close()
             return self.send_json(200, {"entries": entries})
+
+        if path == "/api/weekly-program":
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            conn = get_db()
+            has_program = conn.execute(
+                "SELECT id FROM weekly_program_rows WHERE teacher_id = ? LIMIT 1",
+                (sess["user_id"],),
+            ).fetchone()
+            has_settings = conn.execute(
+                "SELECT teacher_id FROM weekly_program_settings WHERE teacher_id = ?",
+                (sess["user_id"],),
+            ).fetchone()
+            if not has_program and not has_settings:
+                legacy_rows = conn.execute(
+                    "SELECT weekday, period, entry_type, details FROM weekly_schedule WHERE teacher_id = ? AND (details <> '' OR entry_type <> 'lesson') ORDER BY weekday, period",
+                    (sess["user_id"],),
+                ).fetchall()
+                day_names = ("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma")
+                for order, row in enumerate(legacy_rows):
+                    details = row["details"] or ""
+                    entry_type = row["entry_type"]
+                    program_name = details if entry_type == "lesson" else ("Nöbet" if entry_type == "duty" else "Boş")
+                    lesson_times = f"{row['period']}. ders" if entry_type == "lesson" else ""
+                    conn.execute(
+                        """INSERT INTO weekly_program_rows
+                           (teacher_id, weekday, program_name, lesson_times, weekly_hours, sort_order, updated_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                        (sess["user_id"], day_names[row["weekday"]], program_name, lesson_times, 1 if details and entry_type == "lesson" else 0, order, datetime.now().isoformat()),
+                    )
+                conn.execute(
+                    "INSERT INTO weekly_program_settings (teacher_id, academic_year, updated_at) VALUES (?, ?, ?) ON CONFLICT (teacher_id) DO NOTHING",
+                    (sess["user_id"], "2026–2027", datetime.now().isoformat()),
+                )
+                conn.commit()
+            rows = [dict(row) for row in conn.execute(
+                """SELECT weekday, group_name, program_name, lesson_times, weekly_hours,
+                          annual_plan_hours, lesson_days, status
+                   FROM weekly_program_rows WHERE teacher_id = ? ORDER BY sort_order, id""",
+                (sess["user_id"],),
+            ).fetchall()]
+            settings = conn.execute(
+                "SELECT academic_year FROM weekly_program_settings WHERE teacher_id = ?",
+                (sess["user_id"],),
+            ).fetchone()
+            profile = conn.execute(
+                "SELECT name, specialty, institution FROM users WHERE id = ?",
+                (sess["user_id"],),
+            ).fetchone()
+            conn.close()
+            return self.send_json(200, {
+                "academic_year": settings["academic_year"] if settings else "2026–2027",
+                "profile": dict(profile) if profile else {},
+                "rows": rows,
+            })
 
         if path == "/api/parent-meetings":
             sess = self.get_session()
@@ -2646,7 +2724,7 @@ class AppHandler(BaseHTTPRequestHandler):
             b_path = os.path.join(BACKUP_DIR, b_name)
             conn = get_db()
             backup_data = {}
-            for tbl in ("users", "classes", "students", "weekly_schedule", "attendance_records", "homework_assignments", "homework_checks", "parent_meeting_notes", "events", "calendar_notes", "user_links", "teacher_link_settings", "token_logs", "ai_logs", "audit_logs", "suggestion_messages", "teacher_ai_contents"):
+            for tbl in ("users", "classes", "students", "weekly_schedule", "weekly_program_settings", "weekly_program_rows", "attendance_records", "homework_assignments", "homework_checks", "parent_meeting_notes", "events", "calendar_notes", "user_links", "teacher_link_settings", "token_logs", "ai_logs", "audit_logs", "suggestion_messages", "teacher_ai_contents"):
                 rows = conn.execute(f"SELECT * FROM {tbl}").fetchall()
                 backup_data[tbl] = [dict(r) for r in rows]
             conn.close()
@@ -2748,6 +2826,66 @@ class AppHandler(BaseHTTPRequestHandler):
             if updated.rowcount == 0:
                 return self.send_json(404, {"error": "Görüşme kaydı bulunamadı."})
             return self.send_json(200, {"message": "Görüşme notu güncellendi."})
+
+        if path == "/api/weekly-program":
+            if not sess or sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            rows = data.get("rows") if isinstance(data, dict) else None
+            academic_year = str(data.get("academic_year") or "").strip() if isinstance(data, dict) else ""
+            valid_days = {"Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"}
+            if not isinstance(rows, list) or len(rows) > 200 or not academic_year or len(academic_year) > 20:
+                conn.close()
+                return self.send_json(400, {"error": "Eğitim öğretim yılı veya ders programı verisi geçersiz."})
+            normalized_rows = []
+            try:
+                for row in rows:
+                    if not isinstance(row, dict):
+                        raise ValueError
+                    weekday = str(row.get("weekday") or "").strip()
+                    group_name = str(row.get("group_name") or "").strip()
+                    program_name = str(row.get("program_name") or "").strip()
+                    lesson_times = str(row.get("lesson_times") or "").strip()
+                    status = str(row.get("status") or "").strip()
+                    weekly_value = float(row.get("weekly_hours") or 0)
+                    annual_value = float(row.get("annual_plan_hours") or 0)
+                    days_value = float(row.get("lesson_days") or 0)
+                    if not weekly_value.is_integer() or not annual_value.is_integer() or not days_value.is_integer():
+                        raise ValueError
+                    weekly_hours = int(weekly_value)
+                    annual_plan_hours = int(annual_value)
+                    lesson_days = int(days_value)
+                    if (weekday not in valid_days or len(group_name) > 120 or len(program_name) > 120 or
+                            len(lesson_times) > 120 or len(status) > 500 or
+                            weekly_hours not in range(41) or annual_plan_hours not in range(2001) or lesson_days not in range(366)):
+                        raise ValueError
+                    normalized_rows.append((weekday, group_name, program_name, lesson_times, weekly_hours, annual_plan_hours, lesson_days, status))
+            except (TypeError, ValueError):
+                conn.close()
+                return self.send_json(400, {"error": "Gün, metin alanları ve saat toplamlarını kontrol edin."})
+            try:
+                conn.execute("DELETE FROM weekly_program_rows WHERE teacher_id = ?", (sess["user_id"],))
+                for order, row in enumerate(normalized_rows):
+                    conn.execute(
+                        """INSERT INTO weekly_program_rows
+                           (teacher_id, weekday, group_name, program_name, lesson_times, weekly_hours,
+                            annual_plan_hours, lesson_days, status, sort_order, updated_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (sess["user_id"], *row, order, datetime.now().isoformat()),
+                    )
+                conn.execute(
+                    """INSERT INTO weekly_program_settings (teacher_id, academic_year, updated_at)
+                       VALUES (?, ?, ?) ON CONFLICT (teacher_id)
+                       DO UPDATE SET academic_year = EXCLUDED.academic_year, updated_at = EXCLUDED.updated_at""",
+                    (sess["user_id"], academic_year, datetime.now().isoformat()),
+                )
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                conn.close()
+                return self.send_json(500, {"error": "Ders programı kaydedilemedi."})
+            conn.close()
+            return self.send_json(200, {"message": "Haftalık ders programı kaydedildi."})
 
         if path == "/api/schedule":
             if not sess or sess["role"] != "teacher":

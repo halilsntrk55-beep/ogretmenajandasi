@@ -313,8 +313,24 @@
 
       <div id="tab-schedule" class="tab-panel hidden">
         <div class="card-white schedule-card">
-          <div class="header-inner"><div><h2>Haftalık Ders Programı</h2><p class="text-secondary">Dersleri, boş saatleri ve nöbetlerinizi Pazartesi–Cuma görünümünde düzenleyin.</p></div><div class="schedule-actions"><button class="btn btn-secondary btn-sm" type="button" onclick="printTeacherPanel('tab-schedule')">PDF / Yazdır</button><button id="schedule-save-btn" class="btn btn-primary" type="button">Programı Kaydet</button></div></div>
-          <div class="table-wrap schedule-table-wrap"><table class="schedule-table"><thead><tr><th>Ders Saati</th><th>Pazartesi</th><th>Salı</th><th>Çarşamba</th><th>Perşembe</th><th>Cuma</th></tr></thead><tbody id="schedule-grid"></tbody></table></div>
+          <div class="header-inner"><div><h2 id="schedule-title">Haftalık Ders Programı</h2><p id="schedule-profile-line" class="text-secondary">Öğretmen ve kurum bilgileri profilinizden alınır.</p></div><div class="schedule-actions"><button class="btn btn-secondary btn-sm" type="button" onclick="printTeacherPanel('tab-schedule')">PDF / Yazdır</button><button id="schedule-add-row" class="btn btn-secondary" type="button">Satır Ekle</button><button id="schedule-save-btn" class="btn btn-primary" type="button">Programı Kaydet</button></div></div>
+          <div class="schedule-year-field"><label class="form-label" for="schedule-academic-year">Eğitim öğretim yılı</label><input id="schedule-academic-year" class="form-control" type="text" maxlength="20" value="2026–2027"></div>
+          <details id="schedule-excel-import-panel" class="excel-import-panel">
+            <summary><span><strong>Excel’den ders programı aktar</strong><small>Haftalık programınızı dosyadan doldurun</small></span><span class="excel-import-chevron" aria-hidden="true">⌄</span></summary>
+            <div class="excel-import-content">
+              <div class="excel-import-toolbar"><p>Örnek şablonda eğitim yılı, sınıf/grup, program, ders saatleri ve haftalık/yıllık toplam sütunları bulunur. Aktarım mevcut haftalık programınızı yeniler.</p><button id="schedule-excel-template-download" class="btn btn-secondary btn-sm" type="button">Excel şablonunu indir</button></div>
+              <label class="form-label" for="schedule-excel-file">Excel dosyası (.xlsx, .xls veya .csv)</label>
+              <input id="schedule-excel-file" class="form-control excel-file-input" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv">
+              <div id="schedule-excel-preview" class="excel-import-preview" hidden>
+                <p id="schedule-excel-summary" class="text-secondary" aria-live="polite"></p>
+                <div id="schedule-excel-errors" class="excel-import-errors" hidden></div>
+                <div class="table-wrap excel-preview-table"><table><thead><tr><th>Gün</th><th>Sınıf / Grup</th><th>Program</th><th>Ders Saatleri</th><th>Haftalık Saat</th><th>Yıllık Plan</th><th>Ders Günü</th><th>Durum</th></tr></thead><tbody id="schedule-excel-rows"></tbody></table></div>
+                <button id="schedule-excel-import-submit" class="btn btn-primary" type="button" disabled>Ön izlemeyi kontrol et ve kaydet</button>
+              </div>
+              <p id="schedule-excel-status" class="text-secondary excel-import-status" aria-live="polite"></p>
+            </div>
+          </details>
+          <div class="table-wrap schedule-table-wrap"><table class="schedule-table weekly-program-table"><thead><tr><th>Gün</th><th>Sınıf / Grup</th><th>Program</th><th>Ders Saatleri</th><th>Haftalık Saat</th><th>Yıllık Plan Saati</th><th>Ders Günü</th><th>Durum</th><th aria-label="Satır işlemleri"></th></tr></thead><tbody id="schedule-grid"></tbody><tfoot><tr><th colspan="4">TOPLAM</th><td id="schedule-total-weekly">0</td><td id="schedule-total-annual">0</td><td id="schedule-total-days">0</td><td colspan="2"></td></tr></tfoot></table></div>
         </div>
       </div>
 
