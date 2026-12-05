@@ -941,11 +941,18 @@ class AppHandler(BaseHTTPRequestHandler):
             students = [dict(r) for r in conn.execute("SELECT id, name FROM students WHERE class_id = ? AND teacher_id = ? ORDER BY name", (class_id, sess["user_id"])).fetchall()]
             attendance_rows = conn.execute("SELECT student_id, status FROM attendance_records WHERE teacher_id = ? AND attendance_date = ? AND student_id IN (SELECT id FROM students WHERE class_id = ? AND teacher_id = ?)", (sess["user_id"], tracking_date, class_id, sess["user_id"])).fetchall()
             attendance = {str(r["student_id"]): r["status"] for r in attendance_rows}
+            history_rows = [dict(r) for r in conn.execute(
+                """SELECT a.attendance_date, a.status, s.name AS student_name
+                   FROM attendance_records a JOIN students s ON s.id = a.student_id
+                   WHERE a.teacher_id = ? AND s.teacher_id = ? AND s.class_id = ?
+                   ORDER BY a.attendance_date DESC, s.name LIMIT 300""",
+                (sess["user_id"], sess["user_id"], class_id),
+            ).fetchall()]
             assignment_rows = [dict(r) for r in conn.execute("SELECT id, title, due_date FROM homework_assignments WHERE teacher_id = ? AND class_id = ? ORDER BY due_date DESC, id DESC LIMIT 50", (sess["user_id"], class_id)).fetchall()]
             check_rows = conn.execute("SELECT assignment_id, student_id, completed FROM homework_checks WHERE teacher_id = ? AND student_id IN (SELECT id FROM students WHERE class_id = ? AND teacher_id = ?)", (sess["user_id"], class_id, sess["user_id"])).fetchall()
             checks = {f"{r['assignment_id']}-{r['student_id']}": bool(r["completed"]) for r in check_rows}
             conn.close()
-            return self.send_json(200, {"students": students, "attendance": attendance, "homework": assignment_rows, "homework_checks": checks})
+            return self.send_json(200, {"students": students, "attendance": attendance, "attendance_history": history_rows, "homework": assignment_rows, "homework_checks": checks})
 
         if path == "/api/schedule":
             sess = self.get_session()

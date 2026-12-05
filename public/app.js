@@ -11,6 +11,7 @@ const state = {
   isModeratorPortal: window.location.pathname === "/moderator-giris",
   classes: [],
   students: [],
+  selectedClassDetailId: null,
   events: [],
   editingEventId: null,
   usefulLinks: [],
@@ -1435,40 +1436,101 @@ async function loadClasses() {
 
   const list = document.getElementById("classes-list");
   if (!data.classes.length) {
+    state.selectedClassDetailId = null;
+    document.getElementById("class-detail-panel").classList.add("hidden");
     list.innerHTML = "<p class='text-secondary'>Henüz sınıf oluşturulmadı.</p>";
+    document.getElementById("attendance-list").innerHTML = "<tr><td colspan='2' class='text-secondary'>Önce bir sınıf oluşturun.</td></tr>";
+    document.getElementById("homework-list").innerHTML = "";
     return;
   }
 
   list.innerHTML = data.classes.map((c) => {
-    const studs = data.students.filter((s) => s.class_id === c.id);
-    const studHtml = studs.map((s) => `
-      <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--color-divider);">
-        <span>${escapeHtml(s.name)} (${escapeHtml(s.student_number || "-")})</span>
-        <div style="display:flex; gap:8px;">
-          <select aria-label="Sınıf değiştir" onchange="moveStudent(${s.id}, this.value)" class="form-control" style="width:auto; min-height:36px;">
-            ${data.classes.map((oc) => `<option value="${oc.id}" ${oc.id === c.id ? "selected" : ""}>${escapeHtml(oc.name)}</option>`).join("")}
-          </select>
-          <button class="btn btn-danger" type="button" onclick="deleteStudent(${s.id})">Sil</button>
-        </div>
-      </div>
-    `).join("");
-
+    const studs = data.students.filter((s) => Number(s.class_id) === Number(c.id));
     return `
-      <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <h3>${escapeHtml(c.name)} ${c.grade ? `(${escapeHtml(c.grade)})` : ""}</h3>
+      <article class="card class-list-card">
+        <div class="class-list-card-heading">
+          <button class="class-open-button" type="button" data-class-open="${c.id}" aria-expanded="${Number(state.selectedClassDetailId) === Number(c.id)}">
+            <span><strong>${escapeHtml(c.name)} ${c.grade ? `(${escapeHtml(c.grade)})` : ""}</strong><small>${studs.length} öğrenci · Sınıf ayrıntılarını aç</small></span><span aria-hidden="true">›</span>
+          </button>
           <button class="btn btn-danger" type="button" onclick="deleteClass(${c.id})">Sınıfı Sil</button>
         </div>
-        ${studHtml || "<p class='text-secondary'>Bu sınıfta öğrenci yok.</p>"}
-      </div>
+      </article>
     `;
   }).join("");
+  if (state.selectedClassDetailId && !data.classes.some((item) => Number(item.id) === Number(state.selectedClassDetailId))) state.selectedClassDetailId = null;
+  if (state.selectedClassDetailId) renderClassDetail(state.selectedClassDetailId);
   if (data.classes.length) loadClassTracking();
   else {
     document.getElementById("attendance-list").innerHTML = "<tr><td colspan='2' class='text-secondary'>Önce bir sınıf oluşturun.</td></tr>";
     document.getElementById("homework-list").innerHTML = "";
   }
 }
+
+async function renderClassDetail(classId) {
+  const panel = document.getElementById("class-detail-panel");
+  const classInfo = state.classes.find((item) => Number(item.id) === Number(classId));
+  if (!classInfo) { panel.classList.add("hidden"); panel.innerHTML = ""; return; }
+  panel.classList.remove("hidden");
+  panel.innerHTML = "<p class='text-secondary'>Sınıf bilgileri yükleniyor…</p>";
+  const dateValue = document.getElementById("tracking-date").value;
+  const data = await api(`/api/class-tracking?class_id=${classId}&date=${dateValue}`);
+  const students = state.students.filter((item) => Number(item.class_id) === Number(classId));
+  panel.innerHTML = `<div class="class-detail-heading"><div><p class="text-secondary">SINIF AYRINTILARI</p><h3>${escapeHtml(classInfo.name)} ${classInfo.grade ? `· ${escapeHtml(classInfo.grade)}` : ""}</h3></div><button class="btn btn-secondary btn-sm" type="button" data-class-close>Kapat</button></div>
+    <div class="class-detail-tabs" role="tablist"><button type="button" class="active" data-detail-tab="students">Öğrenciler (${students.length})</button><button type="button" data-detail-tab="attendance">Yoklama</button><button type="button" data-detail-tab="history">Geçmiş (${data.attendance_history.length})</button><button type="button" data-detail-tab="homework">Ödev / Performans (${data.homework.length})</button></div>
+    <section class="class-detail-section" data-detail-section="students"><div class="class-detail-roster">${students.map((student) => `<div class="class-student-row"><div><strong>${escapeHtml(student.name)}</strong><small>Okul no: ${escapeHtml(student.student_number || "-")}</small></div><div class="class-student-actions"><select class="form-control" aria-label="${escapeHtml(student.name)} öğrencisini başka sınıfa taşı" data-move-student="${student.id}">${state.classes.map((c) => `<option value="${c.id}" ${Number(c.id) === Number(classId) ? "selected" : ""}>${escapeHtml(c.name)}</option>`).join("")}</select><button class="btn btn-danger btn-sm" type="button" onclick="deleteStudent(${student.id})">Sil</button></div></div>`).join("") || "<p class='text-secondary'>Bu sınıfa henüz öğrenci eklenmedi.</p>"}</div></section>
+    <section class="class-detail-section hidden" data-detail-section="attendance"><div class="class-detail-section-heading"><div><h4>Yoklama listesi</h4><p class="text-secondary">Yoklama tarihi üstteki takip alanından seçilir.</p></div><input class="form-control" type="date" data-detail-date value="${escapeHtml(dateValue)}" aria-label="Yoklama tarihi"></div><div class="class-detail-attendance">${data.students.map((student) => `<label class="class-attendance-row"><span>${escapeHtml(student.name)}</span><select class="form-control attendance-status" data-student-id="${student.id}" aria-label="${escapeHtml(student.name)} yoklama durumu"><option value="" ${!data.attendance[student.id] ? "selected" : ""}>İşaretlenmedi</option><option value="present" ${data.attendance[student.id] === "present" ? "selected" : ""}>Geldi</option><option value="absent" ${data.attendance[student.id] === "absent" ? "selected" : ""}>Gelmedi</option><option value="excused" ${data.attendance[student.id] === "excused" ? "selected" : ""}>İzinli</option></select></label>`).join("") || "<p class='text-secondary'>Yoklama için öğrenci ekleyin.</p>"}</div></section>
+    <section class="class-detail-section hidden" data-detail-section="history"><div class="table-wrap"><table><thead><tr><th>Tarih</th><th>Öğrenci</th><th>Durum</th></tr></thead><tbody>${data.attendance_history.map((record) => `<tr><td>${escapeHtml(record.attendance_date)}</td><td>${escapeHtml(record.student_name)}</td><td>${({ present: "Geldi", absent: "Gelmedi", excused: "İzinli" })[record.status] || "İşaretlenmedi"}</td></tr>`).join("") || '<tr><td colspan="3" class="text-secondary">Henüz yoklama geçmişi bulunmuyor.</td></tr>'}</tbody></table></div></section>
+    <section class="class-detail-section hidden" data-detail-section="homework"><form class="class-homework-form tracking-controls"><div class="form-group"><label class="form-label">Ödev / Performans adı</label><input class="form-control" name="title" maxlength="160" required></div><div class="form-group"><label class="form-label">Teslim tarihi</label><input class="form-control" name="due_date" type="date" required></div><button class="btn btn-primary" type="submit">Ödev Ekle</button></form><div class="class-detail-homework">${data.homework.map((work) => `<article class="homework-item"><h4>${escapeHtml(work.title)} <small class="text-secondary">· ${escapeHtml(work.due_date)}</small></h4><div class="homework-student-list">${data.students.map((student) => `<label class="checkbox-row"><input type="checkbox" class="homework-check" data-assignment-id="${work.id}" data-student-id="${student.id}" ${data.homework_checks[`${work.id}-${student.id}`] ? "checked" : ""}><span>${escapeHtml(student.name)}</span></label>`).join("")}</div></article>`).join("") || "<p class='text-secondary'>Bu sınıf için henüz ödev eklenmedi.</p>"}</div></section>`;
+}
+
+document.getElementById("classes-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-class-open]");
+  if (!button) return;
+  const classId = Number(button.dataset.classOpen);
+  state.selectedClassDetailId = Number(state.selectedClassDetailId) === classId ? null : classId;
+  if (state.selectedClassDetailId) document.getElementById("tracking-class").value = String(classId);
+  document.querySelectorAll("[data-class-open]").forEach((item) => item.setAttribute("aria-expanded", String(Number(item.dataset.classOpen) === Number(state.selectedClassDetailId))));
+  await renderClassDetail(state.selectedClassDetailId);
+});
+
+document.getElementById("class-detail-panel").addEventListener("click", async (event) => {
+  if (event.target.closest("[data-class-close]")) { state.selectedClassDetailId = null; document.getElementById("class-detail-panel").classList.add("hidden"); return; }
+  const tab = event.target.closest("[data-detail-tab]");
+  if (tab) {
+    document.querySelectorAll("[data-detail-tab]").forEach((item) => item.classList.toggle("active", item === tab));
+    document.querySelectorAll("[data-detail-section]").forEach((item) => item.classList.toggle("hidden", item.dataset.detailSection !== tab.dataset.detailTab));
+  }
+});
+
+document.getElementById("class-detail-panel").addEventListener("change", async (event) => {
+  const dateInput = event.target.closest("[data-detail-date]");
+  const move = event.target.closest("[data-move-student]");
+  if (dateInput) { document.getElementById("tracking-date").value = dateInput.value; await renderClassDetail(state.selectedClassDetailId); return; }
+  if (move) { await moveStudent(Number(move.dataset.moveStudent), move.value); return; }
+  const status = event.target.closest(".attendance-status");
+  const check = event.target.closest(".homework-check");
+  try {
+    if (status && status.value) {
+      await api("/api/attendance", "POST", { student_id: Number(status.dataset.studentId), date: document.getElementById("tracking-date").value, status: status.value });
+      showAlert("Yoklama kaydedildi.", "success");
+    } else if (check) {
+      await api("/api/homework-check", "POST", { assignment_id: Number(check.dataset.assignmentId), student_id: Number(check.dataset.studentId), completed: check.checked });
+      showAlert("Ödev durumu kaydedildi.", "success");
+    }
+  } catch (error) { showAlert(error.message, "error"); if (check) check.checked = !check.checked; }
+});
+
+document.getElementById("class-detail-panel").addEventListener("submit", async (event) => {
+  const form = event.target.closest(".class-homework-form");
+  if (!form) return;
+  event.preventDefault();
+  const values = new FormData(form);
+  try {
+    await api("/api/homework", "POST", { class_id: Number(state.selectedClassDetailId), title: values.get("title"), due_date: values.get("due_date") });
+    await renderClassDetail(state.selectedClassDetailId);
+    showAlert("Ödev eklendi.", "success");
+  } catch (error) { showAlert(error.message, "error"); }
+});
 
 async function loadClassTracking() {
   const classId = document.getElementById("tracking-class").value;
@@ -1489,10 +1551,13 @@ async function loadClassTracking() {
 }
 
 document.getElementById("tracking-class").addEventListener("change", loadClassTracking);
-document.getElementById("tracking-date").addEventListener("change", loadClassTracking);
+document.getElementById("tracking-date").addEventListener("change", async () => {
+  await loadClassTracking();
+  if (state.selectedClassDetailId) await renderClassDetail(state.selectedClassDetailId);
+});
 document.getElementById("attendance-list").addEventListener("change", async (event) => {
   const select = event.target.closest(".attendance-status");
-  if (!select || !select.value) return;
+  if (!select || select.closest("#class-detail-panel") || !select.value) return;
   try {
     await api("/api/attendance", "POST", { student_id: Number(select.dataset.studentId), date: document.getElementById("tracking-date").value, status: select.value });
     const printable = select.parentElement.querySelector(".attendance-print-value");
