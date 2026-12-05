@@ -75,3 +75,7 @@ Proje, `api/index.py` Python sunucu işlevi ve `vercel.json` yönlendirmeleriyle
 ## Arayüz şablonu
 
 Panel arayüzü Tabler Core 1.8.1 bileşenlerini ve sol menü düzenini kullanır. Tabler, MIT lisanslı açık kaynak bir Bootstrap arayüz kitidir: https://github.com/tabler/tabler. Stiller CDN üzerinden yüklenir; CDN erişilemezse uygulamanın yerel stilleri çalışmaya devam eder. Projeye özel renk ve panel ayarları `public/css/tabler-app.css` içindedir.
+
+## Excel ile sınıf ve öğrenci aktarımı
+
+Öğretmen panelinde **Sınıflarım → Excel’den sınıf ve öğrenci aktar** bölümünden `.xlsx`, `.xls` veya `.csv` dosyası seçilebilir. İlk çalışma sayfasında `Sınıf Adı`, `Kademe / Şube`, `Öğrenci Adı Soyadı` ve `Okul Numarası` sütunları kullanılır; indirilebilir şablon bu başlıklarla gelir. Her öğrenci ayrı satırda olmalıdır. Aynı sınıfın sonraki satırlarında sınıf hücresi boş bırakılabilir. Aktarım ön izlemesi sorunlu satırları ve eklenecek kayıtları gösterir. Aynı öğretmende sınıf adı ve kademesi eşleşirse mevcut sınıf kullanılır; okul numarası eşleşen öğrenci yeniden eklenmez. Okul numarası olmayan satırlarda aynı isimli öğrenci sınıf içinde yinelenmez.

@@ -32,7 +32,7 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="/styles.css?v=tabler-ui-2026-12-05">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.1/dist/css/tabler.min.css">
-  <link rel="stylesheet" href="/css/tabler-app.css?v=1">
+  <link rel="stylesheet" href="/css/tabler-app.css?v=3">
 </head>
 <body>
   <a href="#main-content" class="skip-link">Ana içeriğe geç</a>
@@ -241,6 +241,21 @@
       </section>
       <!-- Classes Tab -->
       <div id="tab-classes" class="tab-panel grid-12 hidden">
+        <details id="excel-import-panel" class="col-12 card-white excel-import-panel">
+          <summary><span><strong>Excel’den sınıf ve öğrenci aktar</strong><small>Dosyadaki sınıfları ve öğrencileri veritabanına ekleyin</small></span><span class="excel-import-chevron" aria-hidden="true">⌄</span></summary>
+          <div class="excel-import-content">
+            <div class="excel-import-toolbar"><p>İlk sayfadaki sütunlar: <b>Sınıf Adı</b>, <b>Kademe / Şube</b>, <b>Öğrenci Adı Soyadı</b>, <b>Okul Numarası</b>. Öğrenci başına bir satır kullanın; sınıf hücresini sonraki satırlarda boş bırakabilirsiniz.</p><button id="excel-template-download" class="btn btn-secondary btn-sm" type="button">Excel şablonunu indir</button></div>
+            <label class="form-label" for="classes-excel-file">Excel dosyası (.xlsx, .xls veya .csv)</label>
+            <input id="classes-excel-file" class="form-control excel-file-input" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv">
+            <div id="excel-import-preview" class="excel-import-preview" hidden>
+              <p id="excel-import-summary" class="text-secondary" aria-live="polite"></p>
+              <div id="excel-import-errors" class="excel-import-errors" hidden></div>
+              <div class="table-wrap excel-preview-table"><table><thead><tr><th>Sınıf</th><th>Kademe / Şube</th><th>Öğrenci sayısı</th></tr></thead><tbody id="excel-import-rows"></tbody></table></div>
+              <button id="excel-import-submit" class="btn btn-primary" type="button" disabled>Oluştur ve kaydet</button>
+            </div>
+            <p id="excel-import-status" class="text-secondary" role="status" aria-live="polite"></p>
+          </div>
+        </details>
         <div class="col-4 card">
           <h2>Yeni Sınıf</h2>
           <form id="class-form">
@@ -843,6 +858,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=tabler-ui-2026-12-05b"></script>
+  <script src="/app.js?v=excel-class-import-2026-12-05b"></script>
 </body>
 </html>

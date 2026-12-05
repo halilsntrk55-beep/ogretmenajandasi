@@ -2151,6 +2151,113 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.close()
             return self.send_json(200, {"message": "Ödev durumu kaydedildi."})
 
+        if path == "/api/classes/import":
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Excel aktarımı için öğretmen yetkisi gerekli."})
+            imported_classes = data.get("classes") if isinstance(data, dict) else None
+            if not isinstance(imported_classes, list) or not imported_classes:
+                return self.send_json(400, {"error": "Aktarılacak sınıf bulunamadı."})
+            if len(imported_classes) > 200:
+                return self.send_json(400, {"error": "Tek dosyada en fazla 200 sınıf aktarabilirsiniz."})
+
+            normalized_classes = []
+            total_students = 0
+            for item in imported_classes:
+                if not isinstance(item, dict):
+                    return self.send_json(400, {"error": "Excel sınıf verilerinin biçimi geçersiz."})
+                name = re.sub(r"\s+", " ", str(item.get("name") or "").strip())
+                grade = re.sub(r"\s+", " ", str(item.get("grade") or "").strip())
+                students = item.get("students", [])
+                if not name or len(name) > 120 or len(grade) > 40:
+                    return self.send_json(400, {"error": "Sınıf adı zorunlu ve en fazla 120; kademe/şube en fazla 40 karakter olabilir."})
+                if not isinstance(students, list):
+                    return self.send_json(400, {"error": f"{name} sınıfındaki öğrenci listesi geçersiz."})
+                normalized_students = []
+                for student in students:
+                    if not isinstance(student, dict):
+                        return self.send_json(400, {"error": f"{name} sınıfındaki öğrenci bilgileri geçersiz."})
+                    student_name = re.sub(r"\s+", " ", str(student.get("name") or "").strip())
+                    student_number = str(student.get("student_number") or "").strip()
+                    if not student_name or len(student_name) > 120 or len(student_number) > 30:
+                        return self.send_json(400, {"error": f"{name} sınıfındaki öğrenci adı zorunlu (en fazla 120 karakter), okul numarası en fazla 30 karakter olabilir."})
+                    normalized_students.append({"name": student_name, "student_number": student_number})
+                total_students += len(normalized_students)
+                if total_students > 5000:
+                    return self.send_json(400, {"error": "Tek dosyada en fazla 5.000 öğrenci aktarabilirsiniz."})
+                normalized_classes.append({"name": name, "grade": grade, "students": normalized_students})
+
+            def import_key(value):
+                return re.sub(r"\s+", " ", str(value or "").strip()).casefold()
+
+            conn = get_db()
+            classes_created = 0
+            classes_reused = 0
+            students_created = 0
+            students_skipped = 0
+            class_ids = {}
+            student_keys_by_class = {}
+            try:
+                existing_classes = conn.execute(
+                    "SELECT id, name, grade FROM classes WHERE teacher_id = ?",
+                    (sess["user_id"],),
+                ).fetchall()
+                for row in existing_classes:
+                    class_ids[(import_key(row["name"]), import_key(row["grade"]))] = row["id"]
+
+                for item in normalized_classes:
+                    class_key = (import_key(item["name"]), import_key(item["grade"]))
+                    class_id = class_ids.get(class_key)
+                    if class_id is None:
+                        created = conn.execute(
+                            "INSERT INTO classes (teacher_id, name, grade, created_at) VALUES (?, ?, ?, ?) RETURNING id",
+                            (sess["user_id"], item["name"], item["grade"], datetime.now().isoformat()),
+                        ).fetchone()
+                        class_id = created["id"]
+                        class_ids[class_key] = class_id
+                        classes_created += 1
+                    else:
+                        classes_reused += 1
+
+                    if class_id not in student_keys_by_class:
+                        student_keys_by_class[class_id] = set()
+                        saved_students = conn.execute(
+                            "SELECT name, student_number FROM students WHERE teacher_id = ? AND class_id = ?",
+                            (sess["user_id"], class_id),
+                        ).fetchall()
+                        for saved in saved_students:
+                            saved_number = import_key(saved["student_number"])
+                            student_keys_by_class[class_id].add(("number", saved_number) if saved_number else ("name", import_key(saved["name"])))
+
+                    for student in item["students"]:
+                        number_key = import_key(student["student_number"])
+                        student_key = ("number", number_key) if number_key else ("name", import_key(student["name"]))
+                        if student_key in student_keys_by_class[class_id]:
+                            students_skipped += 1
+                            continue
+                        conn.execute(
+                            "INSERT INTO students (teacher_id, class_id, name, student_number, notes, created_at) VALUES (?, ?, ?, ?, '', ?)",
+                            (sess["user_id"], class_id, student["name"], student["student_number"], datetime.now().isoformat()),
+                        )
+                        student_keys_by_class[class_id].add(student_key)
+                        students_created += 1
+                conn.commit()
+            except Exception:
+                conn.close()
+                raise
+            conn.close()
+            log_audit(
+                sess["user_id"], sess["email"], "CLASS_STUDENT_EXCEL_IMPORT",
+                f"Sınıf: {classes_created} oluşturuldu, {classes_reused} kullanıldı; öğrenci: {students_created} eklendi, {students_skipped} atlandı",
+                ip,
+            )
+            return self.send_json(201, {
+                "message": "Excel aktarımı tamamlandı.",
+                "classes_created": classes_created,
+                "classes_reused": classes_reused,
+                "students_created": students_created,
+                "students_skipped": students_skipped,
+            })
+
         if path == "/api/classes":
             name = (data.get("name") or "").strip()
             grade = (data.get("grade") or "").strip()

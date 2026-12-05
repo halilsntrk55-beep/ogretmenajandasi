@@ -1636,6 +1636,187 @@ document.getElementById("student-form").addEventListener("submit", async (e) => 
   loadClasses();
 });
 
+let pendingExcelClassImport = null;
+let sheetJsLoadPromise = null;
+const excelFileInput = document.getElementById("classes-excel-file");
+const excelPreview = document.getElementById("excel-import-preview");
+const excelStatus = document.getElementById("excel-import-status");
+const excelImportButton = document.getElementById("excel-import-submit");
+
+function loadSheetJs() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (!sheetJsLoadPromise) {
+    sheetJsLoadPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+      script.async = true;
+      script.onload = () => {
+        if (window.XLSX) resolve(window.XLSX);
+        else { sheetJsLoadPromise = null; reject(new Error("Excel okuyucu yüklenemedi.")); }
+      };
+      script.onerror = () => { sheetJsLoadPromise = null; reject(new Error("Excel okuyucu indirilemedi. İnternet bağlantısını kontrol edin.")); };
+      document.head.append(script);
+    });
+  }
+  return sheetJsLoadPromise;
+}
+
+function normalizeExcelHeader(value) {
+  return String(value ?? "").trim().toLocaleLowerCase("tr-TR").replace(/ı/g, "i").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+}
+
+function showExcelImportError(message) {
+  pendingExcelClassImport = null;
+  excelPreview.hidden = true;
+  excelImportButton.disabled = true;
+  excelStatus.textContent = message;
+  excelStatus.className = "text-secondary excel-import-status error";
+}
+
+function parseExcelClassSheet(rows) {
+  const aliases = {
+    class: new Set(["sinif", "sinifadi", "classname", "class"]),
+    grade: new Set(["kademesube", "kademesinif", "kademe", "sube", "grade", "branch"]),
+    student: new Set(["ogrenciadisoyadi", "ogrenciadi", "ogrenci", "adsoyad", "studentname", "student"]),
+    number: new Set(["okulnumarasi", "ogrencinumarasi", "okulno", "ogrencino", "studentnumber", "number"]),
+  };
+  let headerRow = -1;
+  let columns = {};
+  for (let index = 0; index < Math.min(rows.length, 15); index += 1) {
+    const normalized = rows[index].map(normalizeExcelHeader);
+    const found = {};
+    for (const [field, values] of Object.entries(aliases)) found[field] = normalized.findIndex((cell) => values.has(cell));
+    if (found.class >= 0 && found.student >= 0) { headerRow = index; columns = found; break; }
+  }
+  if (headerRow < 0) throw new Error("Sütun başlıkları bulunamadı. Şablonda Sınıf Adı ve Öğrenci Adı Soyadı sütunları olmalı.");
+
+  const groups = new Map();
+  const errors = [];
+  let lastClass = "";
+  let lastGrade = "";
+  let studentCount = 0;
+  let duplicateCount = 0;
+  const cell = (row, column) => column >= 0 ? String(row[column] ?? "").trim() : "";
+
+  for (let index = headerRow + 1; index < rows.length; index += 1) {
+    const row = rows[index];
+    const rawClass = cell(row, columns.class);
+    const rawGrade = cell(row, columns.grade);
+    const studentName = cell(row, columns.student);
+    const studentNumber = cell(row, columns.number);
+    if (!rawClass && !rawGrade && !studentName && !studentNumber) continue;
+    if (rawClass && normalizeExcelHeader(rawClass) !== normalizeExcelHeader(lastClass)) {
+      lastClass = rawClass;
+      lastGrade = rawGrade;
+    } else if (rawGrade) {
+      lastGrade = rawGrade;
+    }
+    const className = rawClass || lastClass;
+    const grade = rawGrade || lastGrade;
+    const excelLine = index + 1;
+    if (!className) { errors.push(`Satır ${excelLine}: Sınıf adı eksik.`); continue; }
+    if (className.length > 120 || grade.length > 40) { errors.push(`Satır ${excelLine}: Sınıf adı en fazla 120, kademe/şube 40 karakter olabilir.`); continue; }
+    if (studentName && studentName.length > 120) { errors.push(`Satır ${excelLine}: Öğrenci adı en fazla 120 karakter olabilir.`); continue; }
+    if (studentNumber.length > 30) { errors.push(`Satır ${excelLine}: Okul numarası en fazla 30 karakter olabilir.`); continue; }
+    if (!studentName && studentNumber) { errors.push(`Satır ${excelLine}: Okul numarası var, öğrenci adı eksik.`); continue; }
+
+    const key = `${normalizeExcelHeader(className)}|${normalizeExcelHeader(grade)}`;
+    if (!groups.has(key)) groups.set(key, { name: className.replace(/\s+/g, " "), grade: grade.replace(/\s+/g, " "), students: [], _seen: new Set() });
+    if (!studentName) continue;
+    const group = groups.get(key);
+    const studentKey = studentNumber ? `number:${normalizeExcelHeader(studentNumber)}` : `name:${normalizeExcelHeader(studentName)}`;
+    if (group._seen.has(studentKey)) { duplicateCount += 1; continue; }
+    group._seen.add(studentKey);
+    group.students.push({ name: studentName.replace(/\s+/g, " "), student_number: studentNumber });
+    studentCount += 1;
+  }
+
+  if (!groups.size) throw new Error(errors[0] || "Dosyada içe aktarılacak sınıf bulunamadı.");
+  if (groups.size > 200) throw new Error("Tek dosyada en fazla 200 sınıf aktarabilirsiniz.");
+  if (studentCount > 5000) throw new Error("Tek dosyada en fazla 5.000 öğrenci aktarabilirsiniz.");
+  return { groups: [...groups.values()].map(({ _seen, ...group }) => group), errors, studentCount, duplicateCount };
+}
+
+excelFileInput.addEventListener("change", async () => {
+  const file = excelFileInput.files?.[0];
+  excelStatus.textContent = "";
+  excelPreview.hidden = true;
+  pendingExcelClassImport = null;
+  excelImportButton.disabled = true;
+  if (!file) return;
+  if (file.size > 10 * 1024 * 1024) return showExcelImportError("Excel dosyası 10 MB’tan küçük olmalı.");
+  try {
+    const XLSX = await loadSheetJs();
+    const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", sheetRows: 5016 });
+    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+    if (!firstSheet) throw new Error("Dosyada okunabilir bir çalışma sayfası yok.");
+    const fullRange = firstSheet["!fullref"] || firstSheet["!ref"];
+    if (fullRange && XLSX.utils.decode_range(fullRange).e.r > 5015) throw new Error("Bir dosyada en fazla 5.000 öğrenci satırı işlenebilir.");
+    const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: "", raw: false, blankrows: true });
+    const parsed = parseExcelClassSheet(rows);
+    pendingExcelClassImport = parsed.groups;
+    const summary = `${file.name}: ${parsed.groups.length} sınıf, ${parsed.studentCount} öğrenci aktarılacak.${parsed.duplicateCount ? ` Dosyadaki ${parsed.duplicateCount} yinelenen öğrenci satırı atlandı.` : ""}`;
+    document.getElementById("excel-import-summary").textContent = summary;
+    const errorsBox = document.getElementById("excel-import-errors");
+    errorsBox.hidden = parsed.errors.length === 0;
+    errorsBox.textContent = parsed.errors.length ? `${parsed.errors.length} sorunlu satır aktarılmayacak: ${parsed.errors.slice(0, 6).join(" ")}${parsed.errors.length > 6 ? " Diğerleri de atlandı." : ""}` : "";
+    const body = document.getElementById("excel-import-rows");
+    body.replaceChildren();
+    for (const group of parsed.groups.slice(0, 12)) {
+      const tr = document.createElement("tr");
+      for (const value of [group.name, group.grade || "—", String(group.students.length)]) {
+        const td = document.createElement("td"); td.textContent = value; tr.append(td);
+      }
+      body.append(tr);
+    }
+    if (parsed.groups.length > 12) {
+      const tr = document.createElement("tr"), td = document.createElement("td");
+      td.colSpan = 3; td.textContent = `… ve ${parsed.groups.length - 12} sınıf daha`; tr.append(td); body.append(tr);
+    }
+    excelPreview.hidden = false;
+    excelImportButton.disabled = false;
+    excelStatus.textContent = parsed.errors.length ? "Ön izleme hazır. Sorunlu satırlar içe aktarılmayacak; aktarımı onaylayabilirsiniz." : "Ön izleme hazır. Bilgileri kontrol edip aktarımı onaylayın.";
+    excelStatus.className = "text-secondary excel-import-status";
+  } catch (error) {
+    showExcelImportError(error.message || "Excel dosyası okunamadı.");
+  }
+});
+
+document.getElementById("excel-template-download").addEventListener("click", async () => {
+  let XLSX;
+  try { XLSX = await loadSheetJs(); }
+  catch (error) { excelStatus.textContent = error.message; excelStatus.className = "text-secondary excel-import-status error"; return; }
+  const workbook = XLSX.utils.book_new();
+  const data = XLSX.utils.aoa_to_sheet([["Sınıf Adı", "Kademe / Şube", "Öğrenci Adı Soyadı", "Okul Numarası"]]);
+  data["!cols"] = [{ wch: 22 }, { wch: 18 }, { wch: 28 }, { wch: 18 }];
+  XLSX.utils.book_append_sheet(workbook, data, "Öğrenciler");
+  const guide = XLSX.utils.aoa_to_sheet([["Kullanım"], ["Her öğrenci için ayrı bir satır ekleyin."], ["Aynı sınıftaki sonraki öğrencilerde Sınıf Adı ve Kademe / Şube hücrelerini boş bırakabilirsiniz."], ["Sınıfı öğrencisiz oluşturmak için yalnızca Sınıf Adı ve isteğe bağlı Kademe / Şube yazın."]]);
+  guide["!cols"] = [{ wch: 100 }];
+  XLSX.utils.book_append_sheet(workbook, guide, "Kullanım");
+  XLSX.writeFile(workbook, "ogretmen-ajandasi-sinif-sablonu.xlsx");
+});
+
+excelImportButton.addEventListener("click", async () => {
+  if (!pendingExcelClassImport?.length) return;
+  excelImportButton.disabled = true;
+  excelStatus.textContent = "Sınıflar ve öğrenciler kaydediliyor…";
+  try {
+    const result = await api("/api/classes/import", "POST", { classes: pendingExcelClassImport });
+    excelStatus.textContent = `${result.classes_created} yeni sınıf oluşturuldu, ${result.classes_reused} mevcut sınıf kullanıldı; ${result.students_created} öğrenci eklendi, ${result.students_skipped} mevcut öğrenci atlandı.`;
+    excelStatus.className = "text-secondary excel-import-status success";
+    excelFileInput.value = "";
+    excelPreview.hidden = true;
+    pendingExcelClassImport = null;
+    document.getElementById("excel-import-panel").open = false;
+    await loadClasses();
+    showAlert("Excel aktarımı tamamlandı. Sınıflarınız ve öğrencileriniz kaydedildi.");
+  } catch (error) {
+    excelStatus.textContent = error.message || "Excel verileri kaydedilemedi.";
+    excelStatus.className = "text-secondary excel-import-status error";
+    excelImportButton.disabled = false;
+  }
+});
+
 const scheduleDays = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma"];
 function renderSchedule(entries = []) {
   const saved = new Map(entries.map((entry) => [`${entry.weekday}-${entry.period}`, entry]));

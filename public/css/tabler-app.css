@@ -50,3 +50,52 @@ body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-s
 .leaderboard-actions:empty { display: none; }
 .leaderboard-actions .btn { min-height: 32px; padding: 5px 8px; font-size: 12px; }
 @media (max-width: 767px) { .leaderboard-actions { grid-column: 3 / -1; justify-self: end; } }
+/* Keep Bootstrap column utilities from shrinking children inside the app's CSS grids. */
+.grid-12 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.grid-12 > .col-4, .grid-12 > .col-6, .grid-12 > .col-8, .grid-12 > .col-12 { width: auto; max-width: none; min-width: 0; }
+.teacher-home-summary-grid { grid-template-columns: minmax(0, 1.4fr) minmax(320px, .85fr); }
+.leaderboard-actions { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: stretch; width: 100%; }
+.leaderboard-actions .btn { width: 100%; min-width: 0; min-height: 34px; padding: 4px 5px; font-size: 11px; line-height: 1.2; white-space: normal; }
+#tab-classes.grid-12 { grid-template-columns: minmax(260px, .78fr) minmax(0, 1.55fr); align-items: start; }
+#tab-classes.grid-12 > .col-4 { grid-column: 1; }
+#tab-classes.grid-12 > .col-8 { grid-column: 2; }
+#tab-classes.grid-12 > .col-12 { grid-column: 1 / -1; }
+@media (max-width: 1200px) {
+  .teacher-home-summary-grid { grid-template-columns: minmax(0, 1fr); }
+  .leaderboard-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  #tab-classes.grid-12 { grid-template-columns: minmax(0, 1fr); }
+  #tab-classes.grid-12 > .col-4, #tab-classes.grid-12 > .col-8, #tab-classes.grid-12 > .col-12 { grid-column: 1; }
+  .leaderboard-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.excel-import-panel { grid-column: 1 / -1; overflow: hidden; padding: 0; }
+.excel-import-panel > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px; color: var(--tblr-body-color, #243247); cursor: pointer; list-style: none; }
+.excel-import-panel > summary::-webkit-details-marker { display: none; }
+.excel-import-panel > summary strong, .excel-import-panel > summary small { display: block; }
+.excel-import-panel > summary strong { font-size: 16px; }
+.excel-import-panel > summary small { margin-top: 3px; color: var(--tblr-secondary-color, #748197); font-size: 13px; }
+.excel-import-panel[open] > summary { border-bottom: 1px solid var(--tblr-border-color); }
+.excel-import-chevron { color: var(--tblr-secondary-color, #748197); font-size: 20px; transition: transform .15s ease; }
+.excel-import-panel[open] .excel-import-chevron { transform: rotate(180deg); }
+.excel-import-content { display: grid; gap: 10px; padding: 18px 20px; }
+.excel-import-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.excel-import-toolbar p { max-width: 78ch; margin: 0; color: var(--tblr-secondary-color, #748197); font-size: 13px; line-height: 1.5; }
+.excel-import-content .form-label { margin: 4px 0 0; }
+.excel-file-input { width: 100%; }
+.excel-import-preview { display: grid; gap: 10px; margin-top: 8px; }
+.excel-import-preview[hidden] { display: none !important; }
+.excel-import-preview > p { margin: 0; }
+.excel-import-errors { padding: 10px 12px; border: 1px solid #e9c27a; border-radius: 7px; background: #fff8e8; color: #72520b; font-size: 13px; line-height: 1.5; }
+.excel-import-errors[hidden] { display: none !important; }
+.excel-import-status { min-height: 0; margin: 0; font-size: 13px; }
+.excel-import-status.error { color: #b42318; }
+.excel-import-status.success { color: #16835d; }
+.excel-preview-table { max-height: 310px; }
+.excel-preview-table table { width: 100%; }
+.excel-preview-table td, .excel-preview-table th { padding: 8px 11px; }
+@media (max-width: 680px) {
+  .excel-import-panel > summary, .excel-import-content { padding: 14px; }
+  .excel-import-toolbar { align-items: stretch; flex-direction: column; }
+  .excel-import-toolbar .btn { width: 100%; }
+}
