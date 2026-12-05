@@ -1531,7 +1531,7 @@ function renderClassesOverview() {
   document.getElementById("classes-welcome-line").textContent = `${state.user?.institution || "Öğretmen çalışma alanı"} · ${classes.length} sınıf/grup ve ${students.length} öğrenci kaydı`;
   document.getElementById("overview-classes-list").innerHTML = classes.length ? classes.map((item) => {
     const count = students.filter((student) => Number(student.class_id) === Number(item.id)).length;
-    const lessons = scheduleRows.filter((row) => normalizeScheduleGroup(row.group_name) === normalizeScheduleGroup(item.name));
+    const lessons = scheduleRowsForClass(item, scheduleRows);
     const lessonDetails = [...new Set(lessons.map((row) => `${row.weekday}${row.lesson_times ? ` · ${row.lesson_times}` : ""}`))];
     return `<button type="button" class="overview-class-card" data-overview-class="${item.id}"><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.grade || "Sınıf / grup")} · ${count} öğrenci</span><small class="overview-class-times">${lessonDetails.length ? lessonDetails.map(escapeHtml).join(" · ") : "Ders günü ve saati eklenmemiş"}</small><b aria-hidden="true">→</b></button>`;
   }).join("") : "<p class='text-secondary'>Henüz sınıf eklenmemiş. Sınıf oluşturmak için Sınıflarım menüsüne geçin.</p>";
@@ -2367,6 +2367,27 @@ function scheduleGroupBase(value) {
   let text = String(value || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
   text = text.replace(/\s+[A-Za-zÇĞİÖŞÜçğıöşü]{1,2}$/, "").trim();
   return normalizeScheduleGroup(text);
+}
+
+function scheduleRowsForClass(classItem, rows = state.weeklyProgramRows || []) {
+  const aliases = [classItem.name, classItem.grade ? `${classItem.name} ${classItem.grade}` : "", classItem.grade ? `${classItem.name} (${classItem.grade})` : ""]
+    .map(normalizeScheduleGroup).filter(Boolean);
+  const direct = rows.filter((row) => aliases.includes(normalizeScheduleGroup(row.group_name)));
+  if (direct.length) return direct;
+
+  const base = scheduleGroupBase(classItem.name);
+  if (!base) return [];
+  const baseRows = rows.filter((row) => scheduleGroupBase(row.group_name) === base);
+  const groups = [...new Set(baseRows.map((row) => normalizeScheduleGroup(row.group_name)))];
+  if (groups.length === 1) return baseRows;
+
+  const gradeKey = normalizeScheduleGroup(classItem.grade);
+  if (gradeKey) {
+    const programRows = baseRows.filter((row) => normalizeScheduleGroup(row.program_name) === gradeKey);
+    const programGroups = [...new Set(programRows.map((row) => normalizeScheduleGroup(row.group_name)))];
+    if (programGroups.length === 1) return programRows;
+  }
+  return [];
 }
 
 function scheduleGroupNames(rows) {
