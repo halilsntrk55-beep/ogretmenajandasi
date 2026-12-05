@@ -938,9 +938,24 @@ class AppHandler(BaseHTTPRequestHandler):
             if not class_row:
                 conn.close()
                 return self.send_json(404, {"error": "Sınıf bulunamadı."})
+            compact = qs.get("compact", [""])[0] == "1"
+            history_only = qs.get("history", [""])[0] == "1"
+            if history_only:
+                history_rows = [dict(r) for r in conn.execute(
+                    """SELECT a.attendance_date, a.status, s.name AS student_name
+                       FROM attendance_records a JOIN students s ON s.id = a.student_id
+                       WHERE a.teacher_id = ? AND s.teacher_id = ? AND s.class_id = ?
+                       ORDER BY a.attendance_date DESC, s.name LIMIT 300""",
+                    (sess["user_id"], sess["user_id"], class_id),
+                ).fetchall()]
+                conn.close()
+                return self.send_json(200, {"attendance_history": history_rows})
             students = [dict(r) for r in conn.execute("SELECT id, name FROM students WHERE class_id = ? AND teacher_id = ? ORDER BY name", (class_id, sess["user_id"])).fetchall()]
             attendance_rows = conn.execute("SELECT student_id, status FROM attendance_records WHERE teacher_id = ? AND attendance_date = ? AND student_id IN (SELECT id FROM students WHERE class_id = ? AND teacher_id = ?)", (sess["user_id"], tracking_date, class_id, sess["user_id"])).fetchall()
             attendance = {str(r["student_id"]): r["status"] for r in attendance_rows}
+            if compact:
+                conn.close()
+                return self.send_json(200, {"students": students, "attendance": attendance, "attendance_history": [], "homework": [], "homework_checks": {}})
             history_rows = [dict(r) for r in conn.execute(
                 """SELECT a.attendance_date, a.status, s.name AS student_name
                    FROM attendance_records a JOIN students s ON s.id = a.student_id
