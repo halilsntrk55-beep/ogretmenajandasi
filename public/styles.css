@@ -2211,18 +2211,7 @@ p{line-height:1.5}
 .dashboard-tabs{position:relative;display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:6px;margin:8px 0 0;padding:0 0 12px;border-bottom:1px solid var(--color-divider)}
 .dashboard-tabs>.tab-btn{flex:0 0 auto;min-height:44px;padding:0 13px;border-radius:6px;font-size:14px;white-space:nowrap}
 .dashboard-tabs .tab-btn.btn-primary{border-color:var(--color-primary);background:var(--color-primary);color:#fff}
-.dashboard-more-wrap{position:relative;flex:0 0 auto}
-.dashboard-more-wrap>#dashboard-more-toggle{min-height:44px;gap:8px}
-.dashboard-more-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:500;width:min(280px,calc(100vw - 32px));max-height:min(70vh,560px);overflow:auto;padding:6px;border:1px solid var(--color-divider);border-radius:8px;background:var(--color-surface)}
-.dashboard-more-menu[hidden],.theme-menu[hidden]{display:none!important}
-.dashboard-more-menu .tab-btn{display:flex;width:100%;min-height:44px;justify-content:flex-start;padding:0 12px;border:0;border-radius:5px;background:transparent;color:var(--color-text);text-align:left;font-size:14px;white-space:normal}
-.dashboard-more-menu .tab-btn:hover,.dashboard-more-menu .tab-btn.btn-primary{background:var(--color-bg);color:var(--color-primary)}
-.dashboard-more-menu{width:min(560px,calc(100vw - 32px));display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px}
-.dashboard-more-menu[hidden]{display:none!important}
-.more-menu-group{min-width:0;padding:10px;border:1px solid var(--color-divider);border-radius:8px;background:var(--color-bg)}
-.more-menu-group h3,.mobile-more-group h3{margin:0 0 6px;color:var(--color-text-secondary);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
-.more-menu-items{display:grid;grid-template-columns:1fr;gap:2px}
-.dashboard-more-menu .more-menu-items .tab-btn{min-height:38px;padding:0 9px;font-size:13px}
+.theme-menu[hidden]{display:none!important}
 .mobile-more-grid{display:grid;grid-template-columns:1fr;gap:12px}
 .mobile-more-group{padding:12px;border:1px solid var(--color-divider);border-radius:8px;background:var(--color-surface)}
 .mobile-more-items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}

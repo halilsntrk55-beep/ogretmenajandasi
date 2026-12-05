@@ -71,3 +71,7 @@ Proje, `api/index.py` Python sunucu işlevi ve `vercel.json` yönlendirmeleriyle
 - `public/`: Türkçe arayüz, stiller ve tarayıcı kodu
 - `requirements.txt`: Python bağımlılıkları
 - `vercel.json`: Vercel yönlendirme ayarları
+
+## Arayüz şablonu
+
+Panel arayüzü Tabler Core 1.8.1 bileşenlerini ve sol menü düzenini kullanır. Tabler, MIT lisanslı açık kaynak bir Bootstrap arayüz kitidir: https://github.com/tabler/tabler. Stiller CDN üzerinden yüklenir; CDN erişilemezse uygulamanın yerel stilleri çalışmaya devam eder. Projeye özel renk ve panel ayarları `public/css/tabler-app.css` içindedir.

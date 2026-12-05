@@ -1,0 +1,52 @@
+/* Tabler 1.8.1 theme tuned for Öğretmen Ajandası. */
+:root {
+  --tblr-primary: #1f3a5f;
+  --tblr-primary-rgb: 31, 58, 95;
+  --tblr-link-color: #1f3a5f;
+  --tblr-link-color-rgb: 31, 58, 95;
+  --tblr-body-bg: #f4f6f9;
+  --tblr-body-color: #243247;
+  --tblr-border-color: #e1e7ef;
+  --tblr-border-radius: 0.6rem;
+}
+html[data-bs-theme="dark"] {
+  --tblr-primary: #c5d5eb;
+  --tblr-primary-rgb: 197, 213, 235;
+  --tblr-link-color: #c5d5eb;
+  --tblr-link-color-rgb: 197, 213, 235;
+}
+body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.site-header { z-index: 100; border-bottom: 1px solid var(--tblr-border-color); box-shadow: 0 1px 3px rgb(24 36 51 / 5%); }
+#teacher-view { align-items: start; }
+.navbar.sidebar-nav { position: sticky; top: 92px; z-index: 5; display: block; width: auto; min-height: 0; max-height: calc(100vh - 112px); overflow: hidden auto; padding: 0; border: 1px solid var(--tblr-border-color); border-radius: var(--tblr-border-radius); background: var(--tblr-bg-surface, #fff); box-shadow: 0 1px 3px rgb(24 36 51 / 5%); }
+.sidebar-nav > .container-fluid { display: flex; min-height: 0; flex-direction: column; align-items: stretch; padding: 0; }
+.sidebar-brand { display: flex; align-items: center; gap: 10px; min-height: 64px; margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--tblr-border-color); color: var(--tblr-body-color); font-size: 14px; font-weight: 700; }
+.sidebar-brand img { width: 30px; height: 30px; object-fit: contain; }
+.sidebar-nav > .container-fluid > .navbar-collapse { display: block; min-height: 0; overflow: auto; }
+.sidebar-nav .navbar-nav { display: block; width: 100%; padding: 10px; }
+.sidebar-group { display: grid; gap: 3px; padding: 8px 0; }
+.sidebar-group + .sidebar-group { border-top: 1px solid var(--tblr-border-color); }
+.sidebar-group h2 { margin: 4px 10px 5px; color: var(--tblr-secondary-color, #748197); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.sidebar-nav .nav-link { display: flex; align-items: center; justify-content: flex-start; gap: 11px; width: 100%; min-height: 40px; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--tblr-body-color); font-size: 13px; font-weight: 500; text-align: left; }
+.sidebar-nav .nav-link:hover { background: #f0f3f8; color: var(--tblr-primary); }
+.sidebar-nav .nav-link.btn-primary { background: #e9eef6; color: var(--tblr-primary); font-weight: 650; box-shadow: inset 3px 0 var(--tblr-primary); }
+.sidebar-icon { display: inline-block; flex: 0 0 19px; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.sidebar-nav .message-count-badge { margin-left: auto; }
+.teacher-workspace-grid { min-width: 0; }
+.teacher-home-welcome { border-color: var(--tblr-border-color); border-radius: var(--tblr-border-radius); box-shadow: 0 1px 3px rgb(24 36 51 / 5%); }
+.teacher-home-welcome h1 { color: var(--tblr-body-color); letter-spacing: -.035em; }
+.card, .card-white, .teacher-leaderboard, .event-countdown-card { border-color: var(--tblr-border-color); border-radius: var(--tblr-border-radius); box-shadow: 0 1px 3px rgb(24 36 51 / 5%); }
+@media (max-width: 900px) {
+  .navbar.sidebar-nav { display: none !important; }
+  .teacher-workspace-grid { margin-top: 0; }
+}
+.mobile-more-group h3 { margin: 0 0 8px; color: var(--tblr-secondary-color, #748197); font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+@media (max-width: 600px) { .mobile-more-items { grid-template-columns: 1fr; } }
+.teacher-leaderboard-row { grid-template-columns: 32px 34px minmax(0, 1fr) auto; row-gap: 5px; }
+.leaderboard-teacher-info { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 1px; }
+.leaderboard-teacher-info small { max-width: 100%; overflow-wrap: anywhere; }
+.leaderboard-name { overflow: visible; overflow-wrap: anywhere; text-overflow: clip; white-space: normal; }
+.leaderboard-actions { grid-column: 2 / -1; justify-content: flex-end; gap: 4px; }
+.leaderboard-actions:empty { display: none; }
+.leaderboard-actions .btn { min-height: 32px; padding: 5px 8px; font-size: 12px; }
+@media (max-width: 767px) { .leaderboard-actions { grid-column: 3 / -1; justify-self: end; } }

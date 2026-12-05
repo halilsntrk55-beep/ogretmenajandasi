@@ -1,8 +1,8 @@
-const CACHE = "ogretmen-ajandasi-v3";
+const CACHE = "ogretmen-ajandasi-v4";
 const PRECACHE = [
   "/",
   "/styles.css",
-  "/css/teacher-ui-library.css",
+  "/css/tabler-app.css",
   "/app.js",
   "/logo.svg",
   "/icons.svg",

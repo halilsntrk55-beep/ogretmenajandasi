@@ -282,6 +282,13 @@ function initTheme() {
   document.documentElement.dataset.theme = enabled ? "dark" : "light";
   document.documentElement.dataset.accent = palette;
   const themeColors = { terracotta: "#1F3A5F", olive: "#53613A", rose: "#754547", charcoal: "#2c2826" };
+  const themeRgb = { terracotta: "31, 58, 95", olive: "83, 97, 58", rose: "117, 69, 71", charcoal: "44, 40, 38" };
+  document.documentElement.dataset.bsTheme = enabled ? "dark" : "light";
+  const selectedPalette = enabled ? "charcoal" : (themeColors[palette] ? palette : "terracotta");
+  document.documentElement.style.setProperty("--tblr-primary", themeColors[selectedPalette]);
+  document.documentElement.style.setProperty("--tblr-primary-rgb", themeRgb[selectedPalette]);
+  document.documentElement.style.setProperty("--tblr-link-color", themeColors[selectedPalette]);
+  document.documentElement.style.setProperty("--tblr-link-color-rgb", themeRgb[selectedPalette]);
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", enabled ? "#29231f" : (themeColors[palette] || "#1F3A5F"));
   document.querySelectorAll(".theme-clover-leaf").forEach((button) => {
     const choice = button.dataset.themeChoice;
@@ -1382,33 +1389,9 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     if (btn.dataset.tab === "tab-ai-contents") loadMyAIContents();
     if (btn.dataset.tab === "tab-suggestions") loadMySuggestions();
     if (btn.dataset.tab === "tab-home") loadLeaderboard();
-    const dashboardMore = document.getElementById("dashboard-more-menu");
-    const dashboardMoreToggle = document.getElementById("dashboard-more-toggle");
-    if (dashboardMore) dashboardMore.hidden = true;
-    dashboardMoreToggle?.setAttribute("aria-expanded", "false");
     syncMobileNav(btn.dataset.tab);
     closeMobileMore();
   });
-});
-
-const dashboardMoreToggle = document.getElementById("dashboard-more-toggle");
-dashboardMoreToggle?.addEventListener("click", () => {
-  const menu = document.getElementById("dashboard-more-menu");
-  if (!menu) return;
-  menu.hidden = !menu.hidden;
-  dashboardMoreToggle.setAttribute("aria-expanded", String(!menu.hidden));
-});
-document.addEventListener("click", (event) => {
-  if (event.target.closest(".dashboard-more-wrap")) return;
-  const menu = document.getElementById("dashboard-more-menu");
-  if (menu) menu.hidden = true;
-  dashboardMoreToggle?.setAttribute("aria-expanded", "false");
-});
-document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape") return;
-  const menu = document.getElementById("dashboard-more-menu");
-  if (menu) menu.hidden = true;
-  dashboardMoreToggle?.setAttribute("aria-expanded", "false");
 });
 
 window.printTeacherPanel = (panelId) => {

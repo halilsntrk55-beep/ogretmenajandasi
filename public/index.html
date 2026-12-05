@@ -10,11 +10,29 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Ajanda">
+  <script>
+    try {
+      const root = document.documentElement;
+      const dark = localStorage.getItem("oa_theme") === "dark";
+      const palette = localStorage.getItem("oa_palette") || "terracotta";
+      const colors = { terracotta: ["#1F3A5F", "31, 58, 95"], olive: ["#53613A", "83, 97, 58"], rose: ["#754547", "117, 69, 71"], charcoal: ["#2c2826", "44, 40, 38"] };
+      const selected = colors[dark ? "charcoal" : palette] || colors.terracotta;
+      root.dataset.theme = dark ? "dark" : "light";
+      root.dataset.accent = dark ? "charcoal" : palette;
+      root.dataset.bsTheme = dark ? "dark" : "light";
+      root.style.setProperty("--tblr-primary", selected[0]);
+      root.style.setProperty("--tblr-primary-rgb", selected[1]);
+      root.style.setProperty("--tblr-link-color", selected[0]);
+      root.style.setProperty("--tblr-link-color-rgb", selected[1]);
+    } catch {}
+  </script>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/logo.svg">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="/styles.css?v=teacher-home-2026-12-05">
-  <link rel="stylesheet" href="/css/teacher-ui-library.css">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="/styles.css?v=tabler-ui-2026-12-05">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.1/dist/css/tabler.min.css">
+  <link rel="stylesheet" href="/css/tabler-app.css?v=1">
 </head>
 <body>
   <a href="#main-content" class="skip-link">Ana içeriğe geç</a>
@@ -66,7 +84,7 @@
     </div>
   </header>
 
-  <main id="main-content" class="container">
+  <main id="main-content" class="container container-xl page-body">
     <div id="global-alert" class="alert hidden" role="alert"></div>
 
     <!-- Landing / Auth View -->
@@ -180,14 +198,14 @@
         <span id="message-notification-text">Mesajınız var.</span>
         <button class="btn btn-primary btn-sm" type="button" onclick="openTeacherMessages()">Mesajları Gör</button>
       </div>
-      <nav class="nav-links dashboard-tabs sidebar-nav" aria-label="Öğretmen paneli menüsü">
-        <section class="sidebar-group"><h2>Genel</h2><button class="btn btn-secondary tab-btn" data-tab="tab-home" type="button"><span class="sidebar-icon">⌂</span>Ana sayfa</button></section>
-        <section class="sidebar-group"><h2>Planlama</h2><button class="btn btn-secondary tab-btn" data-tab="tab-notes" type="button"><span class="sidebar-icon">▦</span>Takvim</button><button class="btn btn-secondary tab-btn" data-tab="tab-schedule" type="button"><span class="sidebar-icon">◷</span>Ders programı</button><button class="btn btn-secondary tab-btn" data-tab="tab-classes" type="button"><span class="sidebar-icon">▤</span>Sınıflarım</button><button class="btn btn-secondary tab-btn" data-tab="tab-events" type="button"><span class="sidebar-icon">✦</span>Etkinlikler</button></section>
-        <section class="sidebar-group"><h2>Topluluğum</h2><button class="btn btn-secondary tab-btn" data-tab="tab-groups" type="button"><span class="sidebar-icon">◉</span>Gruplarım</button><button class="btn btn-secondary tab-btn" data-tab="tab-colleagues" type="button"><span class="sidebar-icon">◎</span>Zümrem</button><button class="btn btn-secondary tab-btn" data-tab="tab-friends" type="button"><span class="sidebar-icon">♧</span>Arkadaşlarım</button><button class="btn btn-secondary tab-btn" data-tab="tab-messages" type="button"><span class="sidebar-icon">✉</span>Mesajlar <span id="teacher-message-badge" class="message-count-badge hidden">0</span></button></section>
-        <section class="sidebar-group"><h2>Üretim araçları</h2><button class="btn btn-secondary tab-btn" data-tab="tab-ai-contents" type="button"><span class="sidebar-icon">▣</span>AI içeriklerim</button><button class="btn btn-secondary tab-btn" data-tab="tab-ai" type="button"><span class="sidebar-icon">⌁</span>AI analiz</button></section>
-        <section class="sidebar-group"><h2>Okul ve destek</h2><button class="btn btn-secondary tab-btn" data-tab="tab-meetings" type="button"><span class="sidebar-icon">▧</span>Veli görüşmeleri</button><button class="btn btn-secondary tab-btn" data-tab="tab-forum" type="button"><span class="sidebar-icon">☷</span>Öğretmenler odası</button><button class="btn btn-secondary tab-btn" data-tab="tab-links" type="button"><span class="sidebar-icon">↗</span>Faydalı bağlantılar</button><button class="btn btn-secondary tab-btn" data-tab="tab-suggestions" type="button"><span class="sidebar-icon">✎</span>Öneri / istek</button><button class="btn btn-secondary tab-btn" data-tab="tab-contacts" type="button"><span class="sidebar-icon">☏</span>İletişim</button></section>
-        <section class="sidebar-group"><h2>Hesap</h2><button class="btn btn-secondary tab-btn" data-tab="tab-profile" type="button"><span class="sidebar-icon">♙</span>Profilim</button></section>
-      </nav>
+      <nav class="navbar navbar-vertical navbar-expand-lg nav-links dashboard-tabs sidebar-nav" aria-label="Öğretmen paneli menüsü"><div class="container-fluid"><div class="sidebar-brand navbar-brand"><img src="/logo.svg" alt=""><span>Öğretmen Ajandası</span></div><div class="navbar-collapse show"><div class="navbar-nav">
+        <section class="sidebar-group"><h2>Genel</h2><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-home" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#home"></use></svg>Ana sayfa</button></section>
+        <section class="sidebar-group"><h2>Planlama</h2><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-notes" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg>Takvim</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-schedule" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg>Ders programı</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-classes" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#users"></use></svg>Sınıflarım</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-events" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#sparkles"></use></svg>Etkinlikler</button></section>
+        <section class="sidebar-group"><h2>Topluluğum</h2><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-groups" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#users"></use></svg>Gruplarım</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-colleagues" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#users"></use></svg>Zümrem</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-friends" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#users"></use></svg>Arkadaşlarım</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-messages" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#messages-square"></use></svg>Mesajlar <span id="teacher-message-badge" class="message-count-badge hidden">0</span></button></section>
+        <section class="sidebar-group"><h2>Üretim araçları</h2><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-ai-contents" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#book-open"></use></svg>AI içeriklerim</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-ai" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#sparkles"></use></svg>AI analiz</button></section>
+        <section class="sidebar-group"><h2>Okul ve destek</h2><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-meetings" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg>Veli görüşmeleri</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-forum" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#messages-square"></use></svg>Öğretmenler odası</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-links" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#bookmark"></use></svg>Faydalı bağlantılar</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-suggestions" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#notebook-pen"></use></svg>Öneri / istek</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-contacts" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#messages-square"></use></svg>İletişim</button></section>
+        <section class="sidebar-group"><h2>Hesap</h2><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-profile" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#user-round"></use></svg>Profilim</button></section>
+      </div></div></div></nav>
       <div class="teacher-workspace-grid">
         <div class="teacher-workspace-center">
       <section id="tab-home" class="tab-panel teacher-home-panel">
@@ -825,6 +843,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=teacher-home-2026-12-05"></script>
+  <script src="/app.js?v=tabler-ui-2026-12-05b"></script>
 </body>
 </html>
