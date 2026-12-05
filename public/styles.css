@@ -2497,14 +2497,16 @@ html[data-theme="light"][data-accent="olive"] {
 .site-header .site-search-input-row .form-control { border-radius:10px; background:#f5f5f5; box-shadow:none; }
 #teacher-view { max-width:1500px; }
 .sidebar-nav { border-color:#ededed; border-radius:14px; background:#fff; box-shadow:0 2px 12px rgb(0 0 0 / 4%); }
-.sidebar-brand { justify-content:center; padding:6px 0 12px; }
-.sidebar-brand span, .sidebar-group > h2 { display:none; }
-.sidebar-nav .navbar-nav { gap:7px; }
-.sidebar-group { gap:5px; }
-.sidebar-nav .tab-btn { position:relative; justify-content:center; width:48px; min-height:48px; margin:0 auto; padding:0; border-radius:12px; font-size:0; }
+.sidebar-brand { justify-content:flex-start; padding:10px 8px 14px; }
+.sidebar-brand span { display:inline; }
+.sidebar-group > h2 { display:block; margin:10px 8px 5px; color:#8a8a8a; font-size:10px; letter-spacing:.1em; }
+.sidebar-nav .navbar-nav { gap:9px; }
+.sidebar-group { gap:4px; padding-bottom:8px; border-bottom:1px solid #ededed; }
+.sidebar-group:last-child { border-bottom:0; }
+.sidebar-nav .tab-btn { position:relative; justify-content:flex-start; width:100%; min-height:42px; margin:0; padding:0 10px; border-radius:10px; font-size:13px; }
 .sidebar-nav .tab-btn:hover { background:#f5f5f5; }
 .sidebar-nav .tab-btn.btn-primary { border-color:#f0f0f0; background:#f4f4f4; color:var(--color-text); }
-.sidebar-icon { width:23px; height:23px; flex-basis:23px; background:transparent; color:#262626; }
+.sidebar-icon { width:21px; height:21px; flex-basis:21px; background:transparent; color:#262626; }
 .sidebar-nav .message-count-badge { position:absolute; top:2px; right:2px; display:inline-grid; min-width:17px; height:17px; place-items:center; border-radius:50%; font-size:10px; }
 .teacher-workspace-grid { min-width:0; }
 .teacher-home-panel { max-width:1120px; margin:0 auto; }
@@ -2552,7 +2554,8 @@ html[data-theme="light"][data-accent="olive"] {
 .teacher-home-panel .btn, .teacher-workspace-center .btn { border-radius:9px; }
 .teacher-workspace-center .card, .teacher-workspace-center .card-white { border-color:#e7e7e7; border-radius:14px; background:#fff; box-shadow:0 1px 4px rgb(0 0 0 / 3%); }
 .teacher-workspace-center .form-control { border-color:#dbdbdb; border-radius:9px; box-shadow:none; }
-@media(min-width:901px){#teacher-view{grid-template-columns:68px minmax(0,1fr);gap:24px}#teacher-view>.dashboard-tabs{grid-column:1;width:68px;padding:9px 5px}#teacher-view>.teacher-workspace-grid{grid-column:2}}
-@media(max-width:1100px) and (min-width:901px){.teacher-home-feed-grid{grid-template-columns:minmax(0,1fr) 270px;gap:18px}.teacher-home-welcome{align-items:flex-start;flex-direction:column}.teacher-home-actions{justify-content:flex-start}}
+@media(min-width:901px){#teacher-view{grid-template-columns:228px minmax(0,1fr);gap:24px}#teacher-view>.dashboard-tabs{grid-column:1;width:228px;padding:12px}#teacher-view>.teacher-workspace-grid{grid-column:2}}
+@media(max-width:1200px) and (min-width:901px){.teacher-home-feed-grid{grid-template-columns:minmax(0,1fr) 270px;gap:18px}.teacher-home-welcome{align-items:flex-start;flex-direction:column}.teacher-home-actions{justify-content:flex-start}}
 @media(max-width:900px){.teacher-home-feed-grid{grid-template-columns:minmax(0,1fr);gap:12px}.teacher-home-feed-main{grid-row:1}.teacher-home-side{position:static;grid-row:2}.teacher-leaderboard-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}.teacher-home-welcome{align-items:flex-start;flex-direction:column}.teacher-home-actions{justify-content:flex-start}}
 @media(max-width:600px){.teacher-home-panel{gap:12px}.teacher-home-feed-grid{gap:12px}.teacher-home-welcome,.teacher-home-stories,.teacher-leaderboard,.event-countdown-card{padding:14px;border-radius:12px}.teacher-home-actions{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.teacher-home-actions .btn{width:100%;padding:0 7px;font-size:12px}.teacher-leaderboard-list{grid-template-columns:1fr}.teacher-story-list{gap:12px}.event-countdown-viewport{max-height:310px}}
+@media(max-width:900px){#teacher-view .sidebar-nav{display:none!important}}
