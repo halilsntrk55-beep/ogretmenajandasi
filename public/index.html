@@ -200,7 +200,7 @@
       </div>
       <nav class="navbar navbar-vertical navbar-expand-lg nav-links dashboard-tabs sidebar-nav" aria-label="Öğretmen paneli menüsü"><div class="container-fluid"><div class="sidebar-brand navbar-brand"><img src="/logo.svg" alt=""><span>Öğretmen Ajandası</span></div><div class="navbar-collapse show"><div class="navbar-nav">
         <section class="sidebar-group"><h2>Genel</h2><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-home" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#home"></use></svg>Ana sayfa</button></section>
-        <section class="sidebar-group"><h2>Planlama</h2><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-notes" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg>Takvim</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-schedule" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg>Ders programı</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-classes" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#users"></use></svg>Sınıflarım</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-events" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#sparkles"></use></svg>Etkinlikler</button></section>
+        <section class="sidebar-group"><h2>Planlama</h2><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-notes" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg>Takvim</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-agenda" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg>Ajandam</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-schedule" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg>Ders programı</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-classes" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#users"></use></svg>Sınıflarım</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-events" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#sparkles"></use></svg>Etkinlikler</button></section>
         <section class="sidebar-group"><h2>Topluluğum</h2><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-groups" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#users"></use></svg>Gruplarım</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-colleagues" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#users"></use></svg>Zümrem</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-friends" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#users"></use></svg>Arkadaşlarım</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-messages" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#messages-square"></use></svg>Mesajlar <span id="teacher-message-badge" class="message-count-badge hidden">0</span></button></section>
         <section class="sidebar-group"><h2>Üretim araçları</h2><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-ai-contents" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#book-open"></use></svg>AI içeriklerim</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-ai" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#sparkles"></use></svg>AI analiz</button></section>
         <section class="sidebar-group"><h2>Okul ve destek</h2><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-meetings" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#calendar-check"></use></svg>Veli görüşmeleri</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-forum" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#messages-square"></use></svg>Öğretmenler odası</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-links" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#bookmark"></use></svg>Faydalı bağlantılar</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-suggestions" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#notebook-pen"></use></svg>Öneri / istek</button><button class="btn btn-secondary nav-link tab-btn" data-tab="tab-contacts" type="button"><svg class="sidebar-icon" aria-hidden="true"><use href="/icons.svg#messages-square"></use></svg>İletişim</button></section>
@@ -418,6 +418,25 @@
           <div id="events-list"></div>
         </div>
       </div>
+
+      <section id="tab-agenda" class="tab-panel grid-12 hidden teacher-agenda-panel">
+        <div class="col-12 card-white teacher-agenda-workspace">
+          <div class="section-heading-row teacher-agenda-heading">
+            <div><p class="text-secondary teacher-agenda-eyebrow">ÖĞRETMEN ÇALIŞMA ALANI</p><h1>Ajandam</h1><p class="text-secondary">Kategorilerinizi açıp projeleri, tarihleri ve bağlantıları görüntüleyin.</p></div>
+            <div class="teacher-agenda-toolbar">
+              <button class="btn btn-primary btn-sm" type="button" data-agenda-add="program">+ Kategori</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-agenda-add="project">+ Proje</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-agenda-add="event">+ Tarih</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-agenda-add="link">+ Bağlantı</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-agenda-add="file">+ Dosya</button>
+            </div>
+          </div>
+          <p id="teacher-agenda-status" class="text-secondary teacher-agenda-status" role="status"></p>
+          <div id="teacher-agenda-tree" class="teacher-agenda-tree"><p class="text-secondary">Ajandanız yükleniyor…</p></div>
+        </div>
+        <dialog id="teacher-agenda-dialog" class="teacher-agenda-dialog"><form id="teacher-agenda-form"></form></dialog>
+        <dialog id="teacher-agenda-item-dialog" class="teacher-agenda-dialog teacher-agenda-item-dialog"></dialog>
+      </section>
 
       <!-- Notes Tab -->
       <div id="tab-notes" class="tab-panel grid-12">
@@ -825,6 +844,7 @@
               <button class="mobile-more-link" type="button" data-mobile-tab="tab-ai">AI analiz</button>
             </div></section>
             <section class="mobile-more-group"><h3>Planlama</h3><div class="mobile-more-items">
+              <button class="mobile-more-link" type="button" data-mobile-tab="tab-agenda">Ajandam</button>
               <button class="mobile-more-link" type="button" data-mobile-tab="tab-schedule">Ders programı</button>
               <button class="mobile-more-link" type="button" data-mobile-tab="tab-events">Etkinlikler</button>
             </div></section>

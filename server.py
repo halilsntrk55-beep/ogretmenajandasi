@@ -380,6 +380,17 @@ def init_db(seed_admin=True):
             event_time TEXT,
             created_at TEXT NOT NULL
         )""",
+        """CREATE TABLE IF NOT EXISTS teacher_agendas (
+            teacher_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            programs_json TEXT NOT NULL DEFAULT '[]',
+            projects_json TEXT NOT NULL DEFAULT '[]',
+            events_json TEXT NOT NULL DEFAULT '[]',
+            links_json TEXT NOT NULL DEFAULT '[]',
+            files_json TEXT NOT NULL DEFAULT '[]',
+            revision INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )""",
         """CREATE TABLE IF NOT EXISTS calendar_notes (
             id SERIAL PRIMARY KEY,
             teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1578,6 +1589,29 @@ class AppHandler(BaseHTTPRequestHandler):
             ).fetchall()]
             conn.close()
             return self.send_json(200, {"events": rows})
+
+        if path == "/api/teacher-agenda":
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            conn = get_db()
+            row = conn.execute(
+                "SELECT programs_json, projects_json, events_json, links_json, files_json, revision FROM teacher_agendas WHERE teacher_id = ?",
+                (sess["user_id"],),
+            ).fetchone()
+            conn.close()
+            if not row:
+                return self.send_json(200, {"agenda": {"programs": [], "projects": [], "events": [], "links": [], "files": []}, "revision": 0})
+            return self.send_json(200, {
+                "agenda": {
+                    "programs": json.loads(row["programs_json"]),
+                    "projects": json.loads(row["projects_json"]),
+                    "events": json.loads(row["events_json"]),
+                    "links": json.loads(row["links_json"]),
+                    "files": json.loads(row["files_json"]),
+                },
+                "revision": row["revision"],
+            })
 
         if path == "/api/notes":
             sess = self.get_session()
@@ -2847,6 +2881,39 @@ class AppHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         data = self.read_json_body()
         conn = get_db()
+
+        if path == "/api/teacher-agenda":
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Ajandanızı yalnızca öğretmen hesabınız düzenleyebilir."})
+            keys = ("programs", "projects", "events", "links", "files")
+            agenda = data.get("agenda") if isinstance(data, dict) else None
+            if (not isinstance(agenda, dict) or any(not isinstance(agenda.get(key, []), list) for key in keys) or
+                    any(any(not isinstance(item, dict) for item in agenda.get(key, [])) for key in keys)):
+                conn.close()
+                return self.send_json(400, {"error": "Ajanda verisinin biçimi geçersiz."})
+            payloads = {key: json.dumps(agenda.get(key, []), ensure_ascii=False, separators=(",", ":")) for key in keys}
+            if sum(len(value) for value in payloads.values()) > 850_000 or any(len(agenda.get(key, [])) > 5000 for key in keys):
+                conn.close()
+                return self.send_json(413, {"error": "Ajanda kayıtları izin verilen boyutu aşıyor."})
+            now = datetime.now().isoformat()
+            row = conn.execute(
+                """INSERT INTO teacher_agendas (teacher_id, programs_json, projects_json, events_json, links_json, files_json, revision, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+                   ON CONFLICT (teacher_id) DO UPDATE SET
+                     programs_json = EXCLUDED.programs_json,
+                     projects_json = EXCLUDED.projects_json,
+                     events_json = EXCLUDED.events_json,
+                     links_json = EXCLUDED.links_json,
+                     files_json = EXCLUDED.files_json,
+                     revision = teacher_agendas.revision + 1,
+                     updated_at = EXCLUDED.updated_at
+                   RETURNING revision""",
+                (sess["user_id"], payloads["programs"], payloads["projects"], payloads["events"], payloads["links"], payloads["files"], now, now),
+            ).fetchone()
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Ajandanız kaydedildi.", "revision": row["revision"]})
 
         ai_content_match = re.fullmatch(r"/api/my-ai-contents/(\d+)", path)
         if ai_content_match:
