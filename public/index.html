@@ -382,13 +382,16 @@
           <h2 id="event-form-heading">Yeni Etkinlik</h2>
           <form id="event-form">
             <div class="form-group">
-              <label class="form-label" for="event-title">Etkinlik Başlığı</label>
+              <label class="form-label" for="event-title">Kategori / Başlık</label>
               <input class="form-control" type="text" id="event-title" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="event-subtitle">Konu / Proje Başlığı</label>
+              <input class="form-control" type="text" id="event-subtitle">
             </div>
             <div class="form-group">
               <label class="form-label" for="event-date">Tarih (varsa)</label>
               <input class="form-control" type="date" id="event-date">
-              <small class="text-secondary">Tarihi olmayan program ve kaynak kayıtları Etkinlikler listesinde tarihsiz gösterilir.</small>
             </div>
             <div class="form-group">
               <label class="form-label" for="event-time">Saat</label>
@@ -397,6 +400,10 @@
             <div class="form-group">
               <label class="form-label" for="event-class">İlgili Sınıf (İsteğe bağlı)</label>
               <select class="form-control" id="event-class"></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="event-website">Web adresi</label>
+              <input class="form-control" type="url" id="event-website" placeholder="https://">
             </div>
             <div class="form-group">
               <label class="form-label" for="event-desc">Açıklama</label>

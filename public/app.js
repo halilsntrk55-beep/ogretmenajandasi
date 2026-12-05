@@ -110,6 +110,11 @@ function eventDescriptionMarkup(value) {
   }).join("");
 }
 
+function safeWebUrl(value) {
+  const url = String(value || "").trim();
+  return /^https?:\/\/[^\s]+$/i.test(url) ? url : "";
+}
+
 function teacherAvatarMarkup(teacher, extraClass = "") {
   const className = `teacher-avatar ${extraClass}`.trim();
   if (teacher.profile_image) return `<img class="${className}" src="${escapeHtml(teacher.profile_image)}" alt="" aria-hidden="true" loading="lazy" decoding="async">`;
@@ -381,14 +386,14 @@ function renderSiteSearchResults(query, serverResults = { teachers: [], topics: 
   const resultBox = document.getElementById("site-search-results");
   const term = query.toLocaleLowerCase("tr-TR");
   const guides = teacherContentItems.filter((item) => `${item.category} ${item.title} ${item.summary} ${item.steps.join(" ")}`.toLocaleLowerCase("tr-TR").includes(term)).slice(0, 5);
-  const events = state.events.filter((item) => `${item.title} ${item.description || ""}`.toLocaleLowerCase("tr-TR").includes(term)).slice(0, 4);
+  const events = state.events.filter((item) => `${item.title} ${item.subtitle || ""} ${item.description || ""}`.toLocaleLowerCase("tr-TR").includes(term)).slice(0, 4);
   const notes = state.notes.filter((item) => `${item.title} ${item.content}`.toLocaleLowerCase("tr-TR").includes(term)).slice(0, 4);
   const sections = [];
   const group = (title, content) => content && sections.push(`<section class="site-search-group"><h3>${title}</h3>${content}</section>`);
   group("Öğretmenler", (serverResults.teachers || []).map((teacher) => `<div class="site-search-item site-search-teacher-row"><button class="site-search-teacher-profile" type="button" onclick="openTeacherProfile(${teacher.id})">${teacherAvatarMarkup(teacher)}<span class="site-search-item-copy"><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.specialty || "Öğretmen")} · Profili aç</small></span></button><button class="btn ${teacher.is_following ? "btn-secondary" : "btn-primary"} btn-sm" type="button" onclick="toggleSearchTeacherFollow(${teacher.id}, ${Boolean(teacher.is_following)})">${teacher.is_following ? "Takibi Bırak" : "Takip Et"}</button></div>`).join(""));
   group("Öğretmenler Odası paylaşımları", (serverResults.topics || []).map((item) => `<button class="site-search-item" type="button" onclick="openForumTab(${item.id})"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.author_name)} · ${escapeHtml(item.category || "Paylaşım")}</small></span></button>`).join(""));
   group("Öğretmen içerikleri", guides.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('guide','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.category)} · ${escapeHtml(item.summary)}</small></span></button>`).join(""));
-  group("Etkinlikleriniz", events.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('event','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.event_date || "Tarihsiz bilgi")}</small></span></button>`).join(""));
+  group("Etkinlikleriniz", events.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('event','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.subtitle || item.event_date || "Tarihsiz bilgi")}</small></span></button>`).join(""));
   group("Takvim notlarınız", notes.map((item) => `<button class="site-search-item" type="button" onclick="openSiteSearchItem('note','${item.id}')"><span class="site-search-item-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.note_date)}</small></span></button>`).join(""));
   if (!sections.length) {
     resultBox.innerHTML = `<p class="site-search-empty">“${escapeHtml(query)}” için sonuç bulunamadı.${state.user ? "" : " Öğretmen ve paylaşım aramak için giriş yapın."}</p>`;
@@ -2734,14 +2739,15 @@ async function loadEvents() {
   list.innerHTML = data.events.map((ev) => `
     <div class="card" data-event-id="${ev.id}">
       <div style="display:flex; justify-content:space-between; align-items:center;">
-        <h3>${escapeHtml(ev.title)}</h3>
+        <div><h3>${escapeHtml(ev.title)}</h3>${ev.subtitle ? `<h4 class="event-subtitle">${escapeHtml(ev.subtitle)}</h4>` : ""}</div>
         <div style="display:flex; gap:8px;">
           <button class="btn btn-secondary" type="button" onclick="editEvent(${ev.id})">Düzenle</button>
           <button class="btn btn-danger" type="button" onclick="deleteEvent(${ev.id})">Sil</button>
         </div>
       </div>
       <p class="text-secondary">${escapeHtml(ev.event_date || "Tarihsiz bilgi")} ${escapeHtml(ev.event_time || "")} ${ev.class_name ? `| Sınıf: ${escapeHtml(ev.class_name)}` : ""}</p>
-      <p>${eventDescriptionMarkup(ev.description)}</p>
+      ${ev.description ? `<p>${eventDescriptionMarkup(ev.description)}</p>` : ""}
+      ${safeWebUrl(ev.website_url) ? `<p><a class="btn btn-secondary btn-sm" href="${escapeHtml(safeWebUrl(ev.website_url))}" target="_blank" rel="noopener noreferrer">Web adresini aç ↗</a></p>` : ""}
     </div>
   `).join("");
 }
@@ -2781,8 +2787,10 @@ window.editEvent = (eid) => {
   if (!ev) return;
   state.editingEventId = ev.id;
   document.getElementById("event-title").value = ev.title || "";
+  document.getElementById("event-subtitle").value = ev.subtitle || "";
   document.getElementById("event-date").value = ev.event_date || "";
   document.getElementById("event-time").value = ev.event_time || "";
+  document.getElementById("event-website").value = ev.website_url || "";
   document.getElementById("event-class").value = ev.class_id || "";
   document.getElementById("event-desc").value = ev.description || "";
   document.getElementById("event-form-heading").textContent = "Etkinliği Düzenle";
@@ -2804,8 +2812,10 @@ document.getElementById("event-form").addEventListener("submit", async (e) => {
   try {
     const payload = {
       title: document.getElementById("event-title").value,
+      subtitle: document.getElementById("event-subtitle").value,
       event_date: document.getElementById("event-date").value,
       event_time: document.getElementById("event-time").value,
+      website_url: document.getElementById("event-website").value,
       class_id: document.getElementById("event-class").value || null,
       description: document.getElementById("event-desc").value,
     };

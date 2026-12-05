@@ -571,6 +571,10 @@ def init_db(seed_admin=True):
     for stmt in ddl_statements:
         conn.execute(stmt)
     conn.execute("ALTER TABLE events ALTER COLUMN event_date DROP NOT NULL")
+    conn.execute("ALTER TABLE events ADD COLUMN IF NOT EXISTS subtitle TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE events ADD COLUMN IF NOT EXISTS website_url TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE events ADD COLUMN IF NOT EXISTS source_agenda_key TEXT")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS events_agenda_source_owner_unique ON events (teacher_id, source_agenda_key) WHERE source_agenda_key IS NOT NULL")
     conn.execute("ALTER TABLE user_links ADD COLUMN IF NOT EXISTS is_default BOOLEAN NOT NULL DEFAULT FALSE")
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT")
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS specialty TEXT NOT NULL DEFAULT ''")
@@ -2468,8 +2472,10 @@ class AppHandler(BaseHTTPRequestHandler):
 
         if path == "/api/events":
             title = (data.get("title") or "").strip()
+            subtitle = (data.get("subtitle") or "").strip()
             event_date = (data.get("event_date") or "").strip() or None
             event_time = (data.get("event_time") or "").strip()
+            website_url = (data.get("website_url") or "").strip()
             description = (data.get("description") or "").strip()
             class_id = data.get("class_id") or None
             if not title:
@@ -2479,6 +2485,8 @@ class AppHandler(BaseHTTPRequestHandler):
                     date.fromisoformat(event_date)
                 except ValueError:
                     return self.send_json(400, {"error": "Etkinlik tarihi geçerli değil."})
+            if website_url and (urlparse(website_url).scheme not in ("http", "https") or not urlparse(website_url).netloc):
+                return self.send_json(400, {"error": "Web adresi http:// veya https:// ile başlamalıdır."})
             if class_id is not None:
                 try:
                     class_id = int(class_id)
@@ -2496,8 +2504,8 @@ class AppHandler(BaseHTTPRequestHandler):
                     return self.send_json(400, {"error": "Seçilen sınıf bulunamadı."})
             now = datetime.now()
             conn.execute(
-                "INSERT INTO events (teacher_id, class_id, title, description, event_date, event_time, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
-                (sess["user_id"], class_id, title, description, event_date, event_time, now.isoformat()),
+                "INSERT INTO events (teacher_id, class_id, title, subtitle, description, event_date, event_time, website_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+                (sess["user_id"], class_id, title, subtitle, description, event_date, event_time, website_url, now.isoformat()),
             ).fetchone()
             conn.execute(
                 """INSERT INTO teacher_monthly_points (teacher_id, month, points) VALUES (?, ?, ?)
@@ -3230,8 +3238,10 @@ class AppHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/events/"):
             eid = path.split("/")[-1]
             title = (data.get("title") or "").strip()
+            subtitle = (data.get("subtitle") or "").strip()
             event_date = (data.get("event_date") or "").strip() or None
             event_time = (data.get("event_time") or "").strip()
+            website_url = (data.get("website_url") or "").strip()
             description = (data.get("description") or "").strip()
             class_id = data.get("class_id") or None
             if not title:
@@ -3243,6 +3253,9 @@ class AppHandler(BaseHTTPRequestHandler):
                 except ValueError:
                     conn.close()
                     return self.send_json(400, {"error": "Etkinlik tarihi geçerli değil."})
+            if website_url and (urlparse(website_url).scheme not in ("http", "https") or not urlparse(website_url).netloc):
+                conn.close()
+                return self.send_json(400, {"error": "Web adresi http:// veya https:// ile başlamalıdır."})
             if class_id is not None:
                 try:
                     class_id = int(class_id)
@@ -3257,9 +3270,9 @@ class AppHandler(BaseHTTPRequestHandler):
                     conn.close()
                     return self.send_json(400, {"error": "Seçilen sınıf bulunamadı."})
             result = conn.execute(
-                """UPDATE events SET class_id = ?, title = ?, description = ?,
-                   event_date = ?, event_time = ? WHERE id = ? AND teacher_id = ?""",
-                (class_id, title, description, event_date, event_time, eid, sess["user_id"]),
+                """UPDATE events SET class_id = ?, title = ?, subtitle = ?, description = ?,
+                   event_date = ?, event_time = ?, website_url = ? WHERE id = ? AND teacher_id = ?""",
+                (class_id, title, subtitle, description, event_date, event_time, website_url, eid, sess["user_id"]),
             )
             if result.rowcount == 0:
                 conn.close()

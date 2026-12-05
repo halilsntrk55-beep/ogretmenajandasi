@@ -746,6 +746,7 @@ textarea.form-control {
   box-shadow: 0 10px 32px rgb(15 23 42 / 18%);
   transform: translateX(-50%);
 }
+.event-subtitle { margin: -8px 0 10px; color: var(--color-primary); font-size: 15px; }
 
 /* Tables */
 .table-wrap {
