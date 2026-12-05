@@ -2900,6 +2900,27 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(404, {"error": "Görüşme kaydı bulunamadı."})
             return self.send_json(200, {"message": "Görüşme notu güncellendi."})
 
+        class_update_match = re.fullmatch(r"/api/classes/(\d+)", path)
+        if class_update_match:
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            name = str(data.get("name") or "").strip()
+            grade = str(data.get("grade") or "").strip()
+            if not name or len(name) > 120 or len(grade) > 120:
+                conn.close()
+                return self.send_json(400, {"error": "Sınıf adı zorunludur; alanlar en fazla 120 karakter olabilir."})
+            updated = conn.execute(
+                "UPDATE classes SET name = ?, grade = ? WHERE id = ? AND teacher_id = ? RETURNING id",
+                (name, grade, int(class_update_match.group(1)), sess["user_id"]),
+            ).fetchone()
+            if updated:
+                conn.commit()
+            conn.close()
+            if not updated:
+                return self.send_json(404, {"error": "Sınıf bulunamadı."})
+            return self.send_json(200, {"message": "Sınıf bilgileri güncellendi."})
+
         if path == "/api/weekly-program":
             if not sess or sess["role"] != "teacher":
                 conn.close()

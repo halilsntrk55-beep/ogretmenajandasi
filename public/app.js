@@ -12,6 +12,8 @@ const state = {
   classes: [],
   students: [],
   selectedClassDetailId: null,
+  selectedManagementClassId: "",
+  editingClassId: null,
   weeklyProgramRows: [],
   attendanceReportRows: [],
   events: [],
@@ -1436,6 +1438,12 @@ async function loadClasses() {
   const eSelect = document.getElementById("event-class");
   sSelect.innerHTML = data.classes.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("");
   eSelect.innerHTML = `<option value="">Seçiniz</option>` + sSelect.innerHTML;
+  const managementSelect = document.getElementById("student-management-class");
+  const previousManagementClass = String(state.selectedManagementClassId || managementSelect.value || "");
+  managementSelect.innerHTML = data.classes.length ? data.classes.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}${c.grade ? ` (${escapeHtml(c.grade)})` : ""}</option>`).join("") : '<option value="">Önce sınıf oluşturun</option>';
+  state.selectedManagementClassId = data.classes.some((c) => String(c.id) === previousManagementClass) ? previousManagementClass : String(data.classes[0]?.id || "");
+  managementSelect.value = state.selectedManagementClassId;
+  renderStudentManagement();
 
   const list = document.getElementById("classes-list");
   if (!data.classes.length) {
@@ -1456,7 +1464,7 @@ async function loadClasses() {
           <button class="class-open-button" type="button" data-class-open="${c.id}" aria-expanded="${Number(state.selectedClassDetailId) === Number(c.id)}">
             <span><strong>${escapeHtml(c.name)} ${c.grade ? `(${escapeHtml(c.grade)})` : ""}</strong><small>${studs.length} öğrenci · Sınıf ayrıntılarını aç</small></span><span aria-hidden="true">›</span>
           </button>
-          <button class="btn btn-danger" type="button" onclick="deleteClass(${c.id})">Sınıfı Sil</button>
+          <div class="class-card-actions"><button class="btn btn-secondary" type="button" onclick="editClass(${c.id})">Düzenle</button><button class="btn btn-danger" type="button" onclick="deleteClass(${c.id})">Sınıfı Sil</button></div>
         </div>
       </article>
     `;
@@ -1470,6 +1478,45 @@ async function loadClasses() {
   }
   loadAttendanceReport();
 }
+
+function renderStudentManagement() {
+  const select = document.getElementById("student-management-class");
+  const body = document.getElementById("student-management-rows");
+  if (!select || !body) return;
+  const classId = Number(select.value || state.selectedManagementClassId);
+  const students = state.students.filter((student) => Number(student.class_id) === classId);
+  body.innerHTML = students.length ? students.map((student) => `<tr><td><strong>${escapeHtml(student.name)}</strong><small>${student.student_number ? `Okul no: ${escapeHtml(student.student_number)}` : ""}</small></td><td><select class="form-control student-target-class" data-target-for="${student.id}" aria-label="${escapeHtml(student.name)} için hedef sınıf"><option value="">Sınıf seç...</option>${state.classes.filter((item) => Number(item.id) !== Number(student.class_id)).map((item) => `<option value="${item.id}">${escapeHtml(item.name)}${item.grade ? ` (${escapeHtml(item.grade)})` : ""}</option>`).join("")}</select></td><td><div class="student-management-actions"><button class="btn btn-secondary btn-sm" type="button" data-student-move="${student.id}">Taşı</button><button class="btn btn-danger btn-sm" type="button" data-student-delete="${student.id}">Sınıftan sil</button></div></td></tr>`).join("") : '<tr><td colspan="3" class="text-secondary">Bu sınıfta öğrenci bulunmuyor.</td></tr>';
+  document.getElementById("student-management-count").textContent = `${students.length} aktif öğrenci. Taşıma işlemi öğrencinin önceki yoklama kayıtlarını korur.`;
+}
+
+document.getElementById("student-management-class").addEventListener("change", (event) => {
+  state.selectedManagementClassId = event.target.value;
+  renderStudentManagement();
+});
+
+document.getElementById("student-management-view").addEventListener("click", async (event) => {
+  const moveButton = event.target.closest("[data-student-move]");
+  const deleteButton = event.target.closest("[data-student-delete]");
+  if (moveButton) {
+    const studentId = Number(moveButton.dataset.studentMove);
+    const target = document.querySelector(`[data-target-for="${studentId}"]`)?.value;
+    if (!target) { showAlert("Öğrenciyi taşımak için hedef sınıf seçin.", "error"); return; }
+    await moveStudent(studentId, target);
+  }
+  if (deleteButton) await deleteStudent(Number(deleteButton.dataset.studentDelete));
+});
+
+document.getElementById("student-management-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = document.getElementById("managed-student-name").value.trim();
+  if (!state.selectedManagementClassId) { showAlert("Öğrenci eklemek için önce sınıf oluşturun.", "error"); return; }
+  try {
+    await api("/api/students", "POST", { class_id: Number(state.selectedManagementClassId), name, student_number: document.getElementById("managed-student-number").value.trim() });
+    event.currentTarget.reset();
+    await loadClasses();
+    showAlert("Öğrenci sınıfa eklendi.", "success");
+  } catch (error) { showAlert(error.message, "error"); }
+});
 
 function renderClassesOverview() {
   const classes = state.classes || [];
@@ -1524,7 +1571,7 @@ function renderAttendanceReport() {
 
 function switchClassesView(view) {
   document.querySelectorAll(".classes-subview").forEach((panel) => panel.classList.add("hidden"));
-  document.getElementById(({ overview: "classes-overview-view", manage: "classes-manage-view", "attendance-report": "attendance-report-view" })[view] || "classes-overview-view").classList.remove("hidden");
+  document.getElementById(({ overview: "classes-overview-view", manage: "classes-manage-view", "student-management": "student-management-view", "attendance-report": "attendance-report-view" })[view] || "classes-overview-view").classList.remove("hidden");
   document.querySelectorAll("[data-classes-view]").forEach((button) => button.classList.toggle("active", button.dataset.classesView === view));
   if (view === "attendance-report") loadAttendanceReport();
 }
@@ -1755,29 +1802,68 @@ document.getElementById("meeting-form").addEventListener("submit", async (event)
 });
 
 window.moveStudent = async (sid, newClassId) => {
-  await api(`/api/students/${sid}`, "PUT", { class_id: Number(newClassId) });
-  showAlert("Öğrenci başka sınıfa taşındı.", "success");
-  loadClasses();
+  if (!newClassId) return;
+  try {
+    await api(`/api/students/${sid}`, "PUT", { class_id: Number(newClassId) });
+    showAlert("Öğrenci başka sınıfa taşındı. Önceki yoklama kayıtları korundu.", "success");
+    await loadClasses();
+  } catch (error) { showAlert(error.message, "error"); }
 };
 
 window.deleteStudent = async (sid) => {
-  await api(`/api/students/${sid}`, "DELETE");
-  loadClasses();
+  if (!window.confirm("Bu öğrenciyi sınıftan silmek istediğinizden emin misiniz? Öğrenciye bağlı yoklama ve ödev kayıtları da kalıcı olarak silinir.")) return;
+  try {
+    await api(`/api/students/${sid}`, "DELETE");
+    await loadClasses();
+    showAlert("Öğrenci ve ilişkili kayıtları silindi.", "success");
+  } catch (error) { showAlert(error.message, "error"); }
 };
 
 window.deleteClass = async (cid) => {
-  await api(`/api/classes/${cid}`, "DELETE");
-  loadClasses();
+  const item = state.classes.find((current) => Number(current.id) === Number(cid));
+  if (!window.confirm(`“${item?.name || "Bu sınıf"}” sınıfını silmek istediğinizden emin misiniz? Sınıftaki öğrenciler ve ilişkili yoklama/ödev kayıtları kalıcı olarak silinir.`)) return;
+  try {
+    await api(`/api/classes/${cid}`, "DELETE");
+    await loadClasses();
+    showAlert("Sınıf silindi.", "success");
+  } catch (error) { showAlert(error.message, "error"); }
 };
+
+window.editClass = (cid) => {
+  const item = state.classes.find((current) => Number(current.id) === Number(cid));
+  if (!item) return;
+  state.editingClassId = Number(cid);
+  document.getElementById("class-name").value = item.name;
+  document.getElementById("class-grade").value = item.grade || "";
+  document.getElementById("class-form-heading").textContent = "Sınıfı Düzenle";
+  document.getElementById("class-submit-btn").textContent = "Değişiklikleri Kaydet";
+  document.getElementById("class-cancel-edit-btn").classList.remove("hidden");
+  switchClassesView("manage");
+  document.getElementById("class-form").scrollIntoView({ behavior: "smooth", block: "center" });
+};
+
+document.getElementById("class-cancel-edit-btn").addEventListener("click", () => {
+  state.editingClassId = null;
+  document.getElementById("class-form").reset();
+  document.getElementById("class-form-heading").textContent = "Yeni Sınıf";
+  document.getElementById("class-submit-btn").textContent = "Sınıf Oluştur";
+  document.getElementById("class-cancel-edit-btn").classList.add("hidden");
+});
 
 document.getElementById("class-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  await api("/api/classes", "POST", {
-    name: document.getElementById("class-name").value,
-    grade: document.getElementById("class-grade").value,
-  });
-  e.target.reset();
-  loadClasses();
+  const body = { name: document.getElementById("class-name").value.trim(), grade: document.getElementById("class-grade").value.trim() };
+  try {
+    if (state.editingClassId) await api(`/api/classes/${state.editingClassId}`, "PUT", body);
+    else await api("/api/classes", "POST", body);
+    state.editingClassId = null;
+    e.target.reset();
+    document.getElementById("class-form-heading").textContent = "Yeni Sınıf";
+    document.getElementById("class-submit-btn").textContent = "Sınıf Oluştur";
+    document.getElementById("class-cancel-edit-btn").classList.add("hidden");
+    await loadClasses();
+    showAlert("Sınıf bilgileri kaydedildi.", "success");
+  } catch (error) { showAlert(error.message, "error"); }
 });
 
 document.getElementById("student-form").addEventListener("submit", async (e) => {

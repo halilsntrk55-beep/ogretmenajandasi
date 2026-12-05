@@ -1159,6 +1159,7 @@ main {
 .classes-subnav { display: flex; gap: 8px; padding: 8px; border: 1px solid var(--color-divider); border-radius: 12px; background: var(--color-surface); }
 .classes-subnav button { padding: 10px 15px; border: 0; border-radius: 8px; background: transparent; color: var(--color-text-secondary); cursor: pointer; }
 .classes-subnav button.active { background: var(--color-primary); color: #fff; font-weight: 700; }
+.classes-subnav button { white-space: nowrap; }
 .classes-welcome { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 28px 32px; border-radius: 14px; background: linear-gradient(110deg, #183f6b, #246d8d); color: #fff; }
 .classes-welcome .text-secondary { color: rgba(255,255,255,.76); }
 .classes-welcome h2 { margin: 4px 0 8px; color: #fff; font-size: 28px; }
@@ -1179,7 +1180,16 @@ main {
 .report-class-filter { display: grid; min-width: 210px; gap: 5px; }
 .attendance-report-table th, .attendance-report-table td { padding: 12px; }
 .attendance-report-absence { color: #b33a36; font-weight: 700; }
+.student-management-add { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(160px, 240px) auto; align-items: end; gap: 14px; margin: 28px 0 24px; }
+.student-management-add .form-group { margin: 0; }
+.student-management-table th, .student-management-table td { padding: 12px 10px; vertical-align: middle; }
+.student-management-table td:first-child { width: 38%; }
+.student-management-table td:first-child small { display: block; margin-top: 3px; color: var(--color-text-secondary); }
+.student-target-class { min-width: 210px; }
+.student-management-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.student-management-count { margin: 14px 0 0; font-size: 13px; }
 .class-list-card { margin: 10px 0; padding: 14px 16px; }
+.class-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .class-list-card-heading, .class-detail-heading, .class-detail-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .class-open-button { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 14px; padding: 4px 0; border: 0; background: transparent; color: var(--color-text); text-align: left; cursor: pointer; }
 .class-open-button > span:first-child { display: grid; gap: 4px; }
@@ -2354,4 +2364,4 @@ p{line-height:1.5}
 @media(min-width:901px){#teacher-view{grid-template-columns:232px minmax(0,1fr);align-items:start;gap:18px}#teacher-view>.alert,#teacher-view>.friend-request-notification{grid-column:1/-1}#teacher-view>.dashboard-tabs{grid-column:1}#teacher-view>.teacher-workspace-grid{grid-column:2}}
 @media(max-width:900px){#teacher-view{display:block}.sidebar-nav{display:none!important}.teacher-workspace-grid{margin-top:0}}
 @media(max-width:900px){#teacher-view:not(.hidden) .mobile-tabbar{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:700px){.classes-welcome{align-items:flex-start;flex-direction:column;padding:22px}.classes-welcome h2{font-size:24px}.classes-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.classes-stat-card{min-height:94px;padding:15px}.classes-stat-card strong{font-size:27px}.classes-subnav{overflow-x:auto}.classes-subnav button{flex:0 0 auto}.class-detail-heading{align-items:stretch;flex-wrap:wrap}.class-detail-date{flex:1 1 100%;order:3}.class-attendance-row{align-items:flex-start;flex-direction:column}.attendance-choice-group{width:100%}.attendance-choice{flex:1}.class-detail-save-row{align-items:flex-start;flex-direction:column}.report-class-filter{min-width:100%}}
+@media(max-width:700px){.classes-welcome{align-items:flex-start;flex-direction:column;padding:22px}.classes-welcome h2{font-size:24px}.classes-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.classes-stat-card{min-height:94px;padding:15px}.classes-stat-card strong{font-size:27px}.classes-subnav{overflow-x:auto}.classes-subnav button{flex:0 0 auto}.class-detail-heading{align-items:stretch;flex-wrap:wrap}.class-detail-date{flex:1 1 100%;order:3}.class-attendance-row{align-items:flex-start;flex-direction:column}.attendance-choice-group{width:100%}.attendance-choice{flex:1}.class-detail-save-row{align-items:flex-start;flex-direction:column}.report-class-filter{min-width:100%}.student-management-add{grid-template-columns:1fr}.student-target-class{min-width:0;width:100%}.student-management-table{min-width:650px}.class-list-card-heading{align-items:flex-start;flex-direction:column}.class-card-actions{width:100%}}
