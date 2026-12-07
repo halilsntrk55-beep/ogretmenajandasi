@@ -75,6 +75,8 @@ const state = {
   waGroupsFetched: false,
   waSearchTimer: null,
   groupViewMode: "chat",
+  waPendingAttachment: null,
+  groupInlineAttachments: {},
   activeChatPoll: null,
   teacherProfileCalendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   teacherProfileCalendarEvents: [],
@@ -126,6 +128,8 @@ function resetSessionState() {
   state.activeChatGroupId = null;
   state.currentMessageTeacherId = null;
   state.waFilter = "all";
+  state.waPendingAttachment = null;
+  state.groupInlineAttachments = {};
   state.waSearchQuery = "";
   state.waDirectConversations = [];
   state.waGroups = [];
@@ -661,10 +665,32 @@ function renderWaChatMessages(threadEl, messages, options = {}) {
             : `<button class="wa-event-sync-btn" type="button" onclick="syncGroupMessageEvent(${Number(groupId)}, ${Number(message.id)})">+ Takvime Ekle</button>`}
         </div>`;
     }
+    let attachmentHtml = "";
+    if (isGroup && message.attachment_kind === "image" && (message.attachment_url || message.id)) {
+      attachmentHtml = `
+        <div class="wa-msg-media">
+          <img class="wa-msg-img" src="${escapeHtml(message.attachment_url)}" alt="${escapeHtml(message.attachment_name || "Grup görseli")}" loading="lazy" onerror="loadProtectedGroupImage(this, ${Number(groupId)}, ${Number(message.id)})">
+          <div class="wa-msg-media-bar">
+            <small>${escapeHtml(message.attachment_name || "Görsel")}${message.attachment_size ? ` · ${escapeHtml(formatFileSize(message.attachment_size))}` : ""}</small>
+            <button class="wa-file-dl-btn" type="button" onclick="downloadGroupAttachment(${Number(groupId)}, ${Number(message.id)}, '${escapeHtml(message.attachment_name || "gorsel.png")}')">İndir ↓</button>
+          </div>
+        </div>`;
+    } else if (isGroup && message.attachment_kind === "file" && (message.attachment_url || message.attachment_name)) {
+      attachmentHtml = `
+        <div class="wa-file-card">
+          <span class="wa-file-icon" aria-hidden="true">📄</span>
+          <div class="wa-file-info">
+            <strong>${escapeHtml(message.attachment_name || "Dosya")}</strong>
+            <small>${escapeHtml(formatFileSize(message.attachment_size || 0))} · GitHub</small>
+          </div>
+          <button class="wa-file-dl-btn" type="button" onclick="downloadGroupAttachment(${Number(groupId)}, ${Number(message.id)}, '${escapeHtml(message.attachment_name || "dosya")}')">İndir ↓</button>
+        </div>`;
+    }
     const ticks = own
       ? `<span class="wa-ticks${isGroup || message.read_at ? " is-read" : ""}" aria-hidden="true">✓✓</span>`
       : "";
-    return `${dayDivider}<div class="wa-msg-row${own ? " own" : ""}"><div class="wa-bubble">${senderHeader}<div class="wa-msg-text">${escapeHtml(message.content).replace(/\n/g, "<br>")}</div>${eventCardHtml}<div class="wa-msg-meta"><time>${escapeHtml(timeText)}</time>${ticks}</div></div></div>`;
+    const textHtml = message.content ? `<div class="wa-msg-text">${escapeHtml(message.content).replace(/\n/g, "<br>")}</div>` : "";
+    return `${dayDivider}<div class="wa-msg-row${own ? " own" : ""}"><div class="wa-bubble">${senderHeader}${attachmentHtml}${textHtml}${eventCardHtml}<div class="wa-msg-meta"><time>${escapeHtml(timeText)}</time>${ticks}</div></div></div>`;
   }).join("");
   threadEl.innerHTML = html;
   if (nearBottom) threadEl.scrollTop = threadEl.scrollHeight;
@@ -674,6 +700,133 @@ window.openTeacherMessage = async (teacherId) => {
   document.getElementById("teacher-profile-dialog")?.close();
   document.querySelector('.tab-btn[data-tab="tab-messages"]')?.click();
   await loadTeacherConversation(Number(teacherId));
+};
+
+const GROUP_IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"]);
+const GROUP_FILE_EXTS = new Set([".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".csv", ".zip"]);
+const GROUP_MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const GROUP_MAX_FILE_BYTES = 3 * 1024 * 1024;
+
+function formatFileSize(bytes) {
+  const n = Number(bytes || 0);
+  if (!n || n < 1024) return `${Math.max(0, n)} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function readBlobAsDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Dosya okunamadı."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function prepareGroupAttachment(file) {
+  if (!file) return null;
+  const dotIdx = file.name.lastIndexOf(".");
+  const ext = dotIdx >= 0 ? file.name.slice(dotIdx).toLowerCase() : "";
+  if (GROUP_IMAGE_EXTS.has(ext)) {
+    let dataUrl = "";
+    let outName = file.name;
+    let outSize = file.size;
+    let outMime = file.type || "image/png";
+    if (ext !== ".gif" && (file.size > 1_200_000 || ext === ".png" || ext === ".jpeg" || ext === ".jpg" || ext === ".webp")) {
+      try {
+        const bitmap = await createImageBitmap(file);
+        const maxDim = 1600;
+        const scale = Math.min(1, maxDim / Math.max(bitmap.width || 1, bitmap.height || 1));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        bitmap.close();
+        if (file.size > 1_200_000 || scale < 1) {
+          dataUrl = canvas.toDataURL("image/webp", 0.82);
+          outName = `${file.name.slice(0, dotIdx)}.webp`;
+          outMime = "image/webp";
+          outSize = Math.round((dataUrl.split(",")[1] || "").length * 0.75);
+        }
+      } catch (_) {}
+    }
+    if (!dataUrl) {
+      if (file.size > GROUP_MAX_IMAGE_BYTES) {
+        throw new Error("Resim boyutu en fazla 2 MB olabilir.");
+      }
+      dataUrl = await readBlobAsDataUrl(file);
+    }
+    if (outSize > GROUP_MAX_IMAGE_BYTES) {
+      throw new Error("Resim sıkıştırılsa bile 2 MB sınırını aşıyor.");
+    }
+    return { name: outName, kind: "image", mime: outMime, size: outSize, data_base64: dataUrl, previewUrl: dataUrl };
+  }
+  if (GROUP_FILE_EXTS.has(ext)) {
+    if (file.size === 0 || file.size > GROUP_MAX_FILE_BYTES) {
+      throw new Error("Dosya boyutu 0 B'dan büyük ve en fazla 3 MB olmalıdır.");
+    }
+    const dataUrl = await readBlobAsDataUrl(file);
+    return { name: file.name, kind: "file", mime: file.type || "application/octet-stream", size: file.size, data_base64: dataUrl, previewUrl: "" };
+  }
+  throw new Error("İzin verilen türler: PNG, JPG, WebP, GIF, PDF, Word, Excel, PowerPoint, TXT, CSV, ZIP.");
+}
+
+function renderAttachmentPreviewBox(el, att, clearFnCall) {
+  if (!el) return;
+  if (!att) {
+    el.innerHTML = "";
+    el.classList.add("hidden");
+    return;
+  }
+  const thumb = att.kind === "image" && att.previewUrl
+    ? `<img src="${att.previewUrl}" alt="" class="wa-attach-thumb">`
+    : `<span class="wa-file-icon" aria-hidden="true">📄</span>`;
+  el.innerHTML = `
+    <div class="wa-attach-preview-inner">
+      ${thumb}
+      <div class="wa-attach-meta">
+        <strong>${escapeHtml(att.name)}</strong>
+        <small>${escapeHtml(formatFileSize(att.size))} · GitHub'da saklanacak</small>
+      </div>
+      <button class="btn btn-danger btn-sm" type="button" onclick="${clearFnCall}">Kaldır</button>
+    </div>`;
+  el.classList.remove("hidden");
+}
+
+window.loadProtectedGroupImage = async (imgEl, groupId, msgId) => {
+  if (!imgEl || imgEl.dataset.fallbackTried === "1") return;
+  imgEl.dataset.fallbackTried = "1";
+  try {
+    const res = await fetch(`/api/teacher-groups/${Number(groupId)}/attachments/${Number(msgId)}`, {
+      headers: state.token ? { Authorization: `Bearer ${state.token}` } : {},
+    });
+    if (!res.ok) return;
+    const blob = await res.blob();
+    imgEl.src = URL.createObjectURL(blob);
+  } catch (_) {}
+};
+
+window.downloadGroupAttachment = async (groupId, msgId, filename) => {
+  try {
+    const res = await fetch(`/api/teacher-groups/${Number(groupId)}/attachments/${Number(msgId)}`, {
+      headers: state.token ? { Authorization: `Bearer ${state.token}` } : {},
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || "Dosya indirilemedi.");
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename || "dosya";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  } catch (error) {
+    showAlert(error.message || "Dosya indirilemedi.", "error");
+  }
 };
 
 function groupAvatarMarkup(group, extraClass = "") {
@@ -710,14 +863,20 @@ function renderWaChatList() {
   const items = [];
   if (state.waFilter === "all" || state.waFilter === "groups") {
     for (const group of state.waGroups) {
+      const attBadge = !group.last_message && group.last_attachment_kind
+        ? (group.last_attachment_kind === "image" ? `📷 ${group.last_attachment_name || "Görsel"}` : `📎 ${group.last_attachment_name || "Dosya"}`)
+        : "";
+      const previewBody = group.last_message
+        ? `${group.last_message_type === "event" ? "📅 " : ""}${group.last_message}`
+        : attBadge;
       items.push({
         kind: "group",
         id: Number(group.id),
         name: group.name,
         group,
         subtitle: `${group.member_count} üye`,
-        preview: group.last_message
-          ? `${group.last_sender_name ? `${group.last_sender_name.split(/\s+/)[0]}: ` : ""}${group.last_message_type === "event" ? "📅 " : ""}${group.last_message}`
+        preview: previewBody
+          ? `${group.last_sender_name ? `${group.last_sender_name.split(/\s+/)[0]}: ` : ""}${previewBody}`
           : (group.description || "Henüz grup mesajı yok"),
         time: group.last_message_at || group.created_at,
         unread: Number(group.unread_count || 0),
@@ -849,6 +1008,8 @@ window.loadTeacherConversation = async (teacherId, refreshList = true, silent = 
     if (actionsEl) {
       actionsEl.innerHTML = `<button class="btn btn-secondary btn-sm" type="button" onclick="openTeacherProfile(${Number(data.teacher.id)})">Profili Aç</button>`;
     }
+    document.getElementById("wa-attach-btn")?.classList.add("hidden");
+    clearWaAttachment();
     document.getElementById("wa-event-toggle-btn")?.classList.add("hidden");
     document.getElementById("wa-event-composer")?.classList.add("hidden");
     document.getElementById("wa-date-hint")?.classList.add("hidden");
@@ -891,6 +1052,7 @@ window.loadGroupConversation = async (groupId, refreshList = true, silent = fals
         <button class="btn btn-secondary btn-sm" type="button" onclick="openGroupMembersFromChat(${group.id})">Üyeler</button>
         <button class="btn btn-danger btn-sm" type="button" onclick="leaveTeacherGroup(${group.id})">Gruptan Çık</button>`;
     }
+    document.getElementById("wa-attach-btn")?.classList.remove("hidden");
     document.getElementById("wa-event-toggle-btn")?.classList.remove("hidden");
     form.classList.remove("hidden");
     renderWaChatMessages(thread, data.messages || [], {
@@ -941,22 +1103,46 @@ window.syncGroupMessageEvent = async (groupId, messageId) => {
   } catch (error) { showAlert(error.message, "error"); }
 };
 
+window.clearWaAttachment = () => {
+  state.waPendingAttachment = null;
+  const input = document.getElementById("wa-attach-input");
+  if (input) input.value = "";
+  renderAttachmentPreviewBox(document.getElementById("wa-attachment-preview"), null, "");
+};
+
+document.getElementById("wa-attach-input")?.addEventListener("change", async (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  try {
+    const att = await prepareGroupAttachment(file);
+    state.waPendingAttachment = att;
+    renderAttachmentPreviewBox(document.getElementById("wa-attachment-preview"), att, "clearWaAttachment()");
+  } catch (error) {
+    clearWaAttachment();
+    showAlert(error.message || "Dosya hazırlanamadı.", "error");
+  }
+});
+
 async function sendActiveChatMessage(options = {}) {
   const input = document.getElementById("direct-message-content");
   const content = options.content !== undefined ? options.content : input.value.trim();
   const isEvent = options.message_type === "event";
-  if (!isEvent && !content) return;
-  if (state.activeChatType === "group" && state.activeChatGroupId) {
+  const isGroup = state.activeChatType === "group" && state.activeChatGroupId;
+  const attachment = isGroup && !isEvent ? state.waPendingAttachment : null;
+  if (!isEvent && !content && !attachment) return;
+  if (isGroup) {
     const res = await api(`/api/teacher-groups/${Number(state.activeChatGroupId)}/messages`, "POST", {
       content,
       message_type: isEvent ? "event" : "text",
       event_title: options.event_title || "",
       event_date: options.event_date || "",
       event_time: options.event_time || "",
+      attachment: attachment ? { name: attachment.name, mime: attachment.mime, data_base64: attachment.data_base64 } : null,
     });
     if (!isEvent) {
       input.value = "";
       input.style.height = "auto";
+      clearWaAttachment();
     }
     document.getElementById("wa-date-hint")?.classList.add("hidden");
     await loadGroupConversation(state.activeChatGroupId, true, true);
@@ -966,7 +1152,7 @@ async function sendActiveChatMessage(options = {}) {
     }
     return;
   }
-  if (!state.currentMessageTeacherId) return;
+  if (!state.currentMessageTeacherId || !content) return;
   await api("/api/teacher-messages", "POST", { teacher_id: state.currentMessageTeacherId, content });
   input.value = "";
   input.style.height = "auto";
@@ -1389,12 +1575,39 @@ async function loadGroupChatIntoContainer(groupId, containerId, silent = false) 
   }
 }
 
+window.clearInlineGroupAttachment = (groupId) => {
+  delete state.groupInlineAttachments[Number(groupId)];
+  const input = document.getElementById(`group-inline-attach-input-${Number(groupId)}`);
+  if (input) input.value = "";
+  renderAttachmentPreviewBox(document.getElementById(`group-inline-attach-preview-${Number(groupId)}`), null, "");
+};
+
+window.handleInlineGroupAttach = async (groupId, inputEl) => {
+  const file = inputEl?.files?.[0];
+  if (!file) return;
+  try {
+    const att = await prepareGroupAttachment(file);
+    state.groupInlineAttachments[Number(groupId)] = att;
+    renderAttachmentPreviewBox(
+      document.getElementById(`group-inline-attach-preview-${Number(groupId)}`),
+      att,
+      `clearInlineGroupAttachment(${Number(groupId)})`
+    );
+  } catch (error) {
+    clearInlineGroupAttachment(groupId);
+    showAlert(error.message || "Dosya hazırlanamadı.", "error");
+  }
+};
+
 window.sendInlineGroupMessage = async (event, groupId, options = {}) => {
   if (event) event.preventDefault();
   const input = document.getElementById(`group-inline-input-${groupId}`);
   const isEvent = options.message_type === "event";
   const content = options.content !== undefined ? options.content : (input?.value.trim() || "");
-  if (!isEvent && !content) return;
+  const attachment = !isEvent ? state.groupInlineAttachments[Number(groupId)] : null;
+  if (!isEvent && !content && !attachment) return;
+  const submitBtn = input?.closest("form")?.querySelector("button[type=submit]");
+  if (submitBtn) submitBtn.disabled = true;
   try {
     const res = await api(`/api/teacher-groups/${Number(groupId)}/messages`, "POST", {
       content,
@@ -1402,10 +1615,12 @@ window.sendInlineGroupMessage = async (event, groupId, options = {}) => {
       event_title: options.event_title || "",
       event_date: options.event_date || "",
       event_time: options.event_time || "",
+      attachment: attachment ? { name: attachment.name, mime: attachment.mime, data_base64: attachment.data_base64 } : null,
     });
     if (!isEvent && input) {
       input.value = "";
       input.style.height = "auto";
+      clearInlineGroupAttachment(groupId);
     }
     document.getElementById(`group-inline-hint-${groupId}`)?.classList.add("hidden");
     await loadGroupChatIntoContainer(groupId, "group-inline-thread", true);
@@ -1414,7 +1629,11 @@ window.sendInlineGroupMessage = async (event, groupId, options = {}) => {
       showAlert(`Etkinlik paylaşıldı ve ${res.synced_members_count} üyenin takvimine otomatik eklendi.`, "success");
       loadEvents();
     }
-  } catch (error) { showAlert(error.message, "error"); }
+  } catch (error) {
+    showAlert(error.message, "error");
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
 };
 
 function buildGroupDetailHeaderHtml(group, memberCount, autoSync, mode) {
@@ -1544,9 +1763,14 @@ function renderGroupChatShell(root, group, memberCount, autoSync) {
         </div>
       </div>
       <div id="group-inline-hint-${group.id}" class="wa-date-hint hidden"></div>
+      <div id="group-inline-attach-preview-${group.id}" class="wa-attachment-preview hidden"></div>
       <form class="wa-composer" onsubmit="sendInlineGroupMessage(event, ${group.id})">
+        <label class="wa-icon-btn wa-composer-attach" title="Resim veya dosya ekle (GitHub · Resim ≤ 2 MB, Dosya ≤ 3 MB)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+          <input id="group-inline-attach-input-${group.id}" type="file" accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip" hidden onchange="handleInlineGroupAttach(${group.id}, this)">
+        </label>
         <button class="wa-icon-btn wa-composer-attach" type="button" title="Etkinlik paylaş ve takvime ekle" onclick="document.getElementById('group-inline-event-box-${group.id}').classList.toggle('hidden')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"/><path d="M16 2v4M8 2v4M3 10h18M19 16v6M16 19h6"/></svg></button>
-        <textarea id="group-inline-input-${group.id}" class="form-control wa-input" rows="1" maxlength="2000" placeholder="Gruba mesaj veya tarihli duyuru yazın…" required></textarea>
+        <textarea id="group-inline-input-${group.id}" class="form-control wa-input" rows="1" maxlength="2000" placeholder="Gruba mesaj, resim, dosya veya tarihli duyuru gönderin…"></textarea>
         <button class="wa-send-btn" type="submit" aria-label="Gönder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg></button>
       </form>
     </div>`;

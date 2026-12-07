@@ -15,8 +15,9 @@ from email.message import EmailMessage
 from email.utils import formataddr
 from datetime import datetime, date, timedelta
 from http.server import HTTPServer, BaseHTTPRequestHandler
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, quote as url_quote
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 import mimetypes
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -133,7 +134,7 @@ def send_password_reset_email(recipient, reset_url=None):
 _CONN_POOL = queue.LifoQueue(maxsize=8)
 _MEM_RATE_LIMITS = {}
 _MEM_RATE_LOCK = threading.Lock()
-SCHEMA_VERSION = "schema-v2026-12-08-teacher-feed"
+SCHEMA_VERSION = "schema-v2026-12-08-group-github-media"
 
 
 def _open_raw_db():
@@ -705,6 +706,12 @@ def _apply_schema(conn, seed_admin=True):
     conn.execute("ALTER TABLE teacher_groups ADD COLUMN IF NOT EXISTS group_image TEXT NOT NULL DEFAULT ''")
     conn.execute("ALTER TABLE teacher_group_members ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'member'")
     conn.execute("ALTER TABLE teacher_group_members ADD COLUMN IF NOT EXISTS auto_sync_events BOOLEAN NOT NULL DEFAULT TRUE")
+    conn.execute("ALTER TABLE teacher_group_messages ADD COLUMN IF NOT EXISTS attachment_name TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE teacher_group_messages ADD COLUMN IF NOT EXISTS attachment_url TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE teacher_group_messages ADD COLUMN IF NOT EXISTS attachment_path TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE teacher_group_messages ADD COLUMN IF NOT EXISTS attachment_kind TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE teacher_group_messages ADD COLUMN IF NOT EXISTS attachment_mime TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE teacher_group_messages ADD COLUMN IF NOT EXISTS attachment_size INTEGER NOT NULL DEFAULT 0")
     conn.execute("UPDATE teacher_group_members gm SET role = 'admin' FROM teacher_groups g WHERE gm.group_id = g.id AND gm.teacher_id = g.owner_id AND gm.role <> 'admin'")
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_username_ci_unique ON users (lower(username)) WHERE username IS NOT NULL AND username <> ''")
 
@@ -901,6 +908,161 @@ def _validate_image_data_url(image_data: str, max_len: int = 350_000) -> str:
     if not valid_sig:
         raise ValueError("Yalnızca geçerli PNG, JPEG veya WebP görselleri kabul edilir.")
     return val
+
+
+GROUP_MAX_IMAGE_BYTES = 2 * 1024 * 1024
+GROUP_MAX_FILE_BYTES = 3 * 1024 * 1024
+GROUP_IMAGE_EXTS = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+}
+GROUP_FILE_EXTS = {
+    ".pdf": "application/pdf",
+    ".doc": "application/msword",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xls": "application/vnd.ms-excel",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".ppt": "application/vnd.ms-powerpoint",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".txt": "text/plain",
+    ".csv": "text/csv",
+    ".zip": "application/zip",
+}
+
+
+def _github_storage_config():
+    token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GITHUB_PAT") or os.environ.get("GH_TOKEN") or "").strip()
+    repo = (os.environ.get("GITHUB_STORAGE_REPO") or os.environ.get("GITHUB_REPO") or "halilsntrk55-beep/ogretmenajandasi").strip()
+    branch = (os.environ.get("GITHUB_STORAGE_BRANCH") or os.environ.get("GITHUB_BRANCH") or "group-media").strip()
+    return token, repo, branch
+
+
+def _github_api_request(method: str, url: str, token: str, payload=None, accept="application/vnd.github+json"):
+    body = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {
+        "Accept": accept,
+        "User-Agent": "ogretmen-ajandasi-media",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    req = Request(url, data=body, headers=headers, method=method)
+    with urlopen(req, timeout=20) as resp:
+        return resp.read()
+
+
+def _ensure_github_branch(repo: str, branch: str, token: str):
+    if not token or not repo or not branch:
+        return
+    ref_url = f"https://api.github.com/repos/{repo}/git/ref/heads/{url_quote(branch, safe='')}"
+    try:
+        _github_api_request("GET", ref_url, token)
+        return
+    except HTTPError as err:
+        if err.code != 404:
+            raise
+    base_sha = ""
+    for default_branch in ("main", "master"):
+        try:
+            raw = _github_api_request(
+                "GET",
+                f"https://api.github.com/repos/{repo}/git/ref/heads/{default_branch}",
+                token,
+            )
+            base_sha = json.loads(raw.decode("utf-8")).get("object", {}).get("sha", "")
+            if base_sha:
+                break
+        except HTTPError:
+            continue
+    if not base_sha:
+        raise RuntimeError("GitHub deposunda temel dal (main/master) bulunamadı.")
+    _github_api_request(
+        "POST",
+        f"https://api.github.com/repos/{repo}/git/refs",
+        token,
+        payload={"ref": f"refs/heads/{branch}", "sha": base_sha},
+    )
+
+
+def _upload_group_attachment_to_github(group_id: int, user_id: int, attachment: dict):
+    token, repo, branch = _github_storage_config()
+    if not token:
+        raise RuntimeError(
+            "Dosya ve resim yüklemek için GitHub bağlantısı (GITHUB_TOKEN) yapılandırılmalıdır; dosyalar veritabanında değil GitHub üzerinde saklanır."
+        )
+    if not isinstance(attachment, dict):
+        raise ValueError("Ek dosya verisi geçersiz.")
+    raw_name = os.path.basename(str(attachment.get("name") or "").strip())
+    if not raw_name:
+        raise ValueError("Dosya adı gerekli.")
+    stem, ext = os.path.splitext(raw_name)
+    ext_lower = ext.lower()
+    if ext_lower in GROUP_IMAGE_EXTS:
+        kind = "image"
+        max_bytes = GROUP_MAX_IMAGE_BYTES
+        mime = GROUP_IMAGE_EXTS[ext_lower]
+    elif ext_lower in GROUP_FILE_EXTS:
+        kind = "file"
+        max_bytes = GROUP_MAX_FILE_BYTES
+        mime = GROUP_FILE_EXTS[ext_lower]
+    else:
+        raise ValueError("Desteklenen türler: PNG, JPG, WebP, GIF, PDF, Word, Excel, PowerPoint, TXT, CSV, ZIP.")
+
+    b64_payload = str(attachment.get("data_base64") or "").strip()
+    if b64_payload.startswith("data:") and "," in b64_payload:
+        b64_payload = b64_payload.split(",", 1)[1]
+    if not b64_payload or len(b64_payload) > 4_400_000:
+        raise ValueError(f"Dosya boyutu sınırı aşıyor (Resim en fazla 2 MB, dosya en fazla 3 MB).")
+    try:
+        file_bytes = base64.b64decode(b64_payload, validate=True)
+    except Exception:
+        raise ValueError("Dosya içeriği çözümlenemedi.")
+    size_bytes = len(file_bytes)
+    if size_bytes == 0 or size_bytes > max_bytes:
+        limit_mb = max_bytes // (1024 * 1024)
+        raise ValueError(f"{'Resim' if kind == 'image' else 'Dosya'} boyutu en fazla {limit_mb} MB olabilir.")
+
+    if kind == "image":
+        valid_sig = (
+            (ext_lower == ".png" and file_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
+            or (ext_lower in (".jpg", ".jpeg") and file_bytes.startswith(b"\xff\xd8\xff"))
+            or (ext_lower == ".webp" and file_bytes.startswith(b"RIFF") and file_bytes[8:12] == b"WEBP")
+            or (ext_lower == ".gif" and (file_bytes.startswith(b"GIF87a") or file_bytes.startswith(b"GIF89a")))
+        )
+        if not valid_sig:
+            raise ValueError("Görsel dosya içeriği uzantıyla uyuşmuyor.")
+    elif ext_lower == ".pdf" and not file_bytes.startswith(b"%PDF-"):
+        raise ValueError("Geçerli bir PDF dosyası seçin.")
+    elif ext_lower in (".docx", ".xlsx", ".pptx", ".zip") and not file_bytes.startswith((b"PK\x03\x04", b"PK\x05\x06")):
+        raise ValueError("Dosya içeriği seçilen belge/arşiv biçimiyle uyuşmuyor.")
+
+    safe_stem = re.sub(r"[^A-Za-z0-9_-]+", "-", stem).strip("-")[:48] or "dosya"
+    safe_display_name = raw_name[:120]
+    storage_name = f"{safe_stem}{ext_lower}"
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    repo_path = f"group-uploads/group-{int(group_id)}/{stamp}_{int(user_id)}_{secrets.token_hex(4)}_{storage_name}"
+    contents_url = f"https://api.github.com/repos/{repo}/contents/{url_quote(repo_path, safe='/')}"
+    put_body = {
+        "message": f"Group {int(group_id)} {kind}: {storage_name}",
+        "content": base64.b64encode(file_bytes).decode("ascii"),
+        "branch": branch,
+    }
+    try:
+        resp_raw = _github_api_request("PUT", contents_url, token, payload=put_body)
+    except HTTPError as err:
+        if err.code in (404, 422):
+            _ensure_github_branch(repo, branch, token)
+            resp_raw = _github_api_request("PUT", contents_url, token, payload=put_body)
+        else:
+            raise RuntimeError(f"GitHub dosya yüklemesi başarısız oldu (HTTP {err.code}).")
+    resp_json = json.loads(resp_raw.decode("utf-8"))
+    download_url = (resp_json.get("content") or {}).get("download_url") or f"https://raw.githubusercontent.com/{repo}/{branch}/{repo_path}"
+    return kind, safe_display_name, mime, size_bytes, repo_path, download_url
 
 
 def _display_url_label(url: str) -> str:
@@ -1614,6 +1776,8 @@ class AppHandler(BaseHTTPRequestHandler):
                           COALESCE(mine.auto_sync_events, TRUE) AS auto_sync_events,
                           (SELECT COUNT(*) FROM teacher_group_members m WHERE m.group_id = g.id) AS member_count,
                           lm.content AS last_message,
+                          lm.attachment_kind AS last_attachment_kind,
+                          lm.attachment_name AS last_attachment_name,
                           lm.created_at AS last_message_at,
                           lm.message_type AS last_message_type,
                           lm.sender_name AS last_sender_name,
@@ -1625,7 +1789,7 @@ class AppHandler(BaseHTTPRequestHandler):
                    JOIN teacher_group_members mine ON mine.group_id = g.id AND mine.teacher_id = ?
                    LEFT JOIN teacher_group_reads gr ON gr.group_id = g.id AND gr.teacher_id = ?
                    LEFT JOIN LATERAL (
-                       SELECT m.content, m.created_at, m.message_type, u.name AS sender_name
+                       SELECT m.content, m.attachment_kind, m.attachment_name, m.created_at, m.message_type, u.name AS sender_name
                        FROM teacher_group_messages m
                        JOIN users u ON u.id = m.sender_id
                        WHERE m.group_id = g.id
@@ -1664,7 +1828,13 @@ class AppHandler(BaseHTTPRequestHandler):
                     return self.send_json(404, {"error": "Grup bulunamadı veya bu gruba üye değilsiniz."})
                 rows = conn.execute(
                     """SELECT gm.id, gm.group_id, gm.sender_id, gm.content, gm.message_type,
-                              gm.event_title, gm.event_date, gm.event_time, gm.created_at,
+                              gm.event_title, gm.event_date, gm.event_time,
+                              COALESCE(gm.attachment_name, '') AS attachment_name,
+                              COALESCE(gm.attachment_url, '') AS attachment_url,
+                              COALESCE(gm.attachment_kind, '') AS attachment_kind,
+                              COALESCE(gm.attachment_mime, '') AS attachment_mime,
+                              COALESCE(gm.attachment_size, 0) AS attachment_size,
+                              gm.created_at,
                               u.name AS sender_name, u.specialty AS sender_specialty,
                               CASE WHEN length(u.profile_image) <= 280000 THEN u.profile_image ELSE '' END AS sender_image
                        FROM teacher_group_messages gm
@@ -1698,6 +1868,63 @@ class AppHandler(BaseHTTPRequestHandler):
                 })
             finally:
                 conn.close()
+
+        group_attachment_match = re.fullmatch(r"/api/teacher-groups/(\d+)/attachments/(\d+)", path)
+        if group_attachment_match:
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            group_id, msg_id = map(int, group_attachment_match.groups())
+            conn = get_db()
+            try:
+                membership = _get_group_membership(conn, group_id, sess["user_id"])
+                if not membership:
+                    return self.send_json(404, {"error": "Grup bulunamadı veya üye değilsiniz."})
+                row = conn.execute(
+                    """SELECT attachment_name, attachment_url, attachment_path, attachment_kind, attachment_mime
+                       FROM teacher_group_messages
+                       WHERE id = ? AND group_id = ?""",
+                    (msg_id, group_id),
+                ).fetchone()
+                if not row or not (row["attachment_path"] or row["attachment_url"]):
+                    return self.send_json(404, {"error": "Ek dosya bulunamadı."})
+                att_name = row["attachment_name"] or "dosya"
+                att_path = row["attachment_path"] or ""
+                att_url = row["attachment_url"] or ""
+                att_mime = row["attachment_mime"] or "application/octet-stream"
+                att_kind = row["attachment_kind"] or "file"
+            finally:
+                conn.close()
+
+            token, repo, branch = _github_storage_config()
+            file_bytes = None
+            if att_path and token:
+                try:
+                    raw_api_url = f"https://api.github.com/repos/{repo}/contents/{url_quote(att_path, safe='/')}?ref={url_quote(branch, safe='')}"
+                    file_bytes = _github_api_request("GET", raw_api_url, token, accept="application/vnd.github.raw")
+                except HTTPError:
+                    file_bytes = None
+            if file_bytes is None and att_url:
+                try:
+                    req = Request(att_url, headers={"User-Agent": "ogretmen-ajandasi-media"})
+                    with urlopen(req, timeout=20) as resp:
+                        file_bytes = resp.read()
+                except Exception:
+                    file_bytes = None
+            if file_bytes is None:
+                return self.send_json(502, {"error": "Dosya GitHub deposundan alınamadı."})
+
+            safe_ascii = re.sub(r"[^A-Za-z0-9._-]+", "_", att_name) or "dosya"
+            disp_type = "inline" if att_kind == "image" else "attachment"
+            self.send_response(200)
+            self.send_header("Content-Type", att_mime)
+            self.send_header("Content-Length", str(len(file_bytes)))
+            self.send_header("Content-Disposition", f'{disp_type}; filename="{safe_ascii}"')
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "private, max-age=3600")
+            self.end_headers()
+            self.wfile.write(file_bytes)
+            return
 
         group_detail_match = re.fullmatch(r"/api/teacher-groups/(\d+)", path)
         if group_detail_match:
@@ -2715,14 +2942,17 @@ class AppHandler(BaseHTTPRequestHandler):
             explicit_title = str(data.get("event_title") or "").strip()
             explicit_date = str(data.get("event_date") or "").strip()
             explicit_time = str(data.get("event_time") or "").strip()
+            attachment_payload = data.get("attachment")
 
             if message_type == "event":
                 if not explicit_title or not explicit_date:
                     return self.send_json(400, {"error": "Etkinlik başlığı ve tarihi zorunludur."})
                 if not raw_content:
                     raw_content = f"{explicit_title} ({explicit_date}{f' · {explicit_time}' if explicit_time else ''})"
-            if not raw_content or len(raw_content) > 2000:
-                return self.send_json(400, {"error": "Mesaj 1–2000 karakter arasında olmalıdır."})
+            if not raw_content and not attachment_payload:
+                return self.send_json(400, {"error": "Mesaj yazın veya resim/dosya ekleyin."})
+            if len(raw_content) > 2000:
+                return self.send_json(400, {"error": "Mesaj en fazla 2000 karakter olabilir."})
 
             try:
                 ev_title, ev_date, ev_time, auto_sync = extract_event_from_text(
@@ -2743,13 +2973,36 @@ class AppHandler(BaseHTTPRequestHandler):
                 if not membership:
                     return self.send_json(404, {"error": "Grup bulunamadı veya bu gruba üye değilsiniz."})
 
+                att_kind = ""
+                att_name = ""
+                att_mime = ""
+                att_size = 0
+                att_path = ""
+                att_url = ""
+                if attachment_payload:
+                    try:
+                        att_kind, att_name, att_mime, att_size, att_path, att_url = _upload_group_attachment_to_github(
+                            group_id, sess["user_id"], attachment_payload
+                        )
+                    except ValueError as err:
+                        return self.send_json(400, {"error": str(err)})
+                    except RuntimeError as err:
+                        return self.send_json(503, {"error": str(err)})
+                    except Exception:
+                        return self.send_json(502, {"error": "Dosya GitHub'a yüklenemedi. Lütfen tekrar deneyin."})
+
                 now_iso = datetime.now().isoformat()
                 inserted = conn.execute(
                     """INSERT INTO teacher_group_messages
-                       (group_id, sender_id, content, message_type, event_title, event_date, event_time, created_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                       RETURNING id, group_id, sender_id, content, message_type, event_title, event_date, event_time, created_at""",
-                    (group_id, sess["user_id"], raw_content, message_type, ev_title, ev_date, ev_time, now_iso),
+                       (group_id, sender_id, content, message_type, event_title, event_date, event_time,
+                        attachment_name, attachment_url, attachment_path, attachment_kind, attachment_mime, attachment_size, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                       RETURNING id, group_id, sender_id, content, message_type, event_title, event_date, event_time,
+                                 attachment_name, attachment_url, attachment_kind, attachment_mime, attachment_size, created_at""",
+                    (
+                        group_id, sess["user_id"], raw_content, message_type, ev_title, ev_date, ev_time,
+                        att_name, att_url, att_path, att_kind, att_mime, att_size, now_iso,
+                    ),
                 ).fetchone()
                 msg_id = inserted["id"]
                 conn.execute(

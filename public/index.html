@@ -24,9 +24,9 @@
   <link rel="icon" type="image/svg+xml" href="/brand/mebajanda-favicon.svg">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=links-username-2026-12-08">
+  <link rel="stylesheet" href="/styles.css?v=group-media-2026-12-08">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.1/dist/css/tabler.min.css">
-  <link rel="stylesheet" href="/css/tabler-app.css?v=links-username-2026-12-08">
+  <link rel="stylesheet" href="/css/tabler-app.css?v=group-media-2026-12-08">
 </head>
 <body>
   <div id="intro-video-backdrop" class="intro-video-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="intro-video-title">
@@ -865,9 +865,14 @@
               </div>
             </div>
             <div id="wa-date-hint" class="wa-date-hint hidden"></div>
+            <div id="wa-attachment-preview" class="wa-attachment-preview hidden"></div>
             <form id="direct-message-form" class="wa-composer hidden">
+              <label id="wa-attach-btn" class="wa-icon-btn wa-composer-attach hidden" title="Resim veya dosya ekle (GitHub · Resim ≤ 2 MB, Dosya ≤ 3 MB)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                <input id="wa-attach-input" type="file" accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip" hidden>
+              </label>
               <button id="wa-event-toggle-btn" class="wa-icon-btn wa-composer-attach" type="button" title="Etkinlik paylaş ve takvime ekle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"/><path d="M16 2v4M8 2v4M3 10h18M19 16v6M16 19h6"/></svg></button>
-              <textarea class="form-control wa-input" id="direct-message-content" maxlength="2000" rows="1" placeholder="Bir mesaj yazın…" required></textarea>
+              <textarea class="form-control wa-input" id="direct-message-content" maxlength="2000" rows="1" placeholder="Bir mesaj yazın…"></textarea>
               <button class="wa-send-btn" type="submit" aria-label="Gönder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg></button>
             </form>
           </div>
@@ -1035,6 +1040,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=links-username-2026-12-08"></script>
+  <script src="/app.js?v=group-media-2026-12-08"></script>
 </body>
 </html>
