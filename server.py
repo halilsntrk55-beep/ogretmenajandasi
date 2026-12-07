@@ -134,7 +134,7 @@ def send_password_reset_email(recipient, reset_url=None):
 _CONN_POOL = queue.LifoQueue(maxsize=8)
 _MEM_RATE_LIMITS = {}
 _MEM_RATE_LOCK = threading.Lock()
-SCHEMA_VERSION = "schema-v2026-12-08-group-github-media"
+SCHEMA_VERSION = "schema-v2026-12-08-posts-github-media"
 
 
 def _open_raw_db():
@@ -712,6 +712,9 @@ def _apply_schema(conn, seed_admin=True):
     conn.execute("ALTER TABLE teacher_group_messages ADD COLUMN IF NOT EXISTS attachment_kind TEXT NOT NULL DEFAULT ''")
     conn.execute("ALTER TABLE teacher_group_messages ADD COLUMN IF NOT EXISTS attachment_mime TEXT NOT NULL DEFAULT ''")
     conn.execute("ALTER TABLE teacher_group_messages ADD COLUMN IF NOT EXISTS attachment_size INTEGER NOT NULL DEFAULT 0")
+    conn.execute("ALTER TABLE teacher_posts ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE teacher_posts ADD COLUMN IF NOT EXISTS image_path TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE teacher_posts ADD COLUMN IF NOT EXISTS image_mime TEXT NOT NULL DEFAULT ''")
     conn.execute("UPDATE teacher_group_members gm SET role = 'admin' FROM teacher_groups g WHERE gm.group_id = g.id AND gm.teacher_id = g.owner_id AND gm.role <> 'admin'")
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_username_ci_unique ON users (lower(username)) WHERE username IS NOT NULL AND username <> ''")
 
@@ -1017,8 +1020,73 @@ def _ensure_github_branch(repo: str, branch: str, token: str):
     )
 
 
-def _upload_group_attachment_to_github(group_id: int, user_id: int, attachment: dict):
+def _upload_bytes_to_github(repo_path: str, file_bytes: bytes, commit_message: str) -> str:
     token, repo, branch = _github_storage_config()
+    if not token:
+        raise RuntimeError(
+            "Dosya ve resim yüklemek için GitHub bağlantısı (GITHUB_TOKEN) yapılandırılmalıdır; dosyalar veritabanında değil GitHub üzerinde saklanır."
+        )
+    contents_url = f"https://api.github.com/repos/{repo}/contents/{url_quote(repo_path, safe='/')}"
+    put_body = {
+        "message": commit_message,
+        "content": base64.b64encode(file_bytes).decode("ascii"),
+        "branch": branch,
+    }
+    try:
+        resp_raw = _github_api_request("PUT", contents_url, token, payload=put_body)
+    except HTTPError as err:
+        if err.code in (404, 422):
+            _ensure_github_branch(repo, branch, token)
+            resp_raw = _github_api_request("PUT", contents_url, token, payload=put_body)
+        else:
+            err_detail = ""
+            try:
+                err_detail = json.loads(err.read().decode("utf-8")).get("message") or ""
+            except Exception:
+                pass
+            if err.code in (401, 403):
+                raise RuntimeError(f"GitHub yetkilendirme hatası (HTTP {err.code}){f': {err_detail}' if err_detail else '. GITHUB_TOKEN yetkisini (Contents: Read & write) kontrol edin.'}")
+            raise RuntimeError(f"GitHub dosya yüklemesi başarısız oldu (HTTP {err.code}){f': {err_detail}' if err_detail else '.'}")
+    resp_json = json.loads(resp_raw.decode("utf-8"))
+    return (resp_json.get("content") or {}).get("download_url") or f"https://raw.githubusercontent.com/{repo}/{branch}/{repo_path}"
+
+
+def _fetch_github_bytes(att_path: str, att_url: str):
+    token, repo, branch = _github_storage_config()
+    file_bytes = None
+    if att_path and token:
+        try:
+            raw_api_url = f"https://api.github.com/repos/{repo}/contents/{url_quote(att_path, safe='/')}?ref={url_quote(branch, safe='')}"
+            file_bytes = _github_api_request("GET", raw_api_url, token, accept="application/vnd.github.raw")
+        except HTTPError:
+            file_bytes = None
+    if file_bytes is None and att_url and att_url.startswith("https://"):
+        try:
+            req = Request(att_url, headers={"User-Agent": "ogretmen-ajandasi-media"})
+            with urlopen(req, timeout=20) as resp:
+                file_bytes = resp.read()
+        except Exception:
+            file_bytes = None
+    return file_bytes
+
+
+def _upload_post_image_to_github(user_id: int, image_data_url: str):
+    validated = _validate_image_data_url(image_data_url, max_len=680_000)
+    if not validated:
+        return "", "", ""
+    m = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)", validated)
+    subtype = m.group(1)
+    file_bytes = base64.b64decode(m.group(2), validate=True)
+    ext = ".jpg" if subtype == "jpeg" else f".{subtype}"
+    mime = f"image/{subtype}"
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    repo_path = f"feed-uploads/user-{int(user_id)}/{stamp}_{int(user_id)}_{secrets.token_hex(4)}{ext}"
+    download_url = _upload_bytes_to_github(repo_path, file_bytes, f"Feed post image by user {int(user_id)}")
+    return mime, repo_path, download_url
+
+
+def _upload_group_attachment_to_github(group_id: int, user_id: int, attachment: dict):
+    token, _, _ = _github_storage_config()
     if not token:
         raise RuntimeError(
             "Dosya ve resim yüklemek için GitHub bağlantısı (GITHUB_TOKEN) yapılandırılmalıdır; dosyalar veritabanında değil GitHub üzerinde saklanır."
@@ -1074,29 +1142,7 @@ def _upload_group_attachment_to_github(group_id: int, user_id: int, attachment: 
     storage_name = f"{safe_stem}{ext_lower}"
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     repo_path = f"group-uploads/group-{int(group_id)}/{stamp}_{int(user_id)}_{secrets.token_hex(4)}_{storage_name}"
-    contents_url = f"https://api.github.com/repos/{repo}/contents/{url_quote(repo_path, safe='/')}"
-    put_body = {
-        "message": f"Group {int(group_id)} {kind}: {storage_name}",
-        "content": base64.b64encode(file_bytes).decode("ascii"),
-        "branch": branch,
-    }
-    try:
-        resp_raw = _github_api_request("PUT", contents_url, token, payload=put_body)
-    except HTTPError as err:
-        if err.code in (404, 422):
-            _ensure_github_branch(repo, branch, token)
-            resp_raw = _github_api_request("PUT", contents_url, token, payload=put_body)
-        else:
-            err_detail = ""
-            try:
-                err_detail = json.loads(err.read().decode("utf-8")).get("message") or ""
-            except Exception:
-                pass
-            if err.code in (401, 403):
-                raise RuntimeError(f"GitHub yetkilendirme hatası (HTTP {err.code}){f': {err_detail}' if err_detail else '. GITHUB_TOKEN yetkisini (Contents: Read & write) kontrol edin.'}")
-            raise RuntimeError(f"GitHub dosya yüklemesi başarısız oldu (HTTP {err.code}){f': {err_detail}' if err_detail else '.'}")
-    resp_json = json.loads(resp_raw.decode("utf-8"))
-    download_url = (resp_json.get("content") or {}).get("download_url") or f"https://raw.githubusercontent.com/{repo}/{branch}/{repo_path}"
+    download_url = _upload_bytes_to_github(repo_path, file_bytes, f"Group {int(group_id)} {kind}: {storage_name}")
     return kind, safe_display_name, mime, size_bytes, repo_path, download_url
 
 
@@ -1931,21 +1977,7 @@ class AppHandler(BaseHTTPRequestHandler):
             finally:
                 conn.close()
 
-            token, repo, branch = _github_storage_config()
-            file_bytes = None
-            if att_path and token:
-                try:
-                    raw_api_url = f"https://api.github.com/repos/{repo}/contents/{url_quote(att_path, safe='/')}?ref={url_quote(branch, safe='')}"
-                    file_bytes = _github_api_request("GET", raw_api_url, token, accept="application/vnd.github.raw")
-                except HTTPError:
-                    file_bytes = None
-            if file_bytes is None and att_url:
-                try:
-                    req = Request(att_url, headers={"User-Agent": "ogretmen-ajandasi-media"})
-                    with urlopen(req, timeout=20) as resp:
-                        file_bytes = resp.read()
-                except Exception:
-                    file_bytes = None
+            file_bytes = _fetch_github_bytes(att_path, att_url)
             if file_bytes is None:
                 return self.send_json(502, {"error": "Dosya GitHub deposundan alınamadı."})
 
@@ -2211,6 +2243,38 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.close()
             return self.send_json(200, {"teacher": dict(teacher), "events": events})
 
+        post_image_match = re.fullmatch(r"/api/teacher-posts/(\d+)/image", path)
+        if post_image_match:
+            sess = self.get_session()
+            if not sess or sess["role"] not in ("teacher", "moderator", "admin"):
+                return self.send_json(401, {"error": "Görseli görmek için giriş yapın."})
+            post_id = int(post_image_match.group(1))
+            conn = get_db()
+            try:
+                row = conn.execute(
+                    "SELECT image_path, image_url, image_mime FROM teacher_posts WHERE id = ?",
+                    (post_id,),
+                ).fetchone()
+                if not row or not (row["image_path"] or row["image_url"]):
+                    return self.send_json(404, {"error": "Paylaşım görseli bulunamadı."})
+                img_path = row["image_path"] or ""
+                img_url = row["image_url"] or ""
+                img_mime = row["image_mime"] or "image/webp"
+            finally:
+                conn.close()
+            file_bytes = _fetch_github_bytes(img_path, img_url)
+            if file_bytes is None:
+                return self.send_json(502, {"error": "Görsel GitHub deposundan alınamadı."})
+            self.send_response(200)
+            self.send_header("Content-Type", img_mime)
+            self.send_header("Content-Length", str(len(file_bytes)))
+            self.send_header("Content-Disposition", "inline")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "private, max-age=3600")
+            self.end_headers()
+            self.wfile.write(file_bytes)
+            return
+
         if path == "/api/teacher-posts":
             sess = self.get_session()
             if not sess or sess["role"] not in ("teacher", "moderator", "admin"):
@@ -2239,7 +2303,7 @@ class AppHandler(BaseHTTPRequestHandler):
                     params.extend([sess["user_id"]] * 5)
                 rows = [dict(r) for r in conn.execute(
                     f"""SELECT p.id, p.teacher_id, p.category, p.content,
-                               CASE WHEN length(COALESCE(p.image_data, '')) <= 700000 THEN COALESCE(p.image_data, '') ELSE '' END AS image_data,
+                               COALESCE(NULLIF(p.image_url, ''), CASE WHEN length(COALESCE(p.image_data, '')) <= 700000 THEN COALESCE(p.image_data, '') ELSE '' END) AS image_url,
                                p.link_url, p.created_at,
                                u.name AS author_name, u.specialty AS author_specialty, u.institution AS author_institution,
                                CASE WHEN length(COALESCE(u.profile_image, '')) <= 280000 THEN COALESCE(u.profile_image, '') ELSE '' END AS author_image,
@@ -3125,10 +3189,10 @@ class AppHandler(BaseHTTPRequestHandler):
             category = str(data.get("category") or "Genel").strip()[:40] or "Genel"
             link_url = str(data.get("link_url") or "").strip()[:300]
             try:
-                image_data = _validate_image_data_url(data.get("image_data") or "", max_len=680_000)
+                image_data_url = _validate_image_data_url(data.get("image_data") or "", max_len=680_000)
             except ValueError as err:
                 return self.send_json(400, {"error": str(err)})
-            if not content and not image_data:
+            if not content and not image_data_url:
                 return self.send_json(400, {"error": "Paylaşım metni veya fotoğraf ekleyin."})
             if len(content) > 2000:
                 return self.send_json(400, {"error": "Paylaşım metni en fazla 2000 karakter olabilir."})
@@ -3139,13 +3203,25 @@ class AppHandler(BaseHTTPRequestHandler):
                     link_url = f"https://{link_url}"
                 if not re.fullmatch(r"https?://[^\s]+\.[^\s]+", link_url, re.I):
                     return self.send_json(400, {"error": "Geçerli bir web bağlantısı girin."})
+            image_mime = ""
+            image_path = ""
+            image_url = ""
+            if image_data_url:
+                try:
+                    image_mime, image_path, image_url = _upload_post_image_to_github(sess["user_id"], image_data_url)
+                except ValueError as err:
+                    return self.send_json(400, {"error": str(err)})
+                except RuntimeError as err:
+                    return self.send_json(503, {"error": str(err)})
+                except Exception:
+                    return self.send_json(502, {"error": "Görsel GitHub'a yüklenemedi. Lütfen tekrar deneyin."})
             now_iso = datetime.now().isoformat()
             conn = get_db()
             try:
                 row = conn.execute(
-                    """INSERT INTO teacher_posts (teacher_id, category, content, image_data, link_url, created_at)
-                       VALUES (?, ?, ?, ?, ?, ?) RETURNING id""",
-                    (sess["user_id"], category, content, image_data, link_url, now_iso),
+                    """INSERT INTO teacher_posts (teacher_id, category, content, image_data, image_url, image_path, image_mime, link_url, created_at)
+                       VALUES (?, ?, ?, '', ?, ?, ?, ?, ?) RETURNING id""",
+                    (sess["user_id"], category, content, image_url, image_path, image_mime, link_url, now_iso),
                 ).fetchone()
                 author = conn.execute(
                     """SELECT name, specialty, institution,
@@ -3161,7 +3237,7 @@ class AppHandler(BaseHTTPRequestHandler):
                         "teacher_id": sess["user_id"],
                         "category": category,
                         "content": content,
-                        "image_data": image_data,
+                        "image_url": image_url,
                         "link_url": link_url,
                         "created_at": now_iso,
                         "author_name": author["name"] if author else sess["name"],

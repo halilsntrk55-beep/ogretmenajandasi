@@ -848,11 +848,11 @@ function renderAttachmentPreviewBox(el, att, clearFnCall) {
   el.classList.remove("hidden");
 }
 
-window.loadProtectedGroupImage = async (imgEl, groupId, msgId) => {
+window.loadProtectedMediaImage = async (imgEl, endpointUrl) => {
   if (!imgEl || imgEl.dataset.fallbackTried === "1") return;
   imgEl.dataset.fallbackTried = "1";
   try {
-    const res = await fetch(`/api/teacher-groups/${Number(groupId)}/attachments/${Number(msgId)}`, {
+    const res = await fetch(endpointUrl, {
       headers: state.token ? { Authorization: `Bearer ${state.token}` } : {},
     });
     if (!res.ok) return;
@@ -860,6 +860,12 @@ window.loadProtectedGroupImage = async (imgEl, groupId, msgId) => {
     imgEl.src = URL.createObjectURL(blob);
   } catch (_) {}
 };
+
+window.loadProtectedGroupImage = (imgEl, groupId, msgId) =>
+  window.loadProtectedMediaImage(imgEl, `/api/teacher-groups/${Number(groupId)}/attachments/${Number(msgId)}`);
+
+window.loadProtectedPostImage = (imgEl, postId) =>
+  window.loadProtectedMediaImage(imgEl, `/api/teacher-posts/${Number(postId)}/image`);
 
 window.downloadGroupAttachment = async (groupId, msgId, filename) => {
   try {
@@ -2383,6 +2389,7 @@ async function compressPostImageFile(file) {
 function renderHomePostCard(post) {
   const authorMeta = [post.author_specialty, post.author_institution].filter(Boolean).join(" · ");
   const comments = Array.isArray(post.comments) ? post.comments : [];
+  const postImg = post.image_url || post.image_data || "";
   const authorAvatar = teacherAvatarMarkup({
     id: post.teacher_id,
     name: post.author_name,
@@ -2405,7 +2412,7 @@ function renderHomePostCard(post) {
       </header>
       ${post.content ? `<div class="home-post-body">${escapeHtml(post.content)}</div>` : ""}
       ${post.link_url ? `<a class="home-post-link-card" href="${escapeHtml(post.link_url)}" target="_blank" rel="noopener noreferrer"><span>Bağlantıyı aç</span><small>${escapeHtml(post.link_url)}</small></a>` : ""}
-      ${post.image_data ? `<div class="home-post-media"><img src="${escapeHtml(post.image_data)}" alt="${escapeHtml(post.author_name || "Öğretmen")} paylaşımı" loading="lazy"></div>` : ""}
+      ${postImg ? `<div class="home-post-media"><img src="${escapeHtml(postImg)}" alt="${escapeHtml(post.author_name || "Öğretmen")} paylaşımı" loading="lazy" onerror="loadProtectedPostImage(this, ${Number(post.id)})"></div>` : ""}
       <div class="home-post-actions-row">
         <button class="home-post-action-btn${post.liked_by_me ? " is-liked" : ""}" type="button" onclick="toggleHomePostLike(${Number(post.id)})">
           <span>${post.liked_by_me ? "Beğenildi" : "Beğen"}</span>
