@@ -1,4 +1,4 @@
-const CACHE = "ogretmen-ajandasi-v23";
+const CACHE = "ogretmen-ajandasi-v24";
 const PRECACHE = [
   "/",
   "/styles.css",
@@ -36,7 +36,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
 
-  if (request.mode === "navigate" || url.pathname.endsWith(".js") || url.pathname.endsWith(".css")) {
+  if (request.mode === "navigate" || url.pathname.endsWith(".js") || url.pathname.endsWith(".css") || url.pathname === "/icons.svg") {
     event.respondWith(networkFirst(request));
     return;
   }

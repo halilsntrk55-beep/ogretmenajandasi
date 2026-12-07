@@ -1555,8 +1555,8 @@ class AppHandler(BaseHTTPRequestHandler):
                     )
                     conn.commit()
                 saved_rows = conn.execute(
-                    "SELECT source_agenda_key FROM events WHERE teacher_id = ? AND source_agenda_key LIKE 'group-msg:%'",
-                    (sess["user_id"],),
+                    "SELECT source_agenda_key FROM events WHERE teacher_id = ? AND source_agenda_key LIKE ?",
+                    (sess["user_id"], "group-msg:%"),
                 ).fetchall()
                 saved_keys = [r["source_agenda_key"] for r in saved_rows]
                 return self.send_json(200, {
