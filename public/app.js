@@ -2305,24 +2305,27 @@ function renderTeacherHomeProfile(user = state.user) {
   const card = document.getElementById("teacher-home-profile");
   if (!card || !user) return;
   const fullName = user.name || (user.username && !user.username.includes("@") ? user.username : "") || "Öğretmen";
-  const bioText = String(user.bio || "").trim();
-  const bioMarkup = bioText
-    ? `<p id="teacher-home-meta" class="teacher-home-meta teacher-home-bio">${escapeHtml(bioText)}</p>`
-    : `<p id="teacher-home-meta" class="teacher-home-meta text-secondary teacher-home-bio-empty">Biyografi eklenmemiş — Profili düzenle kısmından kendinizi tanıtın.</p>`;
-  const linksHtml = renderProfileLinksBar(user.profile_links);
+  const bioInline = String(user.bio || "").trim().replace(/\s*\n+\s*/g, " · ");
+  const bioMarkup = bioInline
+    ? `<p id="teacher-home-meta" class="teacher-home-meta teacher-home-bio">${escapeHtml(bioInline)}</p>`
+    : `<p id="teacher-home-meta" class="teacher-home-meta text-secondary teacher-home-bio-empty">Biyografi eklenmemiş — Profili düzenle ile ekleyin.</p>`;
+  const linkItems = Array.isArray(user.profile_links) ? user.profile_links.filter((item) => item && item.url) : [];
+  const inlineLinksHtml = linkItems.map((item) => `<a class="teacher-profile-link-pill" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(formatProfileLinkLabel(item.url))} ↗</a>`).join("");
   card.innerHTML = `
     <button type="button" class="teacher-home-avatar-btn" title="Profilimi aç" onclick="document.querySelector('.tab-btn[data-tab=\\'tab-profile\\']')?.click()">
       <span class="teacher-home-avatar-ring">${teacherAvatarMarkup(user, "teacher-home-avatar")}</span>
     </button>
     <div class="teacher-home-profile-info">
-      <h1 id="teacher-home-greeting">${escapeHtml(fullName)}</h1>
+      <div class="teacher-home-header-row">
+        <h1 id="teacher-home-greeting">${escapeHtml(fullName)}</h1>
+        <button type="button" class="teacher-home-edit-link" onclick="document.querySelector('.tab-btn[data-tab=\\'tab-profile\\']')?.click()">Profili düzenle</button>
+      </div>
       ${bioMarkup}
       <div class="teacher-home-profile-tags">
         ${user.specialty ? `<span class="teacher-home-chip">${escapeHtml(user.specialty)}</span>` : ""}
         ${user.institution ? `<span class="teacher-home-chip is-soft">${escapeHtml(user.institution)}</span>` : ""}
-        <button type="button" class="teacher-home-edit-link" onclick="document.querySelector('.tab-btn[data-tab=\\'tab-profile\\']')?.click()">Profili düzenle</button>
+        ${inlineLinksHtml}
       </div>
-      ${linksHtml}
     </div>`;
   const composerAvatar = document.getElementById("home-composer-avatar");
   if (composerAvatar) composerAvatar.innerHTML = teacherAvatarMarkup(user, "home-composer-avatar-img");
