@@ -25,9 +25,9 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=mobile-ready-2026-12-05">
+  <link rel="stylesheet" href="/styles.css?v=perf-2026-12-07">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.1/dist/css/tabler.min.css">
-  <link rel="stylesheet" href="/css/tabler-app.css?v=mobile-ready-2026-12-05">
+  <link rel="stylesheet" href="/css/tabler-app.css?v=perf-2026-12-07">
 </head>
 <body>
   <div id="intro-video-backdrop" class="intro-video-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="intro-video-title">
@@ -467,7 +467,7 @@
             <div><strong>AI Token Bakiyesi</strong><span id="token-status">1000 / 1000</span></div>
             <p class="text-secondary">Aylık 1000 token. Her analiz 450 token kullanır.</p>
           </div>
-          <div id="token-warning" class="alert alert-warning hidden">Token bakiyenizin %80'inden fazlasını kullandınız.</div>
+          <div id="token-warning" class="alert alert-warning hidden" role="status"></div>
           <p class="text-secondary">Token bakiyeniz yettiği sürece analiz alabilirsiniz.</p>
           <form id="ai-form">
             <div class="form-group">
@@ -892,7 +892,7 @@
         <img class="footer-brand-logo" src="/brand/mebajanda-logo-horizontal-color.svg" alt="mebajanda.com">
         <p>© 2026 Öğretmen Ajandası. Tüm hakları saklıdır.</p>
       </div>
-      <div class="site-footer-links"><span>İletişim: ogretmenajandasi@admin</span><a href="/downloads/ogretmen-ajandasi-android.apk" download="ogretmen-ajandasi-android.apk">Android uygulamasını indir</a><button id="footer-privacy-open" type="button">KVKK ve Gizlilik</button></div>
+      <div class="site-footer-links"><a href="mailto:iletisim@mebajanda.com">iletisim@mebajanda.com</a><a href="/downloads/ogretmen-ajandasi-android.apk" download="ogretmen-ajandasi-android.apk">Android uygulamasını indir</a><button id="footer-privacy-open" type="button">KVKK ve Gizlilik</button></div>
     </div>
   </footer>
 
@@ -906,11 +906,11 @@
     <div class="consent-modal">
       <h2 id="consent-title">KVKK Aydınlatma Metni</h2>
       <div class="privacy-notice-content">
-        <p><strong>Veri sorumlusu:</strong> <strong>Öğretmen Ajandası Yönetimi</strong>. <strong>Başvuru e-postası:</strong> <strong>ogretmenajandasi@admin</strong>.</p>
+        <p><strong>Veri sorumlusu:</strong> <strong>Öğretmen Ajandası Yönetimi</strong>. <strong>Başvuru e-postası:</strong> <strong>iletisim@mebajanda.com</strong>.</p>
         <h3>İşlenen veriler ve amaçları</h3>
         <p><strong>Hesap bilgileri (ad soyad, e-posta ve geri döndürülemez biçimde özetlenmiş parola)</strong>, hesabın oluşturulması, giriş ve yönetici onayının yürütülmesi için kullanılır. Oturum, IP ve güvenlik kayıtları hesabı korumak, hatalı girişleri sınırlamak ve kötüye kullanımı önlemek için işlenir. Öğretmenin eklediği sınıf, öğrenci, etkinlik, takvim ve not bilgileri ajanda özelliklerini sunmak; etkinlik ve puan kayıtları ise aylık öğretmen sıralamasını göstermek için saklanır. Öğrenci alanlarına yalnızca hizmet için gerekli bilgileri girin; özel nitelikli veya gereksiz kişisel verileri eklemeyin.</p>
         <h3>Hukuki sebep, toplama yöntemi ve alıcılar</h3>
-        <p>Bilgiler, kayıt ve kullanım formları ile uygulamanın otomatik güvenlik kayıtları üzerinden elektronik ortamda alınır. Hesap ve ajanda hizmeti için sözleşmenin kurulması veya ifası (KVKK m. 5/2-c); güvenlik ve kötüye kullanımı önleme kayıtları için, temel hak ve özgürlüklere zarar vermemek kaydıyla meşru menfaat (m. 5/2-f) hukuki sebebine dayanılır. Veriler uygulamanın barındırılması ve veritabanı hizmeti için Vercel ile PostgreSQL/Prisma altyapı sağlayıcılarına aktarılabilir. Sağlayıcıların veri merkezi konumları Türkiye dışında olabilir; yurt dışı aktarımına ilişkin uygulanabilir tedbirlerin site yönetimince belirlenmesi gerekir. Hızlı analiz girdiğiniz metni uygulama içinde işler; harici AI servisine göndermez.</p>
+        <p>Bilgiler, kayıt ve kullanım formları ile uygulamanın otomatik güvenlik kayıtları üzerinden elektronik ortamda alınır. Hesap ve ajanda hizmeti için sözleşmenin kurulması veya ifası (KVKK m. 5/2-c); güvenlik ve kötüye kullanımı önleme kayıtları için, temel hak ve özgürlüklere zarar vermemek kaydıyla meşru menfaat (m. 5/2-f) hukuki sebebine dayanılır. Veriler uygulamanın barındırılması ve veritabanı hizmeti için Vercel ile PostgreSQL altyapı sağlayıcılarına aktarılabilir. Sağlayıcıların veri merkezi konumları Türkiye dışında olabilir; yurt dışı aktarımında güncel veri güvenliği ve standart sözleşmesel/hukuki koruma tedbirleri uygulanır. Hızlı analiz girdiğiniz metni uygulama içinde işler; harici AI servisine göndermez.</p>
         <h3>Saklama ve haklarınız</h3>
         <p>Veriler, hesap ve hizmet sürdüğü müddetçe; güvenlik kayıtları ise güvenlik ihtiyacı için gerekli süre boyunca tutulur. İşleme sebebi sona erdiğinde ve zorunlu saklama süresi kalmadığında silinir, yok edilir veya anonimleştirilir. KVKK m. 11 kapsamında verilerinizin işlenip işlenmediğini ve aktarıldığı kişileri öğrenme; bilgi isteme; düzeltme, silme veya yok etme ve bu işlemlerin aktarım yapılanlara bildirilmesini talep etme; aleyhinize sonuç doğuran münhasıran otomatik analizlere itiraz etme ve zararın giderilmesini isteme haklarınız bulunur. Başvurular veri sorumlusuna ilgili mevzuattaki usul ve kanallardan iletilir; cevabın yetersiz kalması veya süresinde verilmemesi hâlinde Kurula şikâyet hakkınız saklıdır. Hakların açıklaması için <a href="https://www.kvkk.gov.tr/Icerik/2036/Ilgili-Kisinin-Haklari" target="_blank" rel="noopener noreferrer">KVKK Kurumunun resmî sayfasını</a> inceleyebilirsiniz.</p>
         <p class="privacy-notice-note">Aşağıdaki işaretleme yalnızca aydınlatma metnini okuduğunuzu ve bilgilendirildiğinizi belirtir; tek başına açık rıza değildir.</p>
@@ -925,6 +925,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=mobile-ready-2026-12-05"></script>
+  <script src="/app.js?v=perf-2026-12-07"></script>
 </body>
 </html>

@@ -45,9 +45,67 @@ const state = {
   teacherAgendaRevision: 0,
   teacherAgendaLoaded: false,
   teacherAgendaLoading: false,
+  parentMeetings: null,
+  classesLoaded: false,
+  classesLoadingPromise: null,
+  scheduleLoaded: false,
+  parentMeetingsLoaded: false,
+  eventsLoaded: false,
+  usefulLinksLoaded: false,
+  forumLoaded: false,
+  profileRecordsLoaded: false,
+  friendsLoaded: false,
+  groupsLoaded: false,
+  colleaguesLoaded: false,
+  contactsLoaded: false,
+  myAiContentsLoaded: false,
+  mySuggestionsLoaded: false,
+  notesLoaded: false,
+  leaderboardLoaded: false,
   teacherProfileCalendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   teacherProfileCalendarEvents: [],
 };
+
+function resetSessionState() {
+  [state.moderatorSuggestionPoll, state.teacherColleaguePoll, state.friendRequestPoll, state.messagePoll].forEach((timerId) => {
+    if (timerId) clearInterval(timerId);
+  });
+  state.moderatorSuggestionPoll = null;
+  state.teacherColleaguePoll = null;
+  state.friendRequestPoll = null;
+  state.messagePoll = null;
+  state.user = null;
+  state.classes = [];
+  state.students = [];
+  state.weeklyProgramRows = [];
+  state.events = [];
+  state.usefulLinks = [];
+  state.profileRecords = [];
+  state.notes = [];
+  state.parentMeetings = null;
+  state.teacherAgenda = { programs: [], projects: [], events: [], links: [], files: [] };
+  state.teacherAgendaRevision = 0;
+  state.teacherAgendaLoaded = false;
+  state.teacherAgendaLoading = false;
+  state.classesLoaded = false;
+  state.classesLoadingPromise = null;
+  state.scheduleLoaded = false;
+  state.parentMeetingsLoaded = false;
+  state.eventsLoaded = false;
+  state.usefulLinksLoaded = false;
+  state.forumLoaded = false;
+  state.profileRecordsLoaded = false;
+  state.friendsLoaded = false;
+  state.groupsLoaded = false;
+  state.colleaguesLoaded = false;
+  state.contactsLoaded = false;
+  state.myAiContentsLoaded = false;
+  state.mySuggestionsLoaded = false;
+  state.notesLoaded = false;
+  state.leaderboardLoaded = false;
+  state.friendRequestIds = null;
+  state.messageUnreadCount = null;
+}
 
 const mebCalendarItems = [
   { start: "2026-09-01", end: "2026-09-01", title: "Öğretmen mesleki çalışmaları başlıyor" },
@@ -296,12 +354,8 @@ async function checkAuth() {
       loadTeacherContent(me.id);
       fillProfileForm(me);
       document.getElementById("profile-moderator-badge").classList.toggle("hidden", me.role !== "moderator");
-      loadTeacherProfileRecords();
       loadTeacherFriendRequests();
-      loadTeacherFriends();
       loadTeacherConversations();
-      loadTeacherGroups();
-      loadTeacherColleagues();
       if (!state.teacherColleaguePoll) state.teacherColleaguePoll = setInterval(() => {
         if (!document.getElementById("tab-colleagues")?.classList.contains("hidden")) {
           loadTeacherColleagues(state.selectedTeacherSpecialty);
@@ -310,19 +364,15 @@ async function checkAuth() {
       if (!state.friendRequestPoll) state.friendRequestPoll = setInterval(loadTeacherFriendRequests, 30000);
       if (!state.messagePoll) state.messagePoll = setInterval(loadTeacherConversations, 30000);
       updateLimitBanner();
-      loadClasses();
-      loadSchedule();
-      loadParentMeetings();
       loadEvents();
       loadTeacherAgenda();
-      loadUsefulLinks();
-      loadForumTopics();
       document.querySelector('.tab-btn[data-tab="tab-home"]')?.click();
     }
   } catch (e) {
     localStorage.removeItem("oa_token");
     localStorage.removeItem("oa_csrf");
     state.token = "";
+    resetSessionState();
     showAuthView();
   }
 }
@@ -716,6 +766,7 @@ async function loadTeacherFriends() {
   if (!root || state.user?.role !== "teacher") return;
   try {
     const data = await api("/api/teacher-friends");
+    state.friendsLoaded = true;
     root.innerHTML = data.friends.length ? data.friends.map((teacher) => `<div class="teacher-friend-card">${teacherAvatarMarkup(teacher)}<div class="teacher-friend-copy"><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.specialty || "Öğretmen")}</small></div><div class="teacher-friend-actions"><button class="btn btn-secondary btn-sm" type="button" onclick="openTeacherProfile(${teacher.id})">Profili Aç</button><button class="btn btn-secondary btn-sm" type="button" onclick="openTeacherMessage(${teacher.id})">Mesaj Gönder</button><button class="btn btn-secondary btn-sm" type="button" onclick="toggleTeacherFollow(${teacher.id}, true)">Takibi Bırak</button><button class="btn btn-secondary btn-sm" type="button" onclick="toggleTeacherFriend(${teacher.id},'remove')">Arkadaşlıktan Çıkar</button></div></div>`).join("") : "<p class='text-secondary'>Henüz arkadaş eklemediniz. Ayın Öğretmenleri listesinden arkadaşlık isteği gönderebilirsiniz.</p>";
   } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
 }
@@ -725,6 +776,7 @@ async function loadTeacherGroups() {
   if (!root || state.user?.role !== "teacher") return;
   try {
     const data = await api("/api/teacher-groups");
+    state.groupsLoaded = true;
     const groups = data.groups || [];
     root.innerHTML = groups.length ? groups.map((group) => `<button class="teacher-group-list-item${Number(group.id) === Number(state.selectedTeacherGroupId) ? " is-active" : ""}" type="button" onclick="openTeacherGroup(${group.id})"><strong>${escapeHtml(group.name)}</strong><small>${group.member_count} üye${group.is_owner ? " · Yönetici" : ""}</small></button>`).join("") : "<p class='text-secondary'>Henüz grubunuz yok. Bir grup oluşturun veya başka bir öğretmenden gruba eklemesini isteyin.</p>";
     const selected = groups.find((group) => Number(group.id) === Number(state.selectedTeacherGroupId)) || groups[0];
@@ -747,6 +799,7 @@ async function loadTeacherColleagues(specialty = null) {
     const query = specialty === null ? "" : `?branch=${encodeURIComponent(specialty)}`;
     const data = await api(`/api/teacher-colleagues${query}`);
     if (requestSeq !== state.teacherColleagueRequestSeq) return;
+    state.colleaguesLoaded = true;
     const selected = specialty === null ? data.selected_specialty : specialty;
     state.selectedTeacherSpecialty = selected;
     categories.innerHTML = `<button class="teacher-specialty-button${selected === "__all__" ? " is-active" : ""}" type="button" data-teacher-specialty="__all__">Tüm Branşlar</button>${data.specialties.map((item) => `<button class="teacher-specialty-button${item.toLocaleLowerCase("tr-TR") === String(selected).toLocaleLowerCase("tr-TR") ? " is-active" : ""}" type="button" data-teacher-specialty="${escapeHtml(item)}">${escapeHtml(item)}</button>`).join("")}`;
@@ -909,6 +962,7 @@ async function loadMyAIContents() {
   root.innerHTML = "<p class='text-secondary'>İçerikler yükleniyor…</p>";
   try {
     const data = await api("/api/my-ai-contents");
+    state.myAiContentsLoaded = true;
     root.innerHTML = data.contents.length ? data.contents.map((item) => `<article class="teacher-ai-content-row"><div><h3>${escapeHtml(item.title)}</h3><a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.url)}</a>${item.description ? `<p>${escapeHtml(item.description)}</p>` : ""}</div><div class="ai-content-row-actions"><button class="btn btn-secondary btn-sm" type="button" onclick="editMyAIContent(${item.id})">Düzenle</button><button class="btn btn-danger btn-sm" type="button" onclick="deleteMyAIContent(${item.id})">Sil</button></div></article>`).join("") : "<p class='text-secondary'>Henüz AI içeriği kaydetmediniz.</p>";
   } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
 }
@@ -919,6 +973,7 @@ async function loadContacts() {
   root.innerHTML = "<p class='text-secondary'>Kullanıcılar yükleniyor…</p>";
   try {
     const data = await api("/api/contacts");
+    state.contactsLoaded = true;
     root.innerHTML = data.contacts.length ? data.contacts.map((contact) => `<article class="contact-card"><div><strong>${escapeHtml(contact.name)}</strong><span class="contact-role">${escapeHtml(contact.role_label)}</span></div><a href="mailto:${escapeHtml(contact.email)}">${escapeHtml(contact.email)}</a></article>`).join("") : "<p class='text-secondary'>Listelenecek kullanıcı bulunamadı.</p>";
   } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
 }
@@ -996,6 +1051,7 @@ async function loadTeacherProfileRecords(openCategory = "") {
   if (!root || state.user?.role !== "teacher") return;
   try {
     const data = await api("/api/profile-records");
+    state.profileRecordsLoaded = true;
     state.profileRecords = data.records || [];
     root.innerHTML = Object.entries(teacherProfileRecordModules).map(([category, config]) => {
       const records = state.profileRecords.filter((item) => item.category === category);
@@ -1110,15 +1166,23 @@ function showAuthView() {
 
 function updateLimitBanner() {
   const u = state.user;
-  document.getElementById("token-status").textContent = `${u.tokens_remaining} / ${u.tokens_monthly_limit}`;
-  const usedRatio = (u.tokens_monthly_limit - u.tokens_remaining) / u.tokens_monthly_limit;
+  const limit = Number(u.tokens_monthly_limit) || 0;
+  const remaining = Number(u.tokens_remaining) || 0;
+  document.getElementById("token-status").textContent = `${remaining} / ${limit}`;
+  const usedRatio = limit > 0 ? (limit - remaining) / limit : 0;
   const warn = document.getElementById("token-warning");
-  if (usedRatio >= 0.8) warn.classList.remove("hidden");
-  else warn.classList.add("hidden");
+  if (limit > 0 && usedRatio >= 0.8) {
+    warn.textContent = "Token bakiyenizin %80'inden fazlasını kullandınız.";
+    warn.classList.remove("hidden");
+  } else {
+    warn.textContent = "";
+    warn.classList.add("hidden");
+  }
 }
 
 async function loadLeaderboard() {
   const data = await api("/api/leaderboard");
+  state.leaderboardLoaded = true;
   document.getElementById("leaderboard-month").textContent = "Öğretmenleri keşfet";
   const list = document.getElementById("teacher-leaderboard");
   const storyList = document.getElementById("teacher-story-list");
@@ -1207,27 +1271,28 @@ window.showTeacherEvents = async (teacherId, forceOpen = false) => {
 document.getElementById("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    if (!state.humanToken) {
-      const humanCheck = document.getElementById("login-human-check");
-      const answer = document.getElementById("login-captcha-answer");
-      if (!humanCheck.checked || !answer.value.trim()) throw new Error("Lütfen robot olmadığınızı doğrulayın.");
-      const verification = await api("/api/captcha/verify", "POST", {
-        human_confirmed: true,
-        captcha_id: state.loginCaptchaId,
-        captcha_answer: answer.value,
-      });
-      state.humanToken = verification.human_token;
-      localStorage.setItem("oa_human_token", state.humanToken);
-      syncHumanVerificationUi();
-    }
-    const res = await api("/api/login", "POST", {
+    const payload = {
       email: document.getElementById("login-email").value,
       password: document.getElementById("login-password").value,
       admin_portal: state.isAdminPortal,
       moderator_portal: state.isModeratorPortal,
       human_confirmed: true,
-      human_token: state.humanToken,
-    });
+    };
+    if (state.humanToken) {
+      payload.human_token = state.humanToken;
+    } else {
+      const humanCheck = document.getElementById("login-human-check");
+      const answer = document.getElementById("login-captcha-answer");
+      if (!humanCheck.checked || !answer.value.trim()) throw new Error("Lütfen robot olmadığınızı doğrulayın.");
+      payload.captcha_id = state.loginCaptchaId;
+      payload.captcha_answer = answer.value;
+    }
+    const res = await api("/api/login", "POST", payload);
+    if (res.human_token) {
+      state.humanToken = res.human_token;
+      localStorage.setItem("oa_human_token", state.humanToken);
+      syncHumanVerificationUi();
+    }
     state.token = res.token;
     state.csrf = res.csrf_token;
     localStorage.setItem("oa_token", res.token);
@@ -1332,6 +1397,7 @@ document.getElementById("nav-logout-btn").addEventListener("click", async () => 
   localStorage.removeItem("oa_token");
   localStorage.removeItem("oa_csrf");
   state.token = "";
+  resetSessionState();
   showAuthView();
 });
 
@@ -1388,22 +1454,48 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.classList.remove("btn-secondary");
     btn.classList.add("btn-primary");
     document.querySelectorAll(".tab-panel").forEach((p) => p.classList.add("hidden"));
-    document.getElementById(btn.dataset.tab).classList.remove("hidden");
-    if (btn.dataset.tab === "tab-classes") switchClassesView("overview");
-    if (btn.dataset.tab === "tab-forum") showForumSection("community");
-    if (btn.dataset.tab === "tab-colleagues") loadTeacherColleagues(state.selectedTeacherSpecialty);
-    if (btn.dataset.tab === "tab-groups") loadTeacherGroups();
-    if (btn.dataset.tab === "tab-profile") loadTeacherProfileRecords();
-    if (btn.dataset.tab === "tab-notes") { loadNotes(); loadTeacherAgenda(); }
-    if (btn.dataset.tab === "tab-contacts") loadContacts();
-    if (btn.dataset.tab === "tab-ai-contents") loadMyAIContents();
-    if (btn.dataset.tab === "tab-suggestions") loadMySuggestions();
-    if (btn.dataset.tab === "tab-home") {
-      loadLeaderboard();
+    const tabId = btn.dataset.tab;
+    document.getElementById(tabId).classList.remove("hidden");
+    if (tabId === "tab-classes") {
+      switchClassesView("overview");
+      ensureClassesLoaded();
+      if (!state.scheduleLoaded) loadSchedule();
+    }
+    if (tabId === "tab-schedule") {
+      ensureClassesLoaded();
+      if (!state.scheduleLoaded) loadSchedule();
+    }
+    if (tabId === "tab-meetings") {
+      ensureClassesLoaded().then(() => {
+        if (!state.parentMeetingsLoaded) loadParentMeetings();
+      });
+    }
+    if (tabId === "tab-events") {
+      ensureClassesLoaded();
+      if (!state.eventsLoaded) loadEvents();
+    }
+    if (tabId === "tab-forum") {
+      showForumSection("community");
+      if (!state.forumLoaded) loadForumTopics();
+    }
+    if (tabId === "tab-colleagues" && !state.colleaguesLoaded) loadTeacherColleagues(state.selectedTeacherSpecialty);
+    if (tabId === "tab-groups" && !state.groupsLoaded) loadTeacherGroups();
+    if (tabId === "tab-friends" && !state.friendsLoaded) loadTeacherFriends();
+    if (tabId === "tab-links" && !state.usefulLinksLoaded) loadUsefulLinks();
+    if (tabId === "tab-profile" && !state.profileRecordsLoaded) loadTeacherProfileRecords();
+    if (tabId === "tab-notes") {
+      if (!state.notesLoaded) loadNotes();
+      loadTeacherAgenda();
+    }
+    if (tabId === "tab-contacts" && !state.contactsLoaded) loadContacts();
+    if (tabId === "tab-ai-contents" && !state.myAiContentsLoaded) loadMyAIContents();
+    if (tabId === "tab-suggestions" && !state.mySuggestionsLoaded) loadMySuggestions();
+    if (tabId === "tab-home") {
+      if (!state.leaderboardLoaded) loadLeaderboard();
       renderUpcomingEventTicker();
     }
-    if (btn.dataset.tab === "tab-agenda") loadTeacherAgenda();
-    syncMobileNav(btn.dataset.tab);
+    if (tabId === "tab-agenda") loadTeacherAgenda();
+    syncMobileNav(tabId);
     closeMobileMore();
   });
 });
@@ -1423,10 +1515,21 @@ window.addEventListener("afterprint", () => {
 });
 
 // Classes & Students
+async function ensureClassesLoaded() {
+  if (state.classesLoaded) return;
+  if (!state.classesLoadingPromise) {
+    state.classesLoadingPromise = loadClasses().finally(() => {
+      state.classesLoadingPromise = null;
+    });
+  }
+  await state.classesLoadingPromise;
+}
+
 async function loadClasses() {
   const data = await api("/api/classes");
   state.classes = data.classes;
   state.students = data.students;
+  state.classesLoaded = true;
   renderClassesOverview();
   if (state.parentMeetings) renderParentMeetings();
 
@@ -1787,6 +1890,7 @@ async function loadParentMeetings() {
   try {
     const data = await api("/api/parent-meetings");
     state.parentMeetings = data.meetings;
+    state.parentMeetingsLoaded = true;
     warning.classList.add("hidden");
     renderParentMeetings();
   } catch (error) {
@@ -2561,6 +2665,7 @@ async function loadSchedule() {
   try {
     const data = await api("/api/weekly-program");
     state.weeklyProgramRows = data.rows || [];
+    state.scheduleLoaded = true;
     scheduleProfile = data.profile || scheduleProfile;
     document.getElementById("schedule-academic-year").value = data.academic_year || "2026–2027";
     renderSchedule(data.rows || []);
@@ -2706,6 +2811,7 @@ function updateEventCountdowns() {
 async function loadEvents() {
   const data = await api("/api/events");
   state.events = data.events;
+  state.eventsLoaded = true;
   renderNotesCalendar();
   renderReminderBanner(data.events);
   renderUpcomingEventTicker();
@@ -3142,6 +3248,7 @@ document.getElementById("event-form").addEventListener("submit", async (e) => {
 async function loadNotes() {
   const data = await api("/api/notes");
   state.notes = data.notes;
+  state.notesLoaded = true;
   renderNotesCalendar();
   const list = document.getElementById("notes-list");
   if (!data.notes.length) {
@@ -3278,6 +3385,7 @@ document.getElementById("note-form").addEventListener("submit", async (e) => {
 async function loadUsefulLinks() {
   const data = await api("/api/links");
   state.usefulLinks = data.links;
+  state.usefulLinksLoaded = true;
   const list = document.getElementById("useful-links-list");
   list.innerHTML = state.usefulLinks.map((link) => `
     <article class="card useful-link-item">
@@ -3561,6 +3669,7 @@ async function loadMySuggestions() {
   root.innerHTML = "<p class='text-secondary'>Mesajlar yükleniyor…</p>";
   try {
     const data = await api("/api/suggestions");
+    state.mySuggestionsLoaded = true;
     root.innerHTML = data.messages.length ? data.messages.map((item) => `<article class="suggestion-message-card"><div class="suggestion-message-heading"><span class="suggestion-type-badge">${escapeHtml(item.category)}</span><strong>${escapeHtml(item.subject)}</strong><span class="suggestion-status">${item.status === "new" ? "İletildi" : "Okundu"}</span></div><p>${escapeHtml(item.message).replace(/\n/g, "<br>")}</p><small>${escapeHtml(formatForumDate(item.created_at))}</small></article>`).join("") : "<p class='text-secondary'>Henüz mesaj göndermediniz.</p>";
   } catch (error) { root.innerHTML = `<p class="text-secondary">${escapeHtml(error.message)}</p>`; }
 }
@@ -3739,6 +3848,7 @@ async function loadForumTopics() {
     if (activeForumTag) params.set("tag", activeForumTag);
     const qs = params.toString() ? `?${params.toString()}` : "";
     const data = await api(`/api/forum/topics${qs}`);
+    state.forumLoaded = true;
     const topics = data.topics || [];
     const el = document.getElementById("forum-topics-list");
     if (!el) return;

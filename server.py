@@ -7,6 +7,8 @@ import json
 import base64
 import time
 import re
+import queue
+import threading
 import smtplib
 import ssl
 from email.message import EmailMessage
@@ -128,13 +130,39 @@ def send_password_reset_email(recipient, reset_url=None):
             smtp.send_message(message)
 
 
+_CONN_POOL = queue.LifoQueue(maxsize=8)
+_MEM_RATE_LIMITS = {}
+_MEM_RATE_LOCK = threading.Lock()
+SCHEMA_VERSION = "schema-v2026-12-07-perf"
+
+
+def _open_raw_db():
+    return psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=10)
+
+
 class PGConn:
-    def __init__(self, conn):
+    def __init__(self, conn, pooled=False):
         self._conn = conn
+        self._pooled = pooled
+        self._closed = False
+        self._used = False
 
     def execute(self, sql, params=None):
         pg_sql = sql.replace("?", "%s")
-        return self._conn.execute(pg_sql, params or ())
+        args = params or ()
+        if not self._used and self._pooled:
+            self._used = True
+            try:
+                return self._conn.execute(pg_sql, args)
+            except (psycopg.OperationalError, psycopg.InterfaceError):
+                try:
+                    self._conn.close()
+                except Exception:
+                    pass
+                self._conn = _open_raw_db()
+                return self._conn.execute(pg_sql, args)
+        self._used = True
+        return self._conn.execute(pg_sql, args)
 
     def commit(self):
         self._conn.commit()
@@ -143,12 +171,50 @@ class PGConn:
         self._conn.rollback()
 
     def close(self):
-        self._conn.close()
+        if self._closed:
+            return
+        self._closed = True
+        conn = self._conn
+        if conn is None:
+            return
+        if not self._pooled:
+            conn.close()
+            return
+        try:
+            if conn.closed or getattr(conn, "broken", False):
+                conn.close()
+                return
+            conn.rollback()
+            _CONN_POOL.put_nowait((conn, time.monotonic()))
+        except Exception:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 
 def get_db():
-    conn = psycopg.connect(DATABASE_URL, row_factory=dict_row)
-    return PGConn(conn)
+    now = time.monotonic()
+    while True:
+        try:
+            conn, last_used = _CONN_POOL.get_nowait()
+        except queue.Empty:
+            break
+        try:
+            if conn.closed or getattr(conn, "broken", False):
+                conn.close()
+                continue
+            conn.rollback()
+            if now - last_used > 20:
+                conn.execute("SELECT 1").fetchone()
+                conn.rollback()
+            return PGConn(conn, pooled=True)
+        except Exception:
+            try:
+                conn.close()
+            except Exception:
+                pass
+    return PGConn(_open_raw_db(), pooled=True)
 
 
 def _seed_forum_content(conn):
@@ -266,12 +332,7 @@ def _seed_forum_content(conn):
     conn.commit()
 
 
-def init_db(seed_admin=True):
-    conn = get_db()
-    # Vercel may start several function instances at once; serialize schema
-    # changes so first-request DDL cannot deadlock with normal reads.
-    schema_lock_id = 731904628551
-    conn.execute("SELECT pg_advisory_lock(?)", (schema_lock_id,))
+def _apply_schema(conn, seed_admin=True):
     ddl_statements = [
         """CREATE TABLE IF NOT EXISTS users (
             id SERIAL PRIMARY KEY,
@@ -594,6 +655,25 @@ def init_db(seed_admin=True):
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_image TEXT NOT NULL DEFAULT ''")
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_username_ci_unique ON users (lower(username)) WHERE username IS NOT NULL AND username <> ''")
 
+    perf_indexes = [
+        "CREATE INDEX IF NOT EXISTS users_email_lower_idx ON users (lower(email))",
+        "CREATE INDEX IF NOT EXISTS users_role_status_idx ON users (role, status)",
+        "CREATE INDEX IF NOT EXISTS classes_teacher_idx ON classes (teacher_id, id DESC)",
+        "CREATE INDEX IF NOT EXISTS students_teacher_idx ON students (teacher_id, name)",
+        "CREATE INDEX IF NOT EXISTS weekly_program_rows_teacher_idx ON weekly_program_rows (teacher_id, sort_order, id)",
+        "CREATE INDEX IF NOT EXISTS parent_meeting_notes_teacher_idx ON parent_meeting_notes (teacher_id, meeting_at DESC, id DESC)",
+        "CREATE INDEX IF NOT EXISTS events_teacher_idx ON events (teacher_id, event_date)",
+        "CREATE INDEX IF NOT EXISTS calendar_notes_teacher_idx ON calendar_notes (teacher_id)",
+        "CREATE INDEX IF NOT EXISTS user_links_teacher_idx ON user_links (teacher_id)",
+        "CREATE INDEX IF NOT EXISTS forum_replies_topic_idx ON forum_replies (topic_id, id)",
+        "CREATE INDEX IF NOT EXISTS forum_topics_teacher_idx ON forum_topics (teacher_id)",
+        "CREATE INDEX IF NOT EXISTS forum_topics_category_idx ON forum_topics (category, id DESC)",
+        "CREATE INDEX IF NOT EXISTS direct_messages_recipient_idx ON direct_messages (recipient_id, id DESC)",
+        "CREATE INDEX IF NOT EXISTS teacher_friendships_recipient_idx ON teacher_friendships (recipient_id, status)",
+    ]
+    for idx_stmt in perf_indexes:
+        conn.execute(idx_stmt)
+
     token_migration = conn.execute(
         "INSERT INTO app_migrations (name, applied_at) VALUES (?, ?) ON CONFLICT (name) DO NOTHING RETURNING name",
         ("teacher-token-grant-1000", datetime.now().isoformat()),
@@ -620,9 +700,50 @@ def init_db(seed_admin=True):
                    VALUES (?, ?, ?, 'admin', 'approved', 1, 999999, 999999, ?, 0, 999, ?, ?)""",
                 ("Sistem Yöneticisi", "admin@ogretmenajandasi.local", hash_password("Admin123!"), cur_month, cur_date, now_str),
             )
-    conn.execute("SELECT pg_advisory_unlock(?)", (schema_lock_id,))
+    conn.execute(
+        "INSERT INTO app_migrations (name, applied_at) VALUES (?, ?) ON CONFLICT (name) DO NOTHING",
+        (SCHEMA_VERSION, datetime.now().isoformat()),
+    )
     conn.commit()
-    conn.close()
+
+
+def init_db(seed_admin=True):
+    conn = get_db()
+    if not seed_admin:
+        try:
+            ready = conn.execute(
+                "SELECT 1 FROM app_migrations WHERE name = ?",
+                (SCHEMA_VERSION,),
+            ).fetchone()
+            if ready:
+                conn.close()
+                return
+        except Exception:
+            conn.rollback()
+
+    # Vercel may start several function instances at once; serialize schema
+    # changes so first-request DDL cannot deadlock with normal reads.
+    schema_lock_id = 731904628551
+    conn.execute("SELECT pg_advisory_lock(?)", (schema_lock_id,))
+    try:
+        if not seed_admin:
+            try:
+                ready = conn.execute(
+                    "SELECT 1 FROM app_migrations WHERE name = ?",
+                    (SCHEMA_VERSION,),
+                ).fetchone()
+                if ready:
+                    return
+            except Exception:
+                conn.rollback()
+        _apply_schema(conn, seed_admin=seed_admin)
+    finally:
+        try:
+            conn.execute("SELECT pg_advisory_unlock(?)", (schema_lock_id,))
+            conn.commit()
+        except Exception:
+            pass
+        conn.close()
 
 
 def log_audit(user_id, actor_email, action, details, ip):
@@ -816,10 +937,20 @@ class AppHandler(BaseHTTPRequestHandler):
         if not urlparse(self.path).path.startswith("/api/"):
             return True
         ip = self.client_address[0]
-        now = time.time()
+        now = time.monotonic()
         ip_hash = hashlib.sha256(ip.encode("utf-8")).hexdigest()
-        rate = increment_rate_limit(f"request:{ip_hash}", now, 60)
-        if rate["attempt_count"] > 120:
+        with _MEM_RATE_LOCK:
+            if len(_MEM_RATE_LIMITS) > 2000:
+                expired = [k for k, (start, _) in _MEM_RATE_LIMITS.items() if now - start >= 60]
+                for k in expired:
+                    del _MEM_RATE_LIMITS[k]
+            win_start, count = _MEM_RATE_LIMITS.get(ip_hash, (now, 0))
+            if now - win_start >= 60:
+                win_start, count = now, 1
+            else:
+                count += 1
+            _MEM_RATE_LIMITS[ip_hash] = (win_start, count)
+        if count > 120:
             self.send_json(429, {"error": "Çok fazla istek gönderdiniz. Lütfen bir dakika bekleyin."})
             return False
         return True
@@ -837,20 +968,24 @@ class AppHandler(BaseHTTPRequestHandler):
         if not token:
             return None
         conn = get_db()
-        row = conn.execute("SELECT * FROM sessions WHERE token = ?", (token,)).fetchone()
-        if not row:
+        try:
+            row = conn.execute("SELECT * FROM sessions WHERE token = ?", (token,)).fetchone()
+            if not row:
+                return None
+            now = time.time()
+            if now > row["expires_at"]:
+                conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+                conn.commit()
+                return None
+            # Refresh sliding expiration at most every 2 minutes to avoid
+            # row-lock contention across parallel API reads.
+            if row["expires_at"] - now < SESSION_TIMEOUT_SEC - 120:
+                new_exp = now + SESSION_TIMEOUT_SEC
+                conn.execute("UPDATE sessions SET expires_at = ? WHERE token = ?", (new_exp, token))
+                conn.commit()
+            return dict(row)
+        finally:
             conn.close()
-            return None
-        if time.time() > row["expires_at"]:
-            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
-            conn.commit()
-            conn.close()
-            return None
-        new_exp = time.time() + SESSION_TIMEOUT_SEC
-        conn.execute("UPDATE sessions SET expires_at = ? WHERE token = ?", (new_exp, token))
-        conn.commit()
-        conn.close()
-        return dict(row)
 
     def verify_csrf(self, sess):
         csrf = self.headers.get("X-CSRF-Token", "")
@@ -1879,43 +2014,58 @@ class AppHandler(BaseHTTPRequestHandler):
             human_token = str(data.get("human_token") or "")
             if data.get("human_confirmed") is not True:
                 return self.send_json(400, {"error": "Önce insan doğrulamasını tamamlayın."})
-            if human_token:
-                token_hash = hashlib.sha256(human_token.encode("utf-8")).hexdigest()
-                verification_conn = get_db()
-                verified = verification_conn.execute(
-                    "SELECT 1 FROM human_verifications WHERE token_hash = ? AND expires_at > ?",
-                    (token_hash, time.time()),
-                ).fetchone()
-                verification_conn.close()
-                if not verified:
-                    return self.send_json(400, {"error": "İnsan doğrulaması süresi dolmuş. Lütfen tekrar doğrulayın."})
-            else:
-                captcha_id = str(data.get("captcha_id") or "")
-                captcha_answer = str(data.get("captcha_answer") or "").strip()
-                if not captcha_id or not captcha_answer:
-                    return self.send_json(400, {"error": "Önce insan doğrulamasını tamamlayın."})
-                expected_hash = hashlib.sha256(f"{captcha_id}:{captcha_answer}".encode("utf-8")).hexdigest()
-                captcha_conn = get_db()
-                valid_captcha = captcha_conn.execute(
-                    "DELETE FROM login_captchas WHERE challenge_id = ? AND answer_hash = ? AND expires_at > ? RETURNING challenge_id",
-                    (captcha_id, expected_hash, time.time()),
-                ).fetchone()
-                captcha_conn.commit()
-                captcha_conn.close()
-                if not valid_captcha:
-                    return self.send_json(400, {"error": "İnsan doğrulaması yanlış veya süresi dolmuş. Soruyu yenileyip tekrar deneyin."})
 
+            now = time.time()
             lock_key = hashlib.sha256(f"{ip}:{email}".encode("utf-8")).hexdigest()
             login_bucket = f"login:{lock_key}"
-            if time.time() < login_locked_until(login_bucket):
-                return self.send_json(429, {"error": "Çok fazla hatalı deneme. Hesap geçici olarak kilitlendi."})
+            issued_human_token = ""
 
             conn = get_db()
-            user = conn.execute(
-                "SELECT * FROM users WHERE lower(email) = ?",
-                (email,),
-            ).fetchone()
-            conn.close()
+            try:
+                if human_token:
+                    token_hash = hashlib.sha256(human_token.encode("utf-8")).hexdigest()
+                    verified = conn.execute(
+                        "SELECT 1 FROM human_verifications WHERE token_hash = ? AND expires_at > ?",
+                        (token_hash, now),
+                    ).fetchone()
+                    if not verified:
+                        return self.send_json(400, {"error": "İnsan doğrulaması süresi dolmuş. Lütfen tekrar doğrulayın."})
+                else:
+                    captcha_id = str(data.get("captcha_id") or "")
+                    captcha_answer = str(data.get("captcha_answer") or "").strip()
+                    if not captcha_id or not captcha_answer:
+                        return self.send_json(400, {"error": "Önce insan doğrulamasını tamamlayın."})
+                    expected_hash = hashlib.sha256(f"{captcha_id}:{captcha_answer}".encode("utf-8")).hexdigest()
+                    valid_captcha = conn.execute(
+                        "DELETE FROM login_captchas WHERE challenge_id = ? AND answer_hash = ? AND expires_at > ? RETURNING challenge_id",
+                        (captcha_id, expected_hash, now),
+                    ).fetchone()
+                    if not valid_captcha:
+                        conn.commit()
+                        return self.send_json(400, {"error": "İnsan doğrulaması yanlış veya süresi dolmuş. Soruyu yenileyip tekrar deneyin."})
+                    issued_human_token = secrets.token_urlsafe(32)
+                    issued_hash = hashlib.sha256(issued_human_token.encode("utf-8")).hexdigest()
+                    conn.execute("DELETE FROM human_verifications WHERE expires_at <= ?", (now,))
+                    conn.execute(
+                        "INSERT INTO human_verifications (token_hash, expires_at) VALUES (?, ?)",
+                        (issued_hash, now + 10 * 365 * 24 * 60 * 60),
+                    )
+
+                lock_row = conn.execute(
+                    "SELECT blocked_until FROM api_rate_limits WHERE bucket_key = ?",
+                    (login_bucket,),
+                ).fetchone()
+                if lock_row and now < lock_row["blocked_until"]:
+                    conn.commit()
+                    return self.send_json(429, {"error": "Çok fazla hatalı deneme. Hesap geçici olarak kilitlendi."})
+
+                user = conn.execute(
+                    "SELECT * FROM users WHERE lower(email) = ?",
+                    (email,),
+                ).fetchone()
+                conn.commit()
+            finally:
+                conn.close()
 
             if not user or not verify_password(password, user["password_hash"]):
                 increment_rate_limit(login_bucket, time.time(), 300, lock_after=5, lock_seconds=300)
@@ -1931,22 +2081,29 @@ class AppHandler(BaseHTTPRequestHandler):
             if user["role"] not in ("admin", "moderator") and user["status"] not in ("approved", "pending"):
                 return self.send_json(403, {"error": f"Hesap durumunuz: {user['status']}. Yönetici onayı olmadan giriş yapılamaz."})
 
-            clear_login_limit(login_bucket)
-
             token = secrets.token_hex(24)
             csrf = secrets.token_hex(16)
             session_conn = get_db()
-            session_conn.execute(
-                """INSERT INTO sessions
-                   (token, user_id, role, email, name, csrf_token, expires_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (token, user["id"], user["role"], user["email"], user["name"], csrf,
-                 time.time() + SESSION_TIMEOUT_SEC),
-            )
-            session_conn.commit()
-            session_conn.close()
-            log_audit(user["id"], email, "LOGIN_SUCCESS", f"Rol: {user['role']}", ip)
-            return self.send_json(200, {"token": token, "csrf_token": csrf, "role": user["role"]})
+            try:
+                session_conn.execute("DELETE FROM api_rate_limits WHERE bucket_key = ?", (login_bucket,))
+                session_conn.execute(
+                    """INSERT INTO sessions
+                       (token, user_id, role, email, name, csrf_token, expires_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (token, user["id"], user["role"], user["email"], user["name"], csrf,
+                     time.time() + SESSION_TIMEOUT_SEC),
+                )
+                session_conn.execute(
+                    "INSERT INTO audit_logs (user_id, actor_email, action, details, ip_address, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (user["id"], email, "LOGIN_SUCCESS", f"Rol: {user['role']}", ip, datetime.now().isoformat()),
+                )
+                session_conn.commit()
+            finally:
+                session_conn.close()
+            payload = {"token": token, "csrf_token": csrf, "role": user["role"]}
+            if issued_human_token:
+                payload["human_token"] = issued_human_token
+            return self.send_json(200, payload)
 
         if path == "/api/logout":
             auth = self.headers.get("Authorization", "").replace("Bearer ", "").strip()
