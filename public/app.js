@@ -2847,6 +2847,8 @@ document.getElementById("nav-user-name")?.addEventListener("click", () => {
   closeMobileMore();
   const profileDialog = document.getElementById("teacher-profile-dialog");
   if (profileDialog?.open) profileDialog.close();
+  const upcomingDialog = document.getElementById("upcoming-events-dialog");
+  if (upcomingDialog?.open) upcomingDialog.close();
   if (state.user.role === "teacher") {
     document.querySelector('.tab-btn[data-tab="tab-home"]')?.click();
   }
@@ -4209,7 +4211,9 @@ function eventTimestamp(date) {
 
 function renderUpcomingEventTicker() {
   const track = document.getElementById("event-countdown-track");
-  if (!track) return;
+  const modalList = document.getElementById("upcoming-events-modal-list");
+  const mobileBadge = document.getElementById("mobile-upcoming-badge");
+  const homeCount = document.getElementById("home-upcoming-mobile-count");
 
   const entries = [
     ...publicEvents2027.map((event) => ({ ...event, type: "public" })),
@@ -4228,13 +4232,27 @@ function renderUpcomingEventTicker() {
     .filter((event) => Number.isFinite(event.timestamp) && event.date >= new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()))
     .sort((a, b) => a.timestamp - b.timestamp);
 
-  if (!entries.length) {
-    track.classList.add("is-empty");
-    track.innerHTML = '<div class="event-countdown-item">Yaklaşan etkinlik bulunmuyor.</div>';
+  const count = entries.length;
+  if (mobileBadge) {
+    mobileBadge.textContent = count > 99 ? "99+" : String(count);
+    mobileBadge.classList.toggle("hidden", count === 0);
+  }
+  if (homeCount) {
+    homeCount.textContent = String(count);
+    homeCount.classList.toggle("hidden", count === 0);
+  }
+
+  if (!count) {
+    if (track) {
+      track.classList.add("is-empty");
+      track.innerHTML = '<div class="event-countdown-item">Yaklaşan etkinlik bulunmuyor.</div>';
+    }
+    if (modalList) {
+      modalList.innerHTML = '<div class="event-countdown-item">Yaklaşan etkinlik bulunmuyor.</div>';
+    }
     return;
   }
 
-  track.classList.remove("is-empty");
   const items = entries.map((event) => {
     const eventDate = new Date(event.timestamp).toLocaleDateString("tr-TR", {
       timeZone: "Europe/Istanbul",
@@ -4252,22 +4270,50 @@ function renderUpcomingEventTicker() {
       <span class="event-countdown-time" data-event-target="${event.timestamp}" data-event-date="${escapeHtml(event.date)}"></span>
     </div>`;
   }).join("");
-  track.innerHTML = `<div class="event-countdown-sequence">${items}</div>`;
-  track.classList.remove("is-scrolling");
-  const viewport = track.closest(".event-countdown-viewport");
-  if (viewport && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    requestAnimationFrame(() => {
-      if (!viewport.isConnected || viewport.clientHeight === 0) return;
-      const sequence = track.querySelector(".event-countdown-sequence");
-      if (!sequence || sequence.scrollHeight <= viewport.clientHeight + 8) return;
-      const duration = Math.max(24, Math.min(75, Math.round(sequence.scrollHeight / 12)));
-      track.style.setProperty("--event-countdown-duration", `${duration}s`);
-      track.insertAdjacentHTML("beforeend", `<div class="event-countdown-sequence" aria-hidden="true">${items}</div>`);
-      track.classList.add("is-scrolling");
-    });
+
+  if (modalList) {
+    modalList.innerHTML = items;
+  }
+
+  if (track) {
+    track.classList.remove("is-empty");
+    track.innerHTML = `<div class="event-countdown-sequence">${items}</div>`;
+    track.classList.remove("is-scrolling");
+    const viewport = track.closest(".event-countdown-viewport");
+    if (viewport && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      requestAnimationFrame(() => {
+        if (!viewport.isConnected || viewport.clientHeight === 0) return;
+        const sequence = track.querySelector(".event-countdown-sequence");
+        if (!sequence || sequence.scrollHeight <= viewport.clientHeight + 8) return;
+        const duration = Math.max(24, Math.min(75, Math.round(sequence.scrollHeight / 12)));
+        track.style.setProperty("--event-countdown-duration", `${duration}s`);
+        track.insertAdjacentHTML("beforeend", `<div class="event-countdown-sequence" aria-hidden="true">${items}</div>`);
+        track.classList.add("is-scrolling");
+      });
+    }
   }
   updateEventCountdowns();
 }
+
+window.openUpcomingEventsDialog = () => {
+  closeMobileMore();
+  renderUpcomingEventTicker();
+  const dialog = document.getElementById("upcoming-events-dialog");
+  if (dialog && !dialog.open) dialog.showModal();
+};
+
+document.getElementById("upcoming-events-close")?.addEventListener("click", () => {
+  document.getElementById("upcoming-events-dialog")?.close();
+});
+
+document.getElementById("upcoming-events-dialog")?.addEventListener("click", (event) => {
+  if (event.target === event.currentTarget) event.currentTarget.close();
+});
+
+document.getElementById("upcoming-events-go-calendar")?.addEventListener("click", () => {
+  document.getElementById("upcoming-events-dialog")?.close();
+  document.querySelector('.tab-btn[data-tab="tab-notes"]')?.click();
+});
 
 function updateEventCountdowns() {
   const now = Date.now();

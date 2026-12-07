@@ -24,9 +24,9 @@
   <link rel="icon" type="image/svg+xml" href="/brand/mebajanda-favicon.svg">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=compact-side-2026-12-08">
+  <link rel="stylesheet" href="/styles.css?v=mobile-upcoming-2026-12-08">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.1/dist/css/tabler.min.css">
-  <link rel="stylesheet" href="/css/tabler-app.css?v=compact-side-2026-12-08">
+  <link rel="stylesheet" href="/css/tabler-app.css?v=mobile-upcoming-2026-12-08">
 </head>
 <body>
   <div id="intro-video-backdrop" class="intro-video-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="intro-video-title">
@@ -204,6 +204,7 @@
                 <button class="btn btn-secondary tab-btn" data-tab="tab-friends" type="button"><svg class="action-icon" aria-hidden="true"><use href="/icons.svg?v=menu-colors-2026-12-08#heart"></use></svg><span>Arkadaşlarım</span></button>
                 <button class="btn btn-secondary tab-btn" data-tab="tab-groups" type="button"><svg class="action-icon" aria-hidden="true"><use href="/icons.svg?v=menu-colors-2026-12-08#users"></use></svg><span>Gruplarım</span></button>
                 <button class="btn btn-secondary tab-btn" data-tab="tab-messages" type="button"><svg class="action-icon" aria-hidden="true"><use href="/icons.svg?v=menu-colors-2026-12-08#messages-square"></use></svg><span>Mesajlar</span> <span id="home-message-badge" class="message-count-badge hidden">0</span></button>
+                <button id="home-upcoming-mobile-btn" class="btn btn-secondary home-upcoming-mobile-btn" type="button" onclick="openUpcomingEventsDialog()"><svg class="action-icon" aria-hidden="true"><use href="/icons.svg?v=menu-colors-2026-12-08#star"></use></svg><span>Yaklaşanlar</span> <span id="home-upcoming-mobile-count" class="message-count-badge hidden">0</span></button>
               </div>
             </div>
             <section class="card-white teacher-home-stories" aria-label="Öğretmenler">
@@ -917,6 +918,7 @@
       <nav class="mobile-tabbar" aria-label="Mobil uygulama menüsü">
         <button class="mobile-tab" type="button" data-mobile-tab="tab-home"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg?v=menu-colors-2026-12-08#home"></use></svg>Ana sayfa</button>
         <button class="mobile-tab" type="button" data-mobile-tab="tab-notes"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg?v=menu-colors-2026-12-08#calendar-check"></use></svg>Takvim</button>
+        <button id="mobile-upcoming-btn" class="mobile-tab mobile-upcoming-tab" type="button" onclick="openUpcomingEventsDialog()"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg?v=menu-colors-2026-12-08#star"></use></svg>Yaklaşanlar<span id="mobile-upcoming-badge" class="mobile-upcoming-badge hidden">0</span></button>
         <button id="mobile-more-btn" class="mobile-tab" type="button" aria-expanded="false" aria-controls="mobile-more-sheet"><svg class="nav-icon" aria-hidden="true"><use href="/icons.svg?v=menu-colors-2026-12-08#menu"></use></svg>Diğer</button>
       </nav>
       <div id="mobile-more-sheet" class="mobile-more-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="mobile-more-title">
@@ -1016,6 +1018,23 @@
     <div id="teacher-profile-content"></div>
   </dialog>
 
+  <dialog id="upcoming-events-dialog" class="teacher-profile-dialog upcoming-events-dialog" aria-labelledby="upcoming-events-dialog-title">
+    <div class="teacher-profile-dialog-header">
+      <div>
+        <h2 id="upcoming-events-dialog-title">Yaklaşanlar</h2>
+        <p class="text-secondary" style="margin:2px 0 0;font-size:12px;">Takvim, Ajandam ve resmî eğitim tarihleri</p>
+      </div>
+      <div class="upcoming-events-dialog-head-actions">
+        <button id="upcoming-events-go-calendar" class="btn btn-secondary btn-sm" type="button">Takvimi aç →</button>
+        <button id="upcoming-events-close" type="button" class="btn btn-secondary" aria-label="Yaklaşanları kapat">×</button>
+      </div>
+    </div>
+    <div id="upcoming-events-modal-list" class="upcoming-events-modal-list">
+      <p class="text-secondary">Yaklaşan etkinlik bulunmuyor.</p>
+    </div>
+    <p class="event-countdown-source" style="margin-top:10px;">Resmî tarihler: <a href="https://www.meb.gov.tr/2026-2027-egitim-ogretim-yili-takvimi-aciklandi/haber/41057/tr" target="_blank" rel="noopener noreferrer">MEB</a> · <a href="https://tubitak.gov.tr/tr/duyuru/2204-lise-ogrencileri-arastirma-projeleri-yarismasi-ve-2204-b-ortaokul-ogrencileri-arastirma-projeleri-yarismasi-2027-yili-cagrilari-yayinlandi" target="_blank" rel="noopener noreferrer">TÜBİTAK</a></p>
+  </dialog>
+
   <!-- KVKK Notice Confirmation -->
   <div id="consent-backdrop" class="consent-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="consent-title">
     <div class="consent-modal">
@@ -1040,6 +1059,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=compact-side-2026-12-08"></script>
+  <script src="/app.js?v=mobile-upcoming-2026-12-08"></script>
 </body>
 </html>

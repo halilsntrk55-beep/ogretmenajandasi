@@ -2482,3 +2482,72 @@ button.nav-user-name:focus-visible {
 .teacher-home-side .event-countdown-viewport {
   max-height: 245px !important;
 }
+
+/* Mobile quick Yaklaşanlar button, 4-tab mobile bottom bar & dialog */
+.home-upcoming-mobile-btn {
+  border-color: #fde68a !important;
+  background: linear-gradient(135deg, #fffbeb, #fef3c7) !important;
+  color: #b45309 !important;
+}
+.home-upcoming-mobile-btn .message-count-badge {
+  background: #d97706 !important;
+  color: #fff !important;
+}
+@media (min-width: 901px) {
+  .home-upcoming-mobile-btn {
+    display: none !important;
+  }
+}
+@media (max-width: 900px) {
+  #teacher-view:not(.hidden) .mobile-tabbar {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+}
+.mobile-upcoming-tab {
+  position: relative;
+}
+.mobile-upcoming-badge {
+  position: absolute;
+  top: 4px;
+  right: calc(50% - 22px);
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+.upcoming-events-dialog {
+  width: min(560px, calc(100vw - 24px));
+  max-height: min(84vh, 680px);
+}
+.upcoming-events-dialog-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.upcoming-events-dialog #upcoming-events-close {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 12px;
+  color: #173653;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+}
+.upcoming-events-modal-list {
+  max-height: 54vh;
+  overflow-y: auto;
+  margin-top: 8px;
+  padding-right: 4px;
+}
+.upcoming-events-modal-list .event-countdown-item:last-child {
+  border-bottom: 0;
+}
