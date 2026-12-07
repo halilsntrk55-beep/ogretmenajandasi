@@ -24,9 +24,9 @@
   <link rel="icon" type="image/svg+xml" href="/brand/mebajanda-favicon.svg">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=home-feed-2026-12-08">
+  <link rel="stylesheet" href="/styles.css?v=username-login-2026-12-08">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.1/dist/css/tabler.min.css">
-  <link rel="stylesheet" href="/css/tabler-app.css?v=home-feed-2026-12-08">
+  <link rel="stylesheet" href="/css/tabler-app.css?v=username-login-2026-12-08">
 </head>
 <body>
   <div id="intro-video-backdrop" class="intro-video-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="intro-video-title">
@@ -92,8 +92,8 @@
         <h2 id="login-heading">Öğretmen Girişi</h2>
         <form id="login-form">
           <div class="form-group">
-            <label class="form-label" for="login-email">E-posta Adresi</label>
-            <input class="form-control" type="email" id="login-email" autocomplete="email" required>
+            <label class="form-label" for="login-email">E-posta Adresi veya Kullanıcı Adı</label>
+            <input class="form-control" type="text" id="login-email" autocomplete="username" placeholder="E-posta adresi veya kullanıcı adı" required>
           </div>
           <div class="form-group">
             <label class="form-label" for="login-password">Şifre</label>
@@ -726,7 +726,7 @@
           </div>
           <div class="grid-12">
             <div class="form-group col-6"><label class="form-label" for="profile-name">Ad Soyad</label><input class="form-control" id="profile-name" maxlength="120" required></div>
-            <div class="form-group col-6"><label class="form-label" for="profile-username">Kullanıcı adı / Görünen ad</label><input class="form-control" id="profile-username" minlength="1" maxlength="64" required autocomplete="username"><small class="text-secondary">Adınızı, soyadınızı ve Türkçe karakterleri yazabilirsiniz (1–64 karakter).</small></div>
+            <div class="form-group col-6"><label class="form-label" for="profile-username">Kullanıcı adı</label><input class="form-control" id="profile-username" minlength="1" maxlength="64" pattern="[A-Za-z0-9._-]{1,64}" title="Boşluk, Türkçe karakter ve @ olmadan yalnızca İngilizce harf, rakam ve . _ - kullanın" required autocomplete="username" placeholder="ornek.kullanici"><small class="text-secondary">Giriş için kullanılabilir. Boşluk, Türkçe karakter (ç, ğ, ı, ö, ş, ü) ve @ kullanmayın (1–64 karakter).</small></div>
             <div class="form-group col-6"><label class="form-label" for="profile-email">E-posta / giriş adresi</label><input class="form-control" type="email" id="profile-email" required autocomplete="email"></div>
             <div class="form-group col-6"><label class="form-label" for="profile-specialty">Branş</label><input class="form-control" id="profile-specialty" maxlength="120" placeholder="Örn. Sınıf Öğretmenliği"></div>
             <div class="form-group col-6"><label class="form-label" for="profile-phone">Telefon</label><input class="form-control" type="tel" id="profile-phone" maxlength="40" autocomplete="tel"></div>
@@ -1035,6 +1035,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=home-feed-2026-12-08"></script>
+  <script src="/app.js?v=username-login-2026-12-08"></script>
 </body>
 </html>

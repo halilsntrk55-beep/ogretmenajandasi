@@ -2000,6 +2000,12 @@ document.getElementById("profile-photo-remove").addEventListener("click", () => 
 document.getElementById("profile-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const submit = event.currentTarget.querySelector('button[type="submit"]');
+  const usernameVal = (document.getElementById("profile-username")?.value || "").trim();
+  if (!/^[A-Za-z0-9._-]{1,64}$/.test(usernameVal)) {
+    showAlert("Kullanıcı adı boşluk, Türkçe karakter veya @ içeremez; yalnızca İngilizce harf, rakam ve . _ - kullanın.", "error");
+    document.getElementById("profile-username")?.focus();
+    return;
+  }
   submit.disabled = true;
   try {
     await api("/api/profile", "PUT", {
@@ -2464,8 +2470,10 @@ window.showTeacherEvents = async (teacherId, forceOpen = false) => {
 document.getElementById("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
+    const identifier = document.getElementById("login-email").value.trim();
     const payload = {
-      email: document.getElementById("login-email").value,
+      email: identifier,
+      identifier,
       password: document.getElementById("login-password").value,
       admin_portal: state.isAdminPortal,
       moderator_portal: state.isModeratorPortal,
@@ -2508,7 +2516,8 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
 document.getElementById("forgot-password-open").addEventListener("click", () => {
   const panel = document.getElementById("forgot-password-panel");
   panel.classList.remove("hidden");
-  document.getElementById("forgot-password-email").value = document.getElementById("login-email").value.trim();
+  const typedLogin = document.getElementById("login-email").value.trim();
+  document.getElementById("forgot-password-email").value = typedLogin.includes("@") && typedLogin.includes(".") ? typedLogin : "";
   document.getElementById("forgot-password-result").textContent = "";
   document.getElementById("forgot-password-email").focus();
 });

@@ -2445,7 +2445,8 @@ class AppHandler(BaseHTTPRequestHandler):
             return self.send_json(200, {"message": "Şifreniz yenilendi. Yeni şifrenizle giriş yapabilirsiniz."})
 
         if path == "/api/login":
-            email = (data.get("email") or "").strip().lower()
+            login_input = (data.get("identifier") or data.get("email") or "").strip().lower()
+            lookup_username = login_input[1:] if (login_input.startswith("@") and "@" not in login_input[1:]) else login_input
             password = data.get("password") or ""
             is_admin_portal = bool(data.get("admin_portal", False))
             is_moderator_portal = bool(data.get("moderator_portal", False))
@@ -2454,7 +2455,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"error": "Önce insan doğrulamasını tamamlayın."})
 
             now = time.time()
-            lock_key = hashlib.sha256(f"{ip}:{email}".encode("utf-8")).hexdigest()
+            lock_key = hashlib.sha256(f"{ip}:{login_input}".encode("utf-8")).hexdigest()
             login_bucket = f"login:{lock_key}"
             issued_human_token = ""
 
@@ -2498,8 +2499,8 @@ class AppHandler(BaseHTTPRequestHandler):
                     return self.send_json(429, {"error": "Çok fazla hatalı deneme. Hesap geçici olarak kilitlendi."})
 
                 user = conn.execute(
-                    "SELECT * FROM users WHERE lower(email) = ?",
-                    (email,),
+                    "SELECT * FROM users WHERE lower(email) = ? OR (username IS NOT NULL AND username <> '' AND lower(username) = ?) LIMIT 1",
+                    (login_input, lookup_username),
                 ).fetchone()
                 conn.commit()
             finally:
@@ -2507,8 +2508,8 @@ class AppHandler(BaseHTTPRequestHandler):
 
             if not user or not verify_password(password, user["password_hash"]):
                 increment_rate_limit(login_bucket, time.time(), 300, lock_after=5, lock_seconds=300)
-                log_audit(None, email, "LOGIN_FAILED", "Hatalı giriş denemesi", ip)
-                return self.send_json(401, {"error": "E-posta veya şifre hatalı."})
+                log_audit(None, login_input, "LOGIN_FAILED", "Hatalı giriş denemesi", ip)
+                return self.send_json(401, {"error": "E-posta/kullanıcı adı veya şifre hatalı."})
 
             if is_admin_portal and user["role"] != "admin":
                 return self.send_json(403, {"error": "Bu panel yalnızca yöneticiler içindir."})
@@ -2533,7 +2534,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 )
                 session_conn.execute(
                     "INSERT INTO audit_logs (user_id, actor_email, action, details, ip_address, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                    (user["id"], email, "LOGIN_SUCCESS", f"Rol: {user['role']}", ip, datetime.now().isoformat()),
+                    (user["id"], user["email"], "LOGIN_SUCCESS", f"Rol: {user['role']}", ip, datetime.now().isoformat()),
                 )
                 session_conn.commit()
             finally:
@@ -4139,9 +4140,9 @@ class AppHandler(BaseHTTPRequestHandler):
             if not name or len(name) > 120:
                 conn.close()
                 return self.send_json(400, {"error": "Ad soyad 1-120 karakter olmalıdır."})
-            if not username or len(username) > 64 or any(ord(char) < 32 or ord(char) == 127 for char in username):
+            if not username or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", username):
                 conn.close()
-                return self.send_json(400, {"error": "Kullanıcı adı 1-64 karakter olmalıdır."})
+                return self.send_json(400, {"error": "Kullanıcı adı 1-64 karakter olmalı; boşluk, Türkçe karakter veya @ işareti içermemelidir."})
             if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
                 conn.close()
                 return self.send_json(400, {"error": "Geçerli bir e-posta adresi girin."})
