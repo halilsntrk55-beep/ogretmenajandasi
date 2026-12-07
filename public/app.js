@@ -1104,6 +1104,14 @@ window.startWaDirectChat = async (teacherId) => {
   await loadTeacherConversation(Number(teacherId));
 };
 
+window.openMutualGroup = async (groupId) => {
+  document.getElementById("teacher-profile-dialog")?.close();
+  state.activeChatType = "group";
+  state.activeChatGroupId = Number(groupId);
+  document.querySelector('.tab-btn[data-tab="tab-messages"]')?.click();
+  await loadGroupConversation(groupId);
+};
+
 window.openTeacherProfile = async (teacherId) => {
   if (!state.user) return showAlert("Öğretmen profillerini görmek için giriş yapın.", "error");
   const dialog = document.getElementById("teacher-profile-dialog");
@@ -1115,10 +1123,29 @@ window.openTeacherProfile = async (teacherId) => {
     const profile = await api(`/api/teachers/${teacherId}/profile`);
     const teacher = profile.teacher;
     document.getElementById("teacher-profile-title").textContent = teacher.name;
+    const isOwnProfile = Number(teacher.id) === Number(state.user?.id);
     const friends = Array.isArray(profile.friends) ? profile.friends : [];
-    const friendsHtml = `<section class="teacher-profile-friends"><h3>Arkadaşları (${friends.length})</h3>${friends.length ? `<div class="teacher-profile-friends-list">${friends.map((f) => `<button type="button" class="teacher-friend-chip" onclick="openTeacherProfile(${f.id})">${f.profile_image ? `<img src="${escapeHtml(f.profile_image)}" alt="">` : `<span>${escapeHtml((f.name || "Ö").slice(0, 1).toLocaleUpperCase("tr-TR"))}</span>`}<span>${escapeHtml(f.name)}</span></button>`).join("")}</div>` : `<p class="text-secondary">Henüz arkadaşı yok.</p>`}</section>`;
+    const mutualFriends = Array.isArray(profile.mutual_friends) ? profile.mutual_friends : [];
+    const mutualGroups = Array.isArray(profile.mutual_groups) ? profile.mutual_groups : [];
+    const renderFriendChips = (items, emptyText) => items.length
+      ? `<div class="teacher-profile-friends-list">${items.map((f) => `<button type="button" class="teacher-friend-chip" onclick="openTeacherProfile(${f.id})">${f.profile_image ? `<img src="${escapeHtml(f.profile_image)}" alt="">` : `<span>${escapeHtml((f.name || "Ö").slice(0, 1).toLocaleUpperCase("tr-TR"))}</span>`}<span>${escapeHtml(f.name)}</span></button>`).join("")}</div>`
+      : `<p class="text-secondary">${emptyText}</p>`;
+    const mutualHtml = isOwnProfile ? "" : `
+      <div class="teacher-profile-mutual-grid">
+        <section class="teacher-profile-friends teacher-profile-mutual-friends">
+          <h3>Ortak Arkadaşlarımız (${mutualFriends.length})</h3>
+          ${renderFriendChips(mutualFriends, "Ortak arkadaşınız bulunmuyor.")}
+        </section>
+        <section class="teacher-profile-friends teacher-profile-mutual-groups">
+          <h3>Ortak Gruplarımız (${mutualGroups.length})</h3>
+          ${mutualGroups.length ? `<div class="teacher-profile-friends-list">${mutualGroups.map((g) => `<button type="button" class="teacher-friend-chip teacher-group-chip" onclick="openMutualGroup(${g.id})">${g.group_image ? `<img src="${escapeHtml(g.group_image)}" alt="">` : `<span class="teacher-group-chip-avatar">${escapeHtml((g.name || "G").slice(0, 1).toLocaleUpperCase("tr-TR"))}</span>`}<span>${escapeHtml(g.name)}</span><small>(${Number(g.member_count || 0)})</small></button>`).join("")}</div>` : `<p class="text-secondary">Ortak grubunuz bulunmuyor.</p>`}
+        </section>
+      </div>`;
+    const friendsHtml = `<section class="teacher-profile-friends"><h3>Arkadaşları (${friends.length})</h3>${renderFriendChips(friends, "Henüz arkadaşı yok.")}</section>`;
     const metaText = [teacher.specialty, teacher.institution].filter(Boolean).join(" · ");
-    content.innerHTML = `<div class="teacher-profile-summary">${teacher.profile_image ? `<img class="profile-photo" src="${escapeHtml(teacher.profile_image)}" alt="${escapeHtml(teacher.name)} profil fotoğrafı">` : `<div class="teacher-profile-placeholder" aria-hidden="true">${escapeHtml((teacher.name || "Ö").slice(0, 1).toLocaleUpperCase("tr-TR"))}</div>`}<div><h3>${escapeHtml(teacher.name)}</h3><p>${escapeHtml(teacher.specialty || "Branş belirtilmemiş")}</p><p>${escapeHtml(teacher.institution || "Kurum belirtilmemiş")}</p></div></div>${metaText ? `<p class="text-secondary" style="font-size:12px;margin:4px 0 8px;">${escapeHtml(metaText)}</p>` : ""}${teacherProfileActions(profile)}${friendsHtml}<section class="teacher-profile-events"><h3>Paylaşılan Etkinlik Takvimi</h3><div id="teacher-profile-event-list"><p class="text-secondary">Takvim yükleniyor…</p></div></section><section id="teacher-profile-ai-contents" class="teacher-profile-events hidden"><h3>AI İçerikler</h3><div id="teacher-profile-ai-content-list"></div></section>`;
+    const bioHtml = teacher.bio ? `<p class="teacher-profile-summary-bio">${escapeHtml(teacher.bio)}</p>` : "";
+    const linksHtml = renderProfileLinksBar(teacher.profile_links);
+    content.innerHTML = `<div class="teacher-profile-summary">${teacher.profile_image ? `<img class="profile-photo" src="${escapeHtml(teacher.profile_image)}" alt="${escapeHtml(teacher.name)} profil fotoğrafı">` : `<div class="teacher-profile-placeholder" aria-hidden="true">${escapeHtml((teacher.name || "Ö").slice(0, 1).toLocaleUpperCase("tr-TR"))}</div>`}<div><h3>${escapeHtml(teacher.name)}</h3><p>${escapeHtml(teacher.specialty || "Branş belirtilmemiş")}</p><p>${escapeHtml(teacher.institution || "Kurum belirtilmemiş")}</p>${bioHtml}${linksHtml}</div></div>${metaText ? `<p class="text-secondary" style="font-size:12px;margin:4px 0 8px;">${escapeHtml(metaText)}</p>` : ""}${teacherProfileActions(profile)}${mutualHtml}${friendsHtml}<section class="teacher-profile-events"><h3>Paylaşılan Etkinlik Takvimi</h3><div id="teacher-profile-event-list"><p class="text-secondary">Takvim yükleniyor…</p></div></section><section id="teacher-profile-ai-contents" class="teacher-profile-events hidden"><h3>AI İçerikler</h3><div id="teacher-profile-ai-content-list"></div></section>`;
     state.teacherProfileCalendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
     await loadTeacherProfileEvents(teacherId);
   } catch (error) {
@@ -1724,6 +1751,63 @@ window.addEventListener("pageshow", () => {
   initTheme();
 });
 
+function renderProfileLinksBar(links) {
+  const items = Array.isArray(links) ? links.filter((item) => item && item.label && item.url) : [];
+  if (!items.length) return "";
+  return `<div class="teacher-profile-links-bar">${items.map((item) => `<a class="teacher-profile-link-pill" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.label)} ↗</a>`).join("")}</div>`;
+}
+
+function createProfileLinkRowMarkup(label = "", url = "") {
+  return `<div class="profile-link-row">
+    <input class="form-control profile-link-label" type="text" maxlength="60" placeholder="Başlık (ör. Web Sitem)" value="${escapeHtml(label)}">
+    <input class="form-control profile-link-url" type="text" inputmode="url" maxlength="300" placeholder="https://..." value="${escapeHtml(url)}">
+    <button class="btn btn-danger btn-sm profile-link-remove" type="button" aria-label="Bağlantıyı kaldır">Sil</button>
+  </div>`;
+}
+
+function renderProfileLinkRows(links = []) {
+  const root = document.getElementById("profile-links-list");
+  if (!root) return;
+  const list = Array.isArray(links) ? links : [];
+  root.innerHTML = list.length
+    ? list.map((item) => createProfileLinkRowMarkup(item.label || "", item.url || "")).join("")
+    : `<p class="text-secondary profile-links-empty">Henüz bağlantı eklenmedi. "+ Bağlantı Ekle" butonunu kullanabilirsiniz.</p>`;
+}
+
+function collectProfileLinks() {
+  const rows = [...document.querySelectorAll("#profile-links-list .profile-link-row")];
+  return rows
+    .map((row) => ({
+      label: row.querySelector(".profile-link-label")?.value.trim() || "",
+      url: row.querySelector(".profile-link-url")?.value.trim() || "",
+    }))
+    .filter((item) => item.label || item.url);
+}
+
+document.getElementById("profile-add-link-btn")?.addEventListener("click", () => {
+  const root = document.getElementById("profile-links-list");
+  if (!root) return;
+  const count = root.querySelectorAll(".profile-link-row").length;
+  if (count >= 8) {
+    showAlert("En fazla 8 profil bağlantısı ekleyebilirsiniz.", "error");
+    return;
+  }
+  root.querySelector(".profile-links-empty")?.remove();
+  root.insertAdjacentHTML("beforeend", createProfileLinkRowMarkup());
+  root.querySelector(".profile-link-row:last-child .profile-link-label")?.focus();
+});
+
+document.getElementById("profile-links-list")?.addEventListener("click", (event) => {
+  const btn = event.target.closest(".profile-link-remove");
+  if (!btn) return;
+  const row = btn.closest(".profile-link-row");
+  row?.remove();
+  const root = document.getElementById("profile-links-list");
+  if (root && !root.querySelector(".profile-link-row")) {
+    renderProfileLinkRows([]);
+  }
+});
+
 function fillProfileForm(user) {
   document.getElementById("profile-moderator-badge")?.classList.toggle("hidden", user.role !== "moderator");
   document.getElementById("profile-name").value = user.name || "";
@@ -1732,6 +1816,9 @@ function fillProfileForm(user) {
   document.getElementById("profile-specialty").value = user.specialty || "";
   document.getElementById("profile-phone").value = user.phone || "";
   document.getElementById("profile-institution").value = user.institution || "";
+  const bioInput = document.getElementById("profile-bio");
+  if (bioInput) bioInput.value = user.bio || "";
+  renderProfileLinkRows(user.profile_links || []);
   state.profileImageData = user.profile_image || "";
   setProfilePhotoPreview(state.profileImageData);
 }
@@ -1914,6 +2001,8 @@ document.getElementById("profile-form").addEventListener("submit", async (event)
       specialty: document.getElementById("profile-specialty").value,
       phone: document.getElementById("profile-phone").value,
       institution: document.getElementById("profile-institution").value,
+      bio: document.getElementById("profile-bio")?.value || "",
+      profile_links: collectProfileLinks(),
       profile_image: state.profileImageData,
       current_password: document.getElementById("profile-current-password").value,
       new_password: document.getElementById("profile-new-password").value,
@@ -1965,21 +2054,25 @@ function updateLimitBanner() {
 function renderTeacherHomeProfile(user = state.user) {
   const card = document.getElementById("teacher-home-profile");
   if (!card || !user) return;
-  const fullName = user.name || user.username || user.email || "Öğretmen";
-  const subParts = [user.username ? `@${user.username}` : "", user.email || ""].filter(Boolean);
-  const metaText = subParts.join(" · ") || "Öğretmen hesabı";
+  const fullName = user.name || (user.username && !user.username.includes("@") ? user.username : "") || "Öğretmen";
+  const bioText = String(user.bio || "").trim();
+  const bioMarkup = bioText
+    ? `<p id="teacher-home-meta" class="teacher-home-meta teacher-home-bio">${escapeHtml(bioText)}</p>`
+    : `<p id="teacher-home-meta" class="teacher-home-meta text-secondary teacher-home-bio-empty">Biyografi eklenmemiş — Profili düzenle kısmından kendinizi tanıtın.</p>`;
+  const linksHtml = renderProfileLinksBar(user.profile_links);
   card.innerHTML = `
     <button type="button" class="teacher-home-avatar-btn" title="Profilimi aç" onclick="document.querySelector('.tab-btn[data-tab=\\'tab-profile\\']')?.click()">
       <span class="teacher-home-avatar-ring">${teacherAvatarMarkup(user, "teacher-home-avatar")}</span>
     </button>
     <div class="teacher-home-profile-info">
       <h1 id="teacher-home-greeting">${escapeHtml(fullName)}</h1>
-      <p id="teacher-home-meta" class="teacher-home-meta text-secondary">${escapeHtml(metaText)}</p>
+      ${bioMarkup}
       <div class="teacher-home-profile-tags">
         ${user.specialty ? `<span class="teacher-home-chip">${escapeHtml(user.specialty)}</span>` : ""}
         ${user.institution ? `<span class="teacher-home-chip is-soft">${escapeHtml(user.institution)}</span>` : ""}
         <button type="button" class="teacher-home-edit-link" onclick="document.querySelector('.tab-btn[data-tab=\\'tab-profile\\']')?.click()">Profili düzenle</button>
       </div>
+      ${linksHtml}
     </div>`;
 }
 

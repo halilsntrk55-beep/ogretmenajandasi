@@ -133,7 +133,7 @@ def send_password_reset_email(recipient, reset_url=None):
 _CONN_POOL = queue.LifoQueue(maxsize=8)
 _MEM_RATE_LIMITS = {}
 _MEM_RATE_LOCK = threading.Lock()
-SCHEMA_VERSION = "schema-v2026-12-08-group-admin"
+SCHEMA_VERSION = "schema-v2026-12-08-bio-links"
 
 
 def _open_raw_db():
@@ -675,6 +675,8 @@ def _apply_schema(conn, seed_admin=True):
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT ''")
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS institution TEXT NOT NULL DEFAULT ''")
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_image TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_links TEXT NOT NULL DEFAULT '[]'")
     conn.execute("ALTER TABLE teacher_groups ADD COLUMN IF NOT EXISTS group_image TEXT NOT NULL DEFAULT ''")
     conn.execute("ALTER TABLE teacher_group_members ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'member'")
     conn.execute("ALTER TABLE teacher_group_members ADD COLUMN IF NOT EXISTS auto_sync_events BOOLEAN NOT NULL DEFAULT TRUE")
@@ -874,6 +876,61 @@ def _validate_image_data_url(image_data: str, max_len: int = 350_000) -> str:
     if not valid_sig:
         raise ValueError("Yalnızca geçerli PNG, JPEG veya WebP görselleri kabul edilir.")
     return val
+
+
+def _parse_profile_links(raw_links) -> list:
+    if isinstance(raw_links, list):
+        items = raw_links
+    else:
+        try:
+            items = json.loads(raw_links or "[]")
+        except Exception:
+            return []
+    if not isinstance(items, list):
+        return []
+    out = []
+    for entry in items[:8]:
+        if not isinstance(entry, dict):
+            continue
+        label = str(entry.get("label") or "").strip()[:60]
+        url = str(entry.get("url") or "").strip()[:300]
+        if url and not re.match(r"^https?://", url, re.I):
+            url = f"https://{url}"
+        if label and url and re.match(r"^https?://[^\s]+$", url, re.I):
+            out.append({"label": label, "url": url})
+    return out
+
+
+def _clean_profile_links_input(raw_links):
+    if raw_links is None:
+        return [], None
+    if isinstance(raw_links, str):
+        try:
+            raw_links = json.loads(raw_links or "[]")
+        except Exception:
+            return None, "Profil bağlantıları biçimi geçersiz."
+    if not isinstance(raw_links, list):
+        return None, "Profil bağlantıları liste olmalıdır."
+    if len(raw_links) > 8:
+        return None, "En fazla 8 profil bağlantısı ekleyebilirsiniz."
+    cleaned = []
+    for entry in raw_links:
+        if not isinstance(entry, dict):
+            continue
+        label = str(entry.get("label") or "").strip()
+        url = str(entry.get("url") or "").strip()
+        if not label and not url:
+            continue
+        if not label or len(label) > 60:
+            return None, "Her bağlantı için 1-60 karakterlik bir başlık girin."
+        if not re.match(r"^https?://", url, re.I):
+            if ":" in url.split("/", 1)[0]:
+                return None, "Bağlantı adresi yalnızca http:// veya https:// ile başlamalıdır."
+            url = f"https://{url}"
+        if len(url) > 300 or not re.fullmatch(r"https?://[^\s]+\.[^\s]+", url, re.I):
+            return None, "Geçerli bir web bağlantısı girin (ör. https://meb.gov.tr)."
+        cleaned.append({"label": label, "url": url})
+    return cleaned, None
 
 
 def _get_group_membership(conn, group_id: int, user_id: int):
@@ -1195,6 +1252,8 @@ class AppHandler(BaseHTTPRequestHandler):
                 "phone": user["phone"],
                 "institution": user["institution"],
                 "profile_image": user["profile_image"],
+                "bio": user.get("bio") or "",
+                "profile_links": _parse_profile_links(user.get("profile_links")),
                 "role": user["role"],
                 "status": user["status"],
                 "tokens_remaining": tokens_rem,
@@ -1749,7 +1808,7 @@ class AppHandler(BaseHTTPRequestHandler):
             teacher_id = int(teacher_profile_match.group(1))
             conn = get_db()
             teacher = conn.execute(
-                "SELECT id, name, username, specialty, institution, profile_image, status FROM users WHERE id = ? AND role = 'teacher' AND status IN ('approved', 'pending')",
+                "SELECT id, name, username, specialty, institution, profile_image, bio, profile_links, status FROM users WHERE id = ? AND role = 'teacher' AND status IN ('approved', 'pending')",
                 (teacher_id,),
             ).fetchone()
             if not teacher:
@@ -1779,8 +1838,38 @@ class AppHandler(BaseHTTPRequestHandler):
                    ORDER BY u.name ASC""",
                 (teacher_id, teacher_id, teacher_id),
             ).fetchall()]
+            mutual_friends = []
+            mutual_groups = []
+            if sess["user_id"] != teacher_id:
+                viewer_friend_ids = {
+                    (r["recipient_id"] if r["requester_id"] == sess["user_id"] else r["requester_id"])
+                    for r in conn.execute(
+                        "SELECT requester_id, recipient_id FROM teacher_friendships WHERE status = 'accepted' AND (requester_id = ? OR recipient_id = ?)",
+                        (sess["user_id"], sess["user_id"]),
+                    ).fetchall()
+                }
+                mutual_friends = [f for f in friends if f["id"] != sess["user_id"] and f["id"] in viewer_friend_ids]
+                mutual_groups = [dict(r) for r in conn.execute(
+                    """SELECT g.id, g.name, g.description, g.group_image,
+                              (SELECT COUNT(*) FROM teacher_group_members mc WHERE mc.group_id = g.id) AS member_count
+                       FROM teacher_groups g
+                       WHERE (g.owner_id = ? OR EXISTS (SELECT 1 FROM teacher_group_members m1 WHERE m1.group_id = g.id AND m1.teacher_id = ?))
+                         AND (g.owner_id = ? OR EXISTS (SELECT 1 FROM teacher_group_members m2 WHERE m2.group_id = g.id AND m2.teacher_id = ?))
+                       ORDER BY LOWER(g.name) ASC""",
+                    (sess["user_id"], sess["user_id"], teacher_id, teacher_id),
+                ).fetchall()]
             conn.close()
-            return self.send_json(200, {"teacher": dict(teacher), "is_following": following, "friendship_status": friendship_status, "friends": friends})
+            teacher_dict = dict(teacher)
+            teacher_dict["bio"] = teacher_dict.get("bio") or ""
+            teacher_dict["profile_links"] = _parse_profile_links(teacher_dict.get("profile_links"))
+            return self.send_json(200, {
+                "teacher": teacher_dict,
+                "is_following": following,
+                "friendship_status": friendship_status,
+                "friends": friends,
+                "mutual_friends": mutual_friends,
+                "mutual_groups": mutual_groups,
+            })
 
         teacher_ai_contents_match = re.fullmatch(r"/api/teachers/(\d+)/ai-contents", path)
         if teacher_ai_contents_match:
@@ -3801,6 +3890,8 @@ class AppHandler(BaseHTTPRequestHandler):
             specialty = (data.get("specialty") or "").strip()
             phone = (data.get("phone") or "").strip()
             institution = (data.get("institution") or "").strip()
+            bio = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", str(data.get("bio") or "")).strip()
+            profile_links_raw = data.get("profile_links")
             profile_image = data.get("profile_image") or ""
             new_password = data.get("new_password") or ""
             current_password = data.get("current_password") or ""
@@ -3816,6 +3907,13 @@ class AppHandler(BaseHTTPRequestHandler):
             if len(specialty) > 120 or len(phone) > 40 or len(institution) > 160:
                 conn.close()
                 return self.send_json(400, {"error": "Branş, telefon veya kurum bilgisi çok uzun."})
+            if len(bio) > 400:
+                conn.close()
+                return self.send_json(400, {"error": "Biyografi en fazla 400 karakter olmalıdır."})
+            cleaned_links, links_err = _clean_profile_links_input(profile_links_raw)
+            if links_err:
+                conn.close()
+                return self.send_json(400, {"error": links_err})
             if profile_image:
                 image_match = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)", profile_image)
                 if not image_match or len(profile_image) > 1_500_000:
@@ -3844,8 +3942,19 @@ class AppHandler(BaseHTTPRequestHandler):
             try:
                 conn.execute(
                     """UPDATE users SET name = ?, username = ?, email = ?, specialty = ?, phone = ?,
-                       institution = ?, profile_image = ? WHERE id = ?""",
-                    (name, username, email, specialty, phone, institution, profile_image, sess["user_id"]),
+                       institution = ?, profile_image = ?, bio = ?, profile_links = ? WHERE id = ?""",
+                    (
+                        name,
+                        username,
+                        email,
+                        specialty,
+                        phone,
+                        institution,
+                        profile_image,
+                        bio,
+                        json.dumps(cleaned_links, ensure_ascii=False),
+                        sess["user_id"],
+                    ),
                 )
                 if new_password:
                     conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new_password), sess["user_id"]))

@@ -24,9 +24,9 @@
   <link rel="icon" type="image/svg+xml" href="/brand/mebajanda-favicon.svg">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=submenus-pastel-2026-12-08">
+  <link rel="stylesheet" href="/styles.css?v=bio-links-2026-12-08">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.1/dist/css/tabler.min.css">
-  <link rel="stylesheet" href="/css/tabler-app.css?v=submenus-pastel-2026-12-08">
+  <link rel="stylesheet" href="/css/tabler-app.css?v=bio-links-2026-12-08">
 </head>
 <body>
   <div id="intro-video-backdrop" class="intro-video-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="intro-video-title">
@@ -688,6 +688,19 @@
             <div class="form-group col-6"><label class="form-label" for="profile-specialty">Branş</label><input class="form-control" id="profile-specialty" maxlength="120" placeholder="Örn. Sınıf Öğretmenliği"></div>
             <div class="form-group col-6"><label class="form-label" for="profile-phone">Telefon</label><input class="form-control" type="tel" id="profile-phone" maxlength="40" autocomplete="tel"></div>
             <div class="form-group col-6"><label class="form-label" for="profile-institution">Okul / kurum</label><input class="form-control" id="profile-institution" maxlength="160" autocomplete="organization"></div>
+            <div class="form-group col-12">
+              <label class="form-label" for="profile-bio">Biyografi (Bio)</label>
+              <textarea class="form-control" id="profile-bio" rows="3" maxlength="400" placeholder="Branşınız, projeleriniz, ilgi alanlarınız veya kısa tanıtımınız…"></textarea>
+              <small class="text-secondary">Profil kartınızda e-posta adresi yerine biyografiniz gösterilir (en fazla 400 karakter).</small>
+            </div>
+            <div class="form-group col-12">
+              <div class="profile-links-editor-header">
+                <label class="form-label" for="profile-links-list" style="margin-bottom:0;">Profil Bağlantıları</label>
+                <button id="profile-add-link-btn" class="btn btn-secondary btn-sm" type="button">+ Bağlantı Ekle</button>
+              </div>
+              <div id="profile-links-list" class="profile-links-list"></div>
+              <small class="text-secondary">Web siteniz, EBA/MEB portföyünüz veya sosyal medya adreslerinizi ekleyin (en fazla 8 bağlantı).</small>
+            </div>
           </div>
           <hr>
           <h3>Şifre Değiştir</h3>
@@ -979,6 +992,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=submenus-pastel-2026-12-08"></script>
+  <script src="/app.js?v=bio-links-2026-12-08"></script>
 </body>
 </html>
