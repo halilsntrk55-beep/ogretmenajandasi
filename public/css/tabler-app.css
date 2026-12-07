@@ -1105,3 +1105,136 @@ body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-s
   .wa-event-composer-grid { grid-template-columns: minmax(0, 1fr); }
   .wa-inline-chat-wrap { height: 480px; }
 }
+
+/* Home Instagram-style teacher profile card & 7 colorful action buttons */
+.teacher-home-welcome {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 380px);
+  align-items: center;
+  gap: 18px;
+}
+.teacher-home-profile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.teacher-home-avatar-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.teacher-home-avatar-ring {
+  display: grid;
+  width: 72px;
+  height: 72px;
+  place-items: center;
+  border-radius: 50%;
+  background: conic-gradient(#f9ce34, #ee2a7b, #8b43bd, #0AA69F, #f9ce34);
+  transition: transform .15s ease;
+}
+.teacher-home-avatar-btn:hover .teacher-home-avatar-ring { transform: scale(1.04); }
+.teacher-home-avatar {
+  width: 64px !important;
+  height: 64px !important;
+  flex-basis: 64px !important;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  object-fit: cover;
+  font-size: 24px !important;
+}
+.teacher-home-profile-info { min-width: 0; display: grid; gap: 4px; }
+.teacher-home-profile-info h1 {
+  margin: 0;
+  color: #173653;
+  font-size: 21px;
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.teacher-home-meta {
+  margin: 0;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.teacher-home-profile-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+.teacher-home-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #e6f7f6;
+  color: #0b6e69;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.teacher-home-chip.is-soft {
+  background: #f1effb;
+  color: #4f46a5;
+}
+.teacher-home-edit-link {
+  padding: 2px 8px;
+  border: 1px solid #d9e2ec;
+  border-radius: 999px;
+  background: #fff;
+  color: #173653;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.teacher-home-edit-link:hover { border-color: #0AA69F; color: #0AA69F; }
+
+.teacher-home-actions {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: none !important;
+}
+.teacher-home-actions .btn {
+  min-height: 38px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.teacher-home-actions .btn[data-tab="tab-notes"] {
+  border-color: #098e88 !important;
+  background: linear-gradient(135deg, #0AA69F, #173653) !important;
+  color: #fff !important;
+}
+.teacher-home-actions .btn[data-tab="tab-groups"] {
+  border: 1px solid #99f6e4 !important;
+  background: linear-gradient(135deg, #ecfdfc, #d1fae5) !important;
+  color: #065f46 !important;
+}
+.teacher-home-actions .btn[data-tab="tab-messages"] {
+  border: 1px solid #c7d2fe !important;
+  background: linear-gradient(135deg, #eef2ff, #f3e8ff) !important;
+  color: #4338ca !important;
+}
+.teacher-home-actions .message-count-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 10px;
+}
+
+@media (max-width: 1080px) {
+  .teacher-home-welcome { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .teacher-home-avatar-ring { width: 60px; height: 60px; }
+  .teacher-home-avatar { width: 52px !important; height: 52px !important; flex-basis: 52px !important; }
+  .teacher-home-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

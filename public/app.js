@@ -371,6 +371,7 @@ async function checkAuth() {
       accountReviewBanner.classList.toggle("hidden", me.status !== "pending");
       loadTeacherContent(me.id);
       fillProfileForm(me);
+      renderTeacherHomeProfile(me);
       document.getElementById("profile-moderator-badge").classList.toggle("hidden", me.role !== "moderator");
       loadTeacherFriendRequests();
       loadTeacherConversations();
@@ -757,6 +758,11 @@ async function loadTeacherConversations(refreshOpenThread = true) {
     if (summaryEl) {
       summaryEl.textContent = count ? `${count}` : "";
       summaryEl.classList.toggle("hidden", count === 0);
+    }
+    const homeMsgBadge = document.getElementById("home-message-badge");
+    if (homeMsgBadge) {
+      homeMsgBadge.textContent = count > 99 ? "99+" : String(count);
+      homeMsgBadge.classList.toggle("hidden", count === 0);
     }
     const messageNotification = document.getElementById("message-notification");
     document.getElementById("message-notification-text").textContent = count === 1 ? "Mesajınız var. 1 okunmamış mesajınız bulunuyor." : count ? `Mesajınız var. ${count} okunmamış mesajınız bulunuyor.` : "";
@@ -1457,16 +1463,18 @@ window.deleteTeacherGroup = async (groupId) => {
 
 document.getElementById("teacher-group-create-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const form = event.currentTarget;
   const name = document.getElementById("teacher-group-name").value.trim();
   const description = document.getElementById("teacher-group-description").value.trim();
-  const button = event.currentTarget.querySelector("button[type=submit]");
+  const button = form.querySelector("button[type=submit]");
   button.disabled = true;
   try {
     const result = await api("/api/teacher-groups", "POST", { name, description });
     state.selectedTeacherGroupId = Number(result.id);
-    event.currentTarget.reset();
+    form.reset();
     showAlert(result.message, "success");
     await loadTeacherGroups();
+    loadTeacherConversations(false);
   } catch (error) { showAlert(error.message, "error"); }
   finally { button.disabled = false; }
 });
@@ -1724,6 +1732,7 @@ document.getElementById("profile-form").addEventListener("submit", async (event)
     const updatedUser = await api("/api/me");
     state.user = updatedUser;
     fillProfileForm(updatedUser);
+    renderTeacherHomeProfile(updatedUser);
     document.getElementById("profile-current-password").value = "";
     document.getElementById("profile-new-password").value = "";
     showAlert("Profiliniz güncellendi.", "success");
@@ -1763,14 +1772,34 @@ function updateLimitBanner() {
   }
 }
 
+function renderTeacherHomeProfile(user = state.user) {
+  const card = document.getElementById("teacher-home-profile");
+  if (!card || !user) return;
+  const fullName = user.name || user.username || user.email || "Öğretmen";
+  const subParts = [user.username ? `@${user.username}` : "", user.email || ""].filter(Boolean);
+  const metaText = subParts.join(" · ") || "Öğretmen hesabı";
+  card.innerHTML = `
+    <button type="button" class="teacher-home-avatar-btn" title="Profilimi aç" onclick="document.querySelector('.tab-btn[data-tab=\\'tab-profile\\']')?.click()">
+      <span class="teacher-home-avatar-ring">${teacherAvatarMarkup(user, "teacher-home-avatar")}</span>
+    </button>
+    <div class="teacher-home-profile-info">
+      <h1 id="teacher-home-greeting">${escapeHtml(fullName)}</h1>
+      <p id="teacher-home-meta" class="teacher-home-meta text-secondary">${escapeHtml(metaText)}</p>
+      <div class="teacher-home-profile-tags">
+        ${user.specialty ? `<span class="teacher-home-chip">${escapeHtml(user.specialty)}</span>` : ""}
+        ${user.institution ? `<span class="teacher-home-chip is-soft">${escapeHtml(user.institution)}</span>` : ""}
+        <button type="button" class="teacher-home-edit-link" onclick="document.querySelector('.tab-btn[data-tab=\\'tab-profile\\']')?.click()">Profili düzenle</button>
+      </div>
+    </div>`;
+}
+
 async function loadLeaderboard() {
   const data = await api("/api/leaderboard");
   state.leaderboardLoaded = true;
   document.getElementById("leaderboard-month").textContent = "Öğretmenleri keşfet";
   const list = document.getElementById("teacher-leaderboard");
   const storyList = document.getElementById("teacher-story-list");
-  const greeting = document.getElementById("teacher-home-greeting");
-  if (greeting && state.user?.name) greeting.textContent = `Merhaba, ${state.user.name.trim().split(/\s+/)[0]}`;
+  renderTeacherHomeProfile(state.user);
   if (!data.teachers.length) {
     list.innerHTML = "<li class='text-secondary'>Şu anda önerilebilecek başka öğretmen yok.</li>";
     storyList.innerHTML = "<p class='text-secondary'>Yeni öğretmenler katıldıkça burada görünecek.</p>";
@@ -2212,11 +2241,12 @@ document.getElementById("student-management-view").addEventListener("click", asy
 
 document.getElementById("student-management-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const form = event.currentTarget;
   const name = document.getElementById("managed-student-name").value.trim();
   if (!state.selectedManagementClassId) { showAlert("Öğrenci eklemek için önce sınıf oluşturun.", "error"); return; }
   try {
     await api("/api/students", "POST", { class_id: Number(state.selectedManagementClassId), name, student_number: document.getElementById("managed-student-number").value.trim() });
-    event.currentTarget.reset();
+    form.reset();
     await loadClasses();
     showAlert("Öğrenci sınıfa eklendi.", "success");
   } catch (error) { showAlert(error.message, "error"); }
@@ -2466,9 +2496,10 @@ document.getElementById("homework-list").addEventListener("change", async (event
 
 document.getElementById("homework-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const form = event.currentTarget;
   try {
     await api("/api/homework", "POST", { class_id: Number(document.getElementById("tracking-class").value), title: document.getElementById("homework-title").value, due_date: document.getElementById("homework-due-date").value });
-    event.currentTarget.reset();
+    form.reset();
     await loadClassTracking();
     showAlert("Ödev eklendi.", "success");
   } catch (error) { showAlert(error.message, "error"); }
@@ -2536,6 +2567,7 @@ document.getElementById("meeting-cancel-edit").addEventListener("click", () => {
 
 document.getElementById("meeting-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const form = event.currentTarget;
   const body = {
     student_id: document.getElementById("meeting-student").value || null,
     meeting_at: document.getElementById("meeting-at").value,
@@ -2546,7 +2578,7 @@ document.getElementById("meeting-form").addEventListener("submit", async (event)
     if (state.parentMeetingEditId) await api(`/api/parent-meetings/${state.parentMeetingEditId}`, "PUT", body);
     else await api("/api/parent-meetings", "POST", body);
     state.parentMeetingEditId = null;
-    event.currentTarget.reset();
+    form.reset();
     document.getElementById("meeting-submit").textContent = "Görüşmeyi Kaydet";
     document.getElementById("meeting-cancel-edit").classList.add("hidden");
     await loadParentMeetings();
