@@ -133,7 +133,7 @@ def send_password_reset_email(recipient, reset_url=None):
 _CONN_POOL = queue.LifoQueue(maxsize=8)
 _MEM_RATE_LIMITS = {}
 _MEM_RATE_LOCK = threading.Lock()
-SCHEMA_VERSION = "schema-v2026-12-08-bio-links"
+SCHEMA_VERSION = "schema-v2026-12-08-teacher-feed"
 
 
 def _open_raw_db():
@@ -657,6 +657,31 @@ def _apply_schema(conn, seed_admin=True):
             created_at TEXT NOT NULL
         )""",
         "CREATE INDEX IF NOT EXISTS teacher_ai_contents_owner_idx ON teacher_ai_contents (teacher_id, id DESC)",
+        """CREATE TABLE IF NOT EXISTS teacher_posts (
+            id SERIAL PRIMARY KEY,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            category TEXT NOT NULL DEFAULT 'Genel',
+            content TEXT NOT NULL DEFAULT '',
+            image_data TEXT NOT NULL DEFAULT '',
+            link_url TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX IF NOT EXISTS teacher_posts_created_idx ON teacher_posts (id DESC)",
+        "CREATE INDEX IF NOT EXISTS teacher_posts_teacher_idx ON teacher_posts (teacher_id, id DESC)",
+        """CREATE TABLE IF NOT EXISTS teacher_post_likes (
+            post_id INTEGER NOT NULL REFERENCES teacher_posts(id) ON DELETE CASCADE,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (post_id, teacher_id)
+        )""",
+        """CREATE TABLE IF NOT EXISTS teacher_post_comments (
+            id SERIAL PRIMARY KEY,
+            post_id INTEGER NOT NULL REFERENCES teacher_posts(id) ON DELETE CASCADE,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            content TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX IF NOT EXISTS teacher_post_comments_post_idx ON teacher_post_comments (post_id, id ASC)",
         """CREATE TABLE IF NOT EXISTS app_migrations (
             name TEXT PRIMARY KEY,
             applied_at TEXT NOT NULL
@@ -1922,6 +1947,84 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.close()
             return self.send_json(200, {"teacher": dict(teacher), "events": events})
 
+        if path == "/api/teacher-posts":
+            sess = self.get_session()
+            if not sess or sess["role"] not in ("teacher", "moderator", "admin"):
+                return self.send_json(401, {"error": "Paylaşımları görmek için giriş yapın."})
+            qs = parse_qs(parsed.query)
+            scope = (qs.get("scope", ["all"])[0] or "all").strip().lower()
+            try:
+                limit = max(1, min(50, int((qs.get("limit", ["30"])[0] or "30"))))
+            except (TypeError, ValueError):
+                limit = 30
+            conn = get_db()
+            try:
+                where_sql = ""
+                params = []
+                if scope == "mine":
+                    where_sql = "WHERE p.teacher_id = ?"
+                    params.append(sess["user_id"])
+                elif scope == "following":
+                    where_sql = """WHERE p.teacher_id = ?
+                        OR p.teacher_id IN (SELECT followed_id FROM teacher_follows WHERE follower_id = ?)
+                        OR p.teacher_id IN (
+                            SELECT CASE WHEN requester_id = ? THEN recipient_id ELSE requester_id END
+                            FROM teacher_friendships
+                            WHERE status = 'accepted' AND (requester_id = ? OR recipient_id = ?)
+                        )"""
+                    params.extend([sess["user_id"]] * 5)
+                rows = [dict(r) for r in conn.execute(
+                    f"""SELECT p.id, p.teacher_id, p.category, p.content,
+                               CASE WHEN length(COALESCE(p.image_data, '')) <= 700000 THEN COALESCE(p.image_data, '') ELSE '' END AS image_data,
+                               p.link_url, p.created_at,
+                               u.name AS author_name, u.specialty AS author_specialty, u.institution AS author_institution,
+                               CASE WHEN length(COALESCE(u.profile_image, '')) <= 280000 THEN COALESCE(u.profile_image, '') ELSE '' END AS author_image,
+                               (SELECT COUNT(*) FROM teacher_post_likes l WHERE l.post_id = p.id) AS likes_count,
+                               EXISTS (SELECT 1 FROM teacher_post_likes ml WHERE ml.post_id = p.id AND ml.teacher_id = ?) AS liked_by_me
+                        FROM teacher_posts p
+                        JOIN users u ON u.id = p.teacher_id
+                        {where_sql}
+                        ORDER BY p.id DESC
+                        LIMIT ?""",
+                    tuple([sess["user_id"], *params, limit]),
+                ).fetchall()]
+                comments_by_post = {}
+                if rows:
+                    post_ids = [r["id"] for r in rows]
+                    placeholders = ",".join("?" for _ in post_ids)
+                    comment_rows = conn.execute(
+                        f"""SELECT c.id, c.post_id, c.teacher_id, c.content, c.created_at,
+                                   u.name AS author_name, u.specialty AS author_specialty,
+                                   CASE WHEN length(COALESCE(u.profile_image, '')) <= 280000 THEN COALESCE(u.profile_image, '') ELSE '' END AS author_image
+                            FROM teacher_post_comments c
+                            JOIN users u ON u.id = c.teacher_id
+                            WHERE c.post_id IN ({placeholders})
+                            ORDER BY c.id ASC""",
+                        tuple(post_ids),
+                    ).fetchall()
+                    for cr in comment_rows:
+                        cdict = dict(cr)
+                        cdict["can_delete"] = (
+                            cdict["teacher_id"] == sess["user_id"]
+                            or sess["role"] in ("moderator", "admin")
+                        )
+                        comments_by_post.setdefault(cdict["post_id"], []).append(cdict)
+                for row in rows:
+                    post_comments = comments_by_post.get(row["id"], [])
+                    for citem in post_comments:
+                        if row["teacher_id"] == sess["user_id"]:
+                            citem["can_delete"] = True
+                    row["liked_by_me"] = bool(row["liked_by_me"])
+                    row["comments"] = post_comments
+                    row["comments_count"] = len(post_comments)
+                    row["can_delete"] = (
+                        row["teacher_id"] == sess["user_id"]
+                        or sess["role"] in ("moderator", "admin")
+                    )
+                return self.send_json(200, {"posts": rows})
+            finally:
+                conn.close()
+
         if path == "/api/forum/topics":
             qs = parse_qs(parsed.query)
             category = (qs.get("category", [None])[0] or "").strip()
@@ -2714,6 +2817,144 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(201, {
                     "message": "Etkinlik takviminize eklendi." if inserted else "Bu etkinlik zaten takviminizde kayıtlı.",
                     "already_exists": inserted == 0,
+                })
+            finally:
+                conn.close()
+
+        if path == "/api/teacher-posts":
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Paylaşım oluşturmak için öğretmen girişi gerekli."})
+            content = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", str(data.get("content") or "")).strip()
+            category = str(data.get("category") or "Genel").strip()[:40] or "Genel"
+            link_url = str(data.get("link_url") or "").strip()[:300]
+            try:
+                image_data = _validate_image_data_url(data.get("image_data") or "", max_len=680_000)
+            except ValueError as err:
+                return self.send_json(400, {"error": str(err)})
+            if not content and not image_data:
+                return self.send_json(400, {"error": "Paylaşım metni veya fotoğraf ekleyin."})
+            if len(content) > 2000:
+                return self.send_json(400, {"error": "Paylaşım metni en fazla 2000 karakter olabilir."})
+            if link_url:
+                if not re.match(r"^https?://", link_url, re.I):
+                    if ":" in link_url.split("/", 1)[0]:
+                        return self.send_json(400, {"error": "Bağlantı adresi http:// veya https:// ile başlamalıdır."})
+                    link_url = f"https://{link_url}"
+                if not re.fullmatch(r"https?://[^\s]+\.[^\s]+", link_url, re.I):
+                    return self.send_json(400, {"error": "Geçerli bir web bağlantısı girin."})
+            now_iso = datetime.now().isoformat()
+            conn = get_db()
+            try:
+                row = conn.execute(
+                    """INSERT INTO teacher_posts (teacher_id, category, content, image_data, link_url, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?) RETURNING id""",
+                    (sess["user_id"], category, content, image_data, link_url, now_iso),
+                ).fetchone()
+                author = conn.execute(
+                    """SELECT name, specialty, institution,
+                              CASE WHEN length(COALESCE(profile_image, '')) <= 280000 THEN COALESCE(profile_image, '') ELSE '' END AS profile_image
+                       FROM users WHERE id = ?""",
+                    (sess["user_id"],),
+                ).fetchone()
+                conn.commit()
+                return self.send_json(201, {
+                    "message": "Paylaşımınız yayınlandı.",
+                    "post": {
+                        "id": row["id"],
+                        "teacher_id": sess["user_id"],
+                        "category": category,
+                        "content": content,
+                        "image_data": image_data,
+                        "link_url": link_url,
+                        "created_at": now_iso,
+                        "author_name": author["name"] if author else sess["name"],
+                        "author_specialty": author["specialty"] if author else "",
+                        "author_institution": author["institution"] if author else "",
+                        "author_image": author["profile_image"] if author else "",
+                        "likes_count": 0,
+                        "liked_by_me": False,
+                        "comments_count": 0,
+                        "comments": [],
+                        "can_delete": True,
+                    },
+                })
+            finally:
+                conn.close()
+
+        post_like_match = re.fullmatch(r"/api/teacher-posts/(\d+)/like", path)
+        if post_like_match:
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Beğenmek için öğretmen girişi gerekli."})
+            post_id = int(post_like_match.group(1))
+            conn = get_db()
+            try:
+                exists_post = conn.execute("SELECT 1 FROM teacher_posts WHERE id = ?", (post_id,)).fetchone()
+                if not exists_post:
+                    return self.send_json(404, {"error": "Paylaşım bulunamadı."})
+                deleted = conn.execute(
+                    "DELETE FROM teacher_post_likes WHERE post_id = ? AND teacher_id = ?",
+                    (post_id, sess["user_id"]),
+                ).rowcount
+                liked = False
+                if not deleted:
+                    conn.execute(
+                        "INSERT INTO teacher_post_likes (post_id, teacher_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                        (post_id, sess["user_id"], datetime.now().isoformat()),
+                    )
+                    liked = True
+                likes_count = conn.execute(
+                    "SELECT COUNT(*) AS cnt FROM teacher_post_likes WHERE post_id = ?",
+                    (post_id,),
+                ).fetchone()["cnt"]
+                conn.commit()
+                return self.send_json(200, {"liked": liked, "likes_count": likes_count})
+            finally:
+                conn.close()
+
+        post_comment_match = re.fullmatch(r"/api/teacher-posts/(\d+)/comments", path)
+        if post_comment_match:
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Yorum yapmak için öğretmen girişi gerekli."})
+            post_id = int(post_comment_match.group(1))
+            content = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", str(data.get("content") or "")).strip()
+            if not content or len(content) > 800:
+                return self.send_json(400, {"error": "Yorum 1-800 karakter arasında olmalıdır."})
+            now_iso = datetime.now().isoformat()
+            conn = get_db()
+            try:
+                post_row = conn.execute("SELECT id, teacher_id FROM teacher_posts WHERE id = ?", (post_id,)).fetchone()
+                if not post_row:
+                    return self.send_json(404, {"error": "Paylaşım bulunamadı."})
+                comment_row = conn.execute(
+                    """INSERT INTO teacher_post_comments (post_id, teacher_id, content, created_at)
+                       VALUES (?, ?, ?, ?) RETURNING id""",
+                    (post_id, sess["user_id"], content, now_iso),
+                ).fetchone()
+                author = conn.execute(
+                    """SELECT name, specialty,
+                              CASE WHEN length(COALESCE(profile_image, '')) <= 280000 THEN COALESCE(profile_image, '') ELSE '' END AS profile_image
+                       FROM users WHERE id = ?""",
+                    (sess["user_id"],),
+                ).fetchone()
+                comments_count = conn.execute(
+                    "SELECT COUNT(*) AS cnt FROM teacher_post_comments WHERE post_id = ?",
+                    (post_id,),
+                ).fetchone()["cnt"]
+                conn.commit()
+                return self.send_json(201, {
+                    "message": "Yorum eklendi.",
+                    "comments_count": comments_count,
+                    "comment": {
+                        "id": comment_row["id"],
+                        "post_id": post_id,
+                        "teacher_id": sess["user_id"],
+                        "content": content,
+                        "created_at": now_iso,
+                        "author_name": author["name"] if author else sess["name"],
+                        "author_specialty": author["specialty"] if author else "",
+                        "author_image": author["profile_image"] if author else "",
+                        "can_delete": True,
+                    },
                 })
             finally:
                 conn.close()
@@ -4090,6 +4331,42 @@ class AppHandler(BaseHTTPRequestHandler):
             return self.send_json(401, {"error": "Yetkisiz işlem."})
         path = urlparse(self.path).path
         conn = get_db()
+
+        teacher_post_comment_del = re.fullmatch(r"/api/teacher-posts/(\d+)/comments/(\d+)", path)
+        if teacher_post_comment_del:
+            post_id, comment_id = map(int, teacher_post_comment_del.groups())
+            comment = conn.execute(
+                """SELECT c.id, c.teacher_id, p.teacher_id AS post_owner_id
+                   FROM teacher_post_comments c
+                   JOIN teacher_posts p ON p.id = c.post_id
+                   WHERE c.id = ? AND c.post_id = ?""",
+                (comment_id, post_id),
+            ).fetchone()
+            if not comment:
+                conn.close()
+                return self.send_json(404, {"error": "Yorum bulunamadı."})
+            if comment["teacher_id"] != sess["user_id"] and comment["post_owner_id"] != sess["user_id"] and sess["role"] not in ("moderator", "admin"):
+                conn.close()
+                return self.send_json(403, {"error": "Bu yorumu silme yetkiniz yok."})
+            conn.execute("DELETE FROM teacher_post_comments WHERE id = ?", (comment_id,))
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Yorum silindi."})
+
+        teacher_post_del = re.fullmatch(r"/api/teacher-posts/(\d+)", path)
+        if teacher_post_del:
+            post_id = int(teacher_post_del.group(1))
+            post = conn.execute("SELECT id, teacher_id FROM teacher_posts WHERE id = ?", (post_id,)).fetchone()
+            if not post:
+                conn.close()
+                return self.send_json(404, {"error": "Paylaşım bulunamadı."})
+            if post["teacher_id"] != sess["user_id"] and sess["role"] not in ("moderator", "admin"):
+                conn.close()
+                return self.send_json(403, {"error": "Bu paylaşımı silme yetkiniz yok."})
+            conn.execute("DELETE FROM teacher_posts WHERE id = ?", (post_id,))
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Paylaşım silindi."})
 
         profile_record_match = re.fullmatch(r"/api/profile-records/(\d+)", path)
         if profile_record_match:

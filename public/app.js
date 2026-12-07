@@ -62,6 +62,10 @@ const state = {
   mySuggestionsLoaded: false,
   notesLoaded: false,
   leaderboardLoaded: false,
+  homeFeedLoaded: false,
+  homeFeedScope: "all",
+  homeFeedPosts: [],
+  homePostImageData: "",
   activeChatType: "direct",
   activeChatGroupId: null,
   waFilter: "all",
@@ -114,6 +118,10 @@ function resetSessionState() {
   state.mySuggestionsLoaded = false;
   state.notesLoaded = false;
   state.leaderboardLoaded = false;
+  state.homeFeedLoaded = false;
+  state.homeFeedScope = "all";
+  state.homeFeedPosts = [];
+  state.homePostImageData = "";
   state.activeChatType = "direct";
   state.activeChatGroupId = null;
   state.currentMessageTeacherId = null;
@@ -2074,7 +2082,297 @@ function renderTeacherHomeProfile(user = state.user) {
       </div>
       ${linksHtml}
     </div>`;
+  const composerAvatar = document.getElementById("home-composer-avatar");
+  if (composerAvatar) composerAvatar.innerHTML = teacherAvatarMarkup(user, "home-composer-avatar-img");
 }
+
+function formatPostTimeLabel(isoStr) {
+  if (!isoStr) return "";
+  const ts = Date.parse(isoStr);
+  if (!Number.isFinite(ts)) return "";
+  const diffMin = Math.floor((Date.now() - ts) / 60000);
+  if (diffMin < 1) return "Az önce";
+  if (diffMin < 60) return `${diffMin} dk önce`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr} sa önce`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 7) return `${diffDay} gün önce`;
+  return new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short", year: "numeric" }).format(new Date(ts));
+}
+
+async function compressPostImageFile(file) {
+  if (!file || !file.type.startsWith("image/")) throw new Error("Yalnızca PNG, JPEG veya WebP görseli seçin.");
+  const bitmapUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("Görsel okunamadı."));
+      image.src = bitmapUrl;
+    });
+    const maxDim = 1080;
+    const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL("image/webp", 0.78);
+    if (dataUrl.length > 650_000) throw new Error("Görsel küçültülemedi. Daha küçük bir görsel seçin.");
+    return dataUrl;
+  } finally {
+    URL.revokeObjectURL(bitmapUrl);
+  }
+}
+
+function renderHomePostCard(post) {
+  const authorMeta = [post.author_specialty, post.author_institution].filter(Boolean).join(" · ");
+  const comments = Array.isArray(post.comments) ? post.comments : [];
+  const authorAvatar = teacherAvatarMarkup({
+    id: post.teacher_id,
+    name: post.author_name,
+    profile_image: post.author_image,
+  }, "home-post-avatar");
+  return `
+    <article class="card-white home-post-card" data-post-id="${Number(post.id)}">
+      <header class="home-post-header">
+        <button class="home-post-author-btn" type="button" onclick="openTeacherProfile(${Number(post.teacher_id)})">
+          ${authorAvatar}
+          <span class="home-post-author-meta">
+            <strong>${escapeHtml(post.author_name || "Öğretmen")}</strong>
+            <small>${escapeHtml(authorMeta || "Öğretmen")}${post.created_at ? ` · ${escapeHtml(formatPostTimeLabel(post.created_at))}` : ""}</small>
+          </span>
+        </button>
+        <div class="home-post-header-right">
+          <span class="home-post-category-badge">${escapeHtml(post.category || "Genel")}</span>
+          ${post.can_delete ? `<button class="btn btn-danger btn-sm home-post-delete-btn" type="button" onclick="deleteHomePost(${Number(post.id)})">Sil</button>` : ""}
+        </div>
+      </header>
+      ${post.content ? `<div class="home-post-body">${escapeHtml(post.content)}</div>` : ""}
+      ${post.link_url ? `<a class="home-post-link-card" href="${escapeHtml(post.link_url)}" target="_blank" rel="noopener noreferrer"><span>Bağlantıyı aç</span><small>${escapeHtml(post.link_url)}</small></a>` : ""}
+      ${post.image_data ? `<div class="home-post-media"><img src="${escapeHtml(post.image_data)}" alt="${escapeHtml(post.author_name || "Öğretmen")} paylaşımı" loading="lazy"></div>` : ""}
+      <div class="home-post-actions-row">
+        <button class="home-post-action-btn${post.liked_by_me ? " is-liked" : ""}" type="button" onclick="toggleHomePostLike(${Number(post.id)})">
+          <span>${post.liked_by_me ? "Beğenildi" : "Beğen"}</span>
+          <strong id="home-post-like-count-${Number(post.id)}">${Number(post.likes_count || 0)}</strong>
+        </button>
+        <button class="home-post-action-btn" type="button" onclick="focusHomePostComment(${Number(post.id)})">
+          <span>Yorum Yap</span>
+          <strong id="home-post-comment-count-${Number(post.id)}">${Number(post.comments_count || comments.length)}</strong>
+        </button>
+      </div>
+      <div class="home-post-comments-wrap">
+        <div id="home-post-comments-${Number(post.id)}" class="home-post-comments-list">
+          ${comments.map((c) => renderHomePostCommentItem(post.id, c)).join("")}
+        </div>
+        <form class="home-comment-form" onsubmit="submitHomePostComment(event, ${Number(post.id)})">
+          <input id="home-comment-input-${Number(post.id)}" class="form-control home-comment-input" type="text" maxlength="800" placeholder="Yorum yazın…" required>
+          <button class="btn btn-secondary btn-sm" type="submit">Gönder</button>
+        </form>
+      </div>
+    </article>`;
+}
+
+function renderHomePostCommentItem(postId, comment) {
+  return `
+    <div class="home-post-comment" data-comment-id="${Number(comment.id)}">
+      <div class="home-post-comment-bubble">
+        <div class="home-post-comment-top">
+          <button type="button" class="home-comment-author-btn" onclick="openTeacherProfile(${Number(comment.teacher_id)})">${escapeHtml(comment.author_name || "Öğretmen")}</button>
+          <small>${escapeHtml(formatPostTimeLabel(comment.created_at))}</small>
+          ${comment.can_delete ? `<button type="button" class="home-comment-delete-btn" onclick="deleteHomePostComment(${Number(postId)}, ${Number(comment.id)})">Sil</button>` : ""}
+        </div>
+        <p>${escapeHtml(comment.content)}</p>
+      </div>
+    </div>`;
+}
+
+function renderHomeFeedList() {
+  const root = document.getElementById("home-feed-list");
+  if (!root) return;
+  const posts = Array.isArray(state.homeFeedPosts) ? state.homeFeedPosts : [];
+  root.innerHTML = posts.length
+    ? posts.map(renderHomePostCard).join("")
+    : `<div class="card-white home-feed-empty"><p class="text-secondary">Bu görünümde henüz paylaşım yok. İlk paylaşımı yukarıdan siz yapabilirsiniz.</p></div>`;
+}
+
+async function loadHomeFeed(scope = state.homeFeedScope, force = true) {
+  const root = document.getElementById("home-feed-list");
+  if (!root || !state.user) return;
+  state.homeFeedScope = scope || "all";
+  document.querySelectorAll(".home-feed-filter-pill").forEach((btn) => {
+    btn.classList.toggle("is-active", btn.dataset.feedScope === state.homeFeedScope);
+  });
+  if (!state.homeFeedLoaded || force) {
+    if (!state.homeFeedLoaded) root.innerHTML = "<p class='text-secondary'>Paylaşımlar yükleniyor…</p>";
+    try {
+      const data = await api(`/api/teacher-posts?scope=${encodeURIComponent(state.homeFeedScope)}`);
+      state.homeFeedPosts = Array.isArray(data.posts) ? data.posts : [];
+      state.homeFeedLoaded = true;
+      renderHomeFeedList();
+    } catch (error) {
+      root.innerHTML = `<div class="card-white home-feed-empty"><p class="text-secondary">${escapeHtml(error.message)}</p></div>`;
+    }
+  } else {
+    renderHomeFeedList();
+  }
+}
+
+window.focusHomePostComment = (postId) => {
+  document.getElementById(`home-comment-input-${Number(postId)}`)?.focus();
+};
+
+window.toggleHomePostLike = async (postId) => {
+  try {
+    const res = await api(`/api/teacher-posts/${Number(postId)}/like`, "POST", {});
+    const post = state.homeFeedPosts.find((p) => Number(p.id) === Number(postId));
+    if (post) {
+      post.liked_by_me = Boolean(res.liked);
+      post.likes_count = Number(res.likes_count || 0);
+    }
+    const card = document.querySelector(`.home-post-card[data-post-id="${Number(postId)}"]`);
+    const likeBtn = card?.querySelector(".home-post-action-btn");
+    if (likeBtn) {
+      likeBtn.classList.toggle("is-liked", Boolean(res.liked));
+      const label = likeBtn.querySelector("span");
+      const countEl = likeBtn.querySelector("strong");
+      if (label) label.textContent = res.liked ? "Beğenildi" : "Beğen";
+      if (countEl) countEl.textContent = String(Number(res.likes_count || 0));
+    }
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
+window.submitHomePostComment = async (event, postId) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const input = document.getElementById(`home-comment-input-${Number(postId)}`);
+  const submit = form?.querySelector('button[type="submit"]');
+  const content = (input?.value || "").trim();
+  if (!content) return;
+  if (submit) submit.disabled = true;
+  try {
+    const res = await api(`/api/teacher-posts/${Number(postId)}/comments`, "POST", { content });
+    if (input) input.value = "";
+    const post = state.homeFeedPosts.find((p) => Number(p.id) === Number(postId));
+    if (post) {
+      post.comments = Array.isArray(post.comments) ? [...post.comments, res.comment] : [res.comment];
+      post.comments_count = Number(res.comments_count || post.comments.length);
+    }
+    const list = document.getElementById(`home-post-comments-${Number(postId)}`);
+    if (list && res.comment) {
+      list.insertAdjacentHTML("beforeend", renderHomePostCommentItem(postId, res.comment));
+    }
+    const countEl = document.getElementById(`home-post-comment-count-${Number(postId)}`);
+    if (countEl) countEl.textContent = String(Number(res.comments_count || 0));
+  } catch (error) {
+    showAlert(error.message, "error");
+  } finally {
+    if (submit) submit.disabled = false;
+  }
+};
+
+window.deleteHomePost = async (postId) => {
+  if (!confirm("Bu paylaşımı silmek istediğinize emin misiniz?")) return;
+  try {
+    await api(`/api/teacher-posts/${Number(postId)}`, "DELETE");
+    state.homeFeedPosts = state.homeFeedPosts.filter((p) => Number(p.id) !== Number(postId));
+    renderHomeFeedList();
+    showAlert("Paylaşım silindi.", "success");
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
+window.deleteHomePostComment = async (postId, commentId) => {
+  try {
+    await api(`/api/teacher-posts/${Number(postId)}/comments/${Number(commentId)}`, "DELETE");
+    const post = state.homeFeedPosts.find((p) => Number(p.id) === Number(postId));
+    if (post && Array.isArray(post.comments)) {
+      post.comments = post.comments.filter((c) => Number(c.id) !== Number(commentId));
+      post.comments_count = post.comments.length;
+    }
+    document.querySelector(`.home-post-comment[data-comment-id="${Number(commentId)}"]`)?.remove();
+    const countEl = document.getElementById(`home-post-comment-count-${Number(postId)}`);
+    if (countEl && post) countEl.textContent = String(post.comments_count);
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
+document.querySelectorAll(".home-feed-filter-pill").forEach((pill) => {
+  pill.addEventListener("click", () => {
+    loadHomeFeed(pill.dataset.feedScope || "all", true);
+  });
+});
+
+document.getElementById("home-post-link-toggle")?.addEventListener("click", () => {
+  const wrap = document.getElementById("home-post-link-wrap");
+  if (!wrap) return;
+  wrap.classList.toggle("hidden");
+  if (!wrap.classList.contains("hidden")) {
+    document.getElementById("home-post-link-url")?.focus();
+  }
+});
+
+document.getElementById("home-post-image")?.addEventListener("change", async (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  try {
+    const dataUrl = await compressPostImageFile(file);
+    state.homePostImageData = dataUrl;
+    const img = document.getElementById("home-post-image-preview");
+    if (img) img.src = dataUrl;
+    document.getElementById("home-post-image-preview-wrap")?.classList.remove("hidden");
+  } catch (error) {
+    showAlert(error.message || "Görsel eklenemedi.", "error");
+    event.target.value = "";
+  }
+});
+
+document.getElementById("home-post-image-remove")?.addEventListener("click", () => {
+  state.homePostImageData = "";
+  const input = document.getElementById("home-post-image");
+  if (input) input.value = "";
+  const img = document.getElementById("home-post-image-preview");
+  if (img) img.src = "";
+  document.getElementById("home-post-image-preview-wrap")?.classList.add("hidden");
+});
+
+document.getElementById("home-post-form")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submit = document.getElementById("home-post-submit");
+  const content = (document.getElementById("home-post-content")?.value || "").trim();
+  const category = document.getElementById("home-post-category")?.value || "Genel";
+  const linkUrl = (document.getElementById("home-post-link-url")?.value || "").trim();
+  if (!content && !state.homePostImageData) {
+    showAlert("Paylaşım metni veya fotoğraf ekleyin.", "error");
+    return;
+  }
+  if (submit) submit.disabled = true;
+  try {
+    const res = await api("/api/teacher-posts", "POST", {
+      content,
+      category,
+      link_url: linkUrl,
+      image_data: state.homePostImageData,
+    });
+    if (form) form.reset();
+    state.homePostImageData = "";
+    const previewImg = document.getElementById("home-post-image-preview");
+    if (previewImg) previewImg.src = "";
+    document.getElementById("home-post-image-preview-wrap")?.classList.add("hidden");
+    document.getElementById("home-post-link-wrap")?.classList.add("hidden");
+    if (res.post) {
+      state.homeFeedPosts = [res.post, ...(state.homeFeedPosts || [])];
+      state.homeFeedLoaded = true;
+      renderHomeFeedList();
+    } else {
+      await loadHomeFeed(state.homeFeedScope, true);
+    }
+    showAlert("Paylaşımınız yayınlandı.", "success");
+  } catch (error) {
+    showAlert(error.message, "error");
+  } finally {
+    if (submit) submit.disabled = false;
+  }
+});
 
 async function loadLeaderboard() {
   const data = await api("/api/leaderboard");
@@ -2411,6 +2709,7 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     if (tabId === "tab-suggestions" && !state.mySuggestionsLoaded) loadMySuggestions();
     if (tabId === "tab-home") {
       if (!state.leaderboardLoaded) loadLeaderboard();
+      if (!state.homeFeedLoaded) loadHomeFeed(state.homeFeedScope, true);
       renderUpcomingEventTicker();
     }
     if (tabId === "tab-agenda") loadTeacherAgenda();

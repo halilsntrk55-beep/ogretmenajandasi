@@ -24,9 +24,9 @@
   <link rel="icon" type="image/svg+xml" href="/brand/mebajanda-favicon.svg">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=bio-links-2026-12-08">
+  <link rel="stylesheet" href="/styles.css?v=home-feed-2026-12-08">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.1/dist/css/tabler.min.css">
-  <link rel="stylesheet" href="/css/tabler-app.css?v=bio-links-2026-12-08">
+  <link rel="stylesheet" href="/css/tabler-app.css?v=home-feed-2026-12-08">
 </head>
 <body>
   <div id="intro-video-backdrop" class="intro-video-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="intro-video-title">
@@ -210,17 +210,60 @@
               <div class="section-heading-row"><div><h2>Öğretmenler</h2><p class="text-secondary">Öğretmen profillerini keşfet</p></div></div>
               <div id="teacher-story-list" class="teacher-story-list"><span class="text-secondary">Öneriler yükleniyor…</span></div>
             </section>
-            <aside id="event-countdown" class="card-white event-countdown-card" aria-label="Yaklaşan etkinlik akışı">
-              <div class="section-heading-row"><div><h2>Yaklaşanlar</h2><p class="text-secondary">Takvim ve Ajandam kayıtları</p></div><button class="btn btn-secondary btn-sm tab-btn" data-tab="tab-notes" type="button">Takvimi aç →</button></div>
-              <div class="event-countdown-viewport"><div id="event-countdown-track" class="event-countdown-track"></div></div>
-              <p class="event-countdown-source">Resmî tarihler: <a href="https://www.meb.gov.tr/2026-2027-egitim-ogretim-yili-takvimi-aciklandi/haber/41057/tr" target="_blank" rel="noopener noreferrer">MEB</a> · <a href="https://tubitak.gov.tr/tr/duyuru/2204-lise-ogrencileri-arastirma-projeleri-yarismasi-ve-2204-b-ortaokul-ogrencileri-arastirma-projeleri-yarismasi-2027-yili-cagrilari-yayinlandi" target="_blank" rel="noopener noreferrer">TÜBİTAK</a></p>
-            </aside>
+            <section class="card-white home-feed-composer-card" aria-label="Yeni paylaşım oluştur">
+              <form id="home-post-form" class="home-post-form">
+                <div class="home-post-composer-top">
+                  <div id="home-composer-avatar" class="home-composer-avatar" aria-hidden="true"></div>
+                  <textarea id="home-post-content" class="form-control home-post-textarea" rows="2" maxlength="2000" placeholder="Ne düşünüyorsunuz? Ders fikri, etkinlik, fotoğraf veya duyuru paylaşın…"></textarea>
+                </div>
+                <div id="home-post-image-preview-wrap" class="home-post-image-preview-wrap hidden">
+                  <img id="home-post-image-preview" src="" alt="Paylaşım görseli önizlemesi">
+                  <button id="home-post-image-remove" class="btn btn-danger btn-sm" type="button">Görseli Kaldır</button>
+                </div>
+                <div id="home-post-link-wrap" class="home-post-link-wrap hidden">
+                  <input id="home-post-link-url" class="form-control" type="text" inputmode="url" maxlength="300" placeholder="Paylaşım bağlantısı (https://...)">
+                </div>
+                <div class="home-post-composer-bar">
+                  <div class="home-post-composer-tools">
+                    <select id="home-post-category" class="form-control home-post-cat-select" aria-label="Paylaşım kategorisi">
+                      <option value="Genel">Genel</option>
+                      <option value="Ders Paylaşımı">Ders Paylaşımı</option>
+                      <option value="Etkinlik">Etkinlik</option>
+                      <option value="Materyal">Materyal</option>
+                      <option value="Teknoloji &amp; AI">Teknoloji &amp; AI</option>
+                      <option value="Duyuru">Duyuru</option>
+                    </select>
+                    <label class="home-composer-tool-btn" for="home-post-image"><span>Fotoğraf</span><input id="home-post-image" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
+                    <button id="home-post-link-toggle" class="home-composer-tool-btn" type="button">Bağlantı</button>
+                  </div>
+                  <button id="home-post-submit" class="btn btn-primary btn-sm" type="submit">Paylaş</button>
+                </div>
+              </form>
+            </section>
+            <section class="home-feed-stream" aria-label="Öğretmen Paylaşımları">
+              <div class="card-white home-feed-header-card">
+                <div class="section-heading-row home-feed-heading-row">
+                  <div><h2>Öğretmen Paylaşımları</h2><p class="text-secondary">Öğretmenlerin son paylaşımları, fotoğrafları ve yorumları</p></div>
+                  <div class="home-feed-filter-pills" role="tablist" aria-label="Paylaşım filtresi">
+                    <button type="button" class="home-feed-filter-pill is-active" data-feed-scope="all">Tümü</button>
+                    <button type="button" class="home-feed-filter-pill" data-feed-scope="following">Takip &amp; Arkadaşlar</button>
+                    <button type="button" class="home-feed-filter-pill" data-feed-scope="mine">Paylaşımlarım</button>
+                  </div>
+                </div>
+              </div>
+              <div id="home-feed-list" class="home-feed-list"><p class="text-secondary">Paylaşımlar yükleniyor…</p></div>
+            </section>
           </div>
           <aside class="teacher-home-side">
             <div class="card-white teacher-leaderboard" aria-label="Senin için önerilen öğretmenler">
               <div class="leaderboard-heading"><div><h2>Senin için önerilenler</h2><p id="leaderboard-month" class="text-secondary">Öğretmenleri keşfet</p></div></div>
               <ul id="teacher-leaderboard" class="teacher-leaderboard-list"><li class="text-secondary">Öğretmenler yükleniyor…</li></ul>
             </div>
+            <aside id="event-countdown" class="card-white event-countdown-card" aria-label="Yaklaşan etkinlik akışı">
+              <div class="section-heading-row"><div><h2>Yaklaşanlar</h2><p class="text-secondary">Takvim ve Ajandam kayıtları</p></div><button class="btn btn-secondary btn-sm tab-btn" data-tab="tab-notes" type="button">Takvimi aç →</button></div>
+              <div class="event-countdown-viewport"><div id="event-countdown-track" class="event-countdown-track"></div></div>
+              <p class="event-countdown-source">Resmî tarihler: <a href="https://www.meb.gov.tr/2026-2027-egitim-ogretim-yili-takvimi-aciklandi/haber/41057/tr" target="_blank" rel="noopener noreferrer">MEB</a> · <a href="https://tubitak.gov.tr/tr/duyuru/2204-lise-ogrencileri-arastirma-projeleri-yarismasi-ve-2204-b-ortaokul-ogrencileri-arastirma-projeleri-yarismasi-2027-yili-cagrilari-yayinlandi" target="_blank" rel="noopener noreferrer">TÜBİTAK</a></p>
+            </aside>
           </aside>
         </div>
       </section>
@@ -992,6 +1035,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=bio-links-2026-12-08"></script>
+  <script src="/app.js?v=home-feed-2026-12-08"></script>
 </body>
 </html>
