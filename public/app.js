@@ -2135,7 +2135,15 @@ async function loadContacts() {
   try {
     const data = await api("/api/contacts");
     state.contactsLoaded = true;
-    root.innerHTML = data.contacts.length ? data.contacts.map((contact) => `<article class="contact-card"><div><strong>${escapeHtml(contact.name)}</strong><span class="contact-role">${escapeHtml(contact.role_label)}</span></div><a href="mailto:${escapeHtml(contact.email)}">${escapeHtml(contact.email)}</a></article>`).join("") : "<p class='text-secondary'>Listelenecek kullanıcı bulunamadı.</p>";
+    root.innerHTML = data.contacts.length ? data.contacts.map((contact) => {
+      const websiteHref = String(contact.website || "").trim();
+      const websiteLabel = String(contact.website_label || websiteHref.replace(/^https?:\/\//i, "")).trim();
+      const linksHtml = [
+        `<a href="mailto:${escapeHtml(contact.email)}">${escapeHtml(contact.email)}</a>`,
+        websiteHref ? `<a href="${escapeHtml(websiteHref)}" target="_blank" rel="noopener noreferrer">${escapeHtml(websiteLabel)}</a>` : "",
+      ].filter(Boolean).join("");
+      return `<article class="contact-card"><div><strong>${escapeHtml(contact.name)}</strong><span class="contact-role">${escapeHtml(contact.role_label)}</span></div><div class="contact-links">${linksHtml}</div></article>`;
+    }).join("") : "<p class='text-secondary'>Listelenecek kullanıcı bulunamadı.</p>";
   } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
 }
 

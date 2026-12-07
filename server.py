@@ -1538,19 +1538,35 @@ class AppHandler(BaseHTTPRequestHandler):
             if not sess or sess["role"] not in ("teacher", "moderator", "admin"):
                 return self.send_json(401, {"error": "İletişim listesini görmek için giriş yapın."})
             conn = get_db()
-            contacts = [dict(row) for row in conn.execute(
+            rows = conn.execute(
                 """SELECT CASE WHEN role = 'admin' THEN 'Halil ŞENTÜRK' ELSE name END AS name,
                           email,
                           CASE role WHEN 'admin' THEN 'Site Yöneticisi'
                                     WHEN 'moderator' THEN 'Moderatör'
                                     ELSE 'Öğretmen' END AS role_label
                    FROM users
-                   WHERE role IN ('admin', 'moderator')
-                      OR (role = 'teacher' AND status IN ('approved', 'pending'))
+                   WHERE (
+                          role IN ('admin', 'moderator')
+                          OR (role = 'teacher' AND status IN ('approved', 'pending'))
+                         )
+                     AND lower(trim(COALESCE(email, ''))) NOT IN (
+                          'halil',
+                          'admin@gmail.com',
+                          'admin@admin',
+                          'admin@admin.com',
+                          'admin@ogretmenajandasi.local'
+                     )
                    ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'moderator' THEN 1 ELSE 2 END,
                             lower(name), id"""
-            ).fetchall()]
+            ).fetchall()
             conn.close()
+            contacts = []
+            for row in rows:
+                item = dict(row)
+                if (item.get("email") or "").strip().lower() == "halilsntrk55@gmail.com":
+                    item["website"] = "https://www.halilsenturk.com"
+                    item["website_label"] = "www.halilsenturk.com"
+                contacts.append(item)
             return self.send_json(200, {"contacts": contacts})
 
         if path == "/api/classes":
