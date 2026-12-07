@@ -668,6 +668,33 @@ window.openTeacherMessage = async (teacherId) => {
   await loadTeacherConversation(Number(teacherId));
 };
 
+function groupAvatarMarkup(group, extraClass = "") {
+  const imgClass = `wa-group-avatar-img ${extraClass}`.trim();
+  if (group?.group_image) {
+    return `<img class="${imgClass}" src="${escapeHtml(group.group_image)}" alt="" aria-hidden="true" loading="lazy" decoding="async">`;
+  }
+  const spanClass = `wa-group-avatar ${extraClass}`.trim();
+  return `<span class="${spanClass}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>`;
+}
+
+async function compressGroupImageFile(file) {
+  if (!file) return "";
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+    throw new Error("PNG, JPEG veya WebP biçiminde bir görsel seçin.");
+  }
+  const image = await createImageBitmap(file);
+  const scale = Math.min(1, 256 / Math.max(image.width, image.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+  let dataUrl = canvas.toDataURL("image/webp", 0.78);
+  if (!dataUrl.startsWith("data:image/webp")) dataUrl = canvas.toDataURL("image/jpeg", 0.8);
+  if (dataUrl.length > 340_000) throw new Error("Görsel boyutu çok büyük. Daha küçük bir görsel seçin.");
+  return dataUrl;
+}
+
 function renderWaChatList() {
   const root = document.getElementById("teacher-conversations-list");
   if (!root || state.user?.role !== "teacher") return;
@@ -679,6 +706,7 @@ function renderWaChatList() {
         kind: "group",
         id: Number(group.id),
         name: group.name,
+        group,
         subtitle: `${group.member_count} üye`,
         preview: group.last_message
           ? `${group.last_sender_name ? `${group.last_sender_name.split(/\s+/)[0]}: ` : ""}${group.last_message_type === "event" ? "📅 " : ""}${group.last_message}`
@@ -715,7 +743,7 @@ function renderWaChatList() {
   }
   root.innerHTML = filtered.map((item) => {
     const avatar = item.kind === "group"
-      ? `<span class="wa-group-avatar" aria-hidden="true"><svg><use href="/icons.svg#users"></use></svg></span>`
+      ? groupAvatarMarkup(item.group)
       : teacherAvatarMarkup({ ...item.teacher, id: item.id }, "wa-item-avatar");
     const onclick = item.kind === "group" ? `loadGroupConversation(${item.id})` : `loadTeacherConversation(${item.id})`;
     return `
@@ -845,14 +873,15 @@ window.loadGroupConversation = async (groupId, refreshList = true, silent = fals
     document.getElementById("wa-active-subtitle").textContent = `${group.member_count} üye · ${group.auto_sync_events ? "Etkinlikler takvime otomatik eklenir" : "Otomatik takvim kapalı"}`;
     const av = document.getElementById("wa-active-avatar");
     if (av) {
-      av.innerHTML = `<span class="wa-group-avatar wa-header-avatar" aria-hidden="true"><svg><use href="/icons.svg#users"></use></svg></span>`;
+      av.innerHTML = groupAvatarMarkup(group, "wa-header-avatar");
       av.classList.remove("hidden");
     }
     const actionsEl = document.getElementById("wa-active-actions");
     if (actionsEl) {
       actionsEl.innerHTML = `
         <button class="btn btn-secondary btn-sm wa-sync-toggle${group.auto_sync_events ? " is-on" : ""}" type="button" onclick="toggleGroupAutoSync(${group.id}, ${!group.auto_sync_events})">${group.auto_sync_events ? "📅 Oto-Takvim Açık" : "📅 Oto-Takvim Kapalı"}</button>
-        <button class="btn btn-secondary btn-sm" type="button" onclick="openGroupMembersFromChat(${group.id})">Üyeler</button>`;
+        <button class="btn btn-secondary btn-sm" type="button" onclick="openGroupMembersFromChat(${group.id})">Üyeler</button>
+        <button class="btn btn-danger btn-sm" type="button" onclick="leaveTeacherGroup(${group.id})">Gruptan Çık</button>`;
     }
     document.getElementById("wa-event-toggle-btn")?.classList.remove("hidden");
     form.classList.remove("hidden");
@@ -1234,7 +1263,7 @@ function renderTeacherGroupsList(groups = state.waGroups) {
     const unread = Number(group.unread_count || 0);
     return `
       <button class="wa-chat-item${Number(group.id) === Number(state.selectedTeacherGroupId) ? " is-active" : ""}" type="button" onclick="openTeacherGroup(${group.id})">
-        <span class="wa-group-avatar" aria-hidden="true"><svg><use href="/icons.svg#users"></use></svg></span>
+        ${groupAvatarMarkup(group)}
         <span class="wa-chat-item-body">
           <span class="wa-chat-item-top"><strong>${escapeHtml(group.name)}</strong><time>${escapeHtml(waFormatChatListTime(group.last_message_at || group.created_at))}</time></span>
           <span class="wa-chat-item-bottom"><small>${escapeHtml(preview)}</small>${unread ? `<span class="wa-unread-count">${unread}</span>` : ""}</span>
@@ -1358,7 +1387,7 @@ function buildGroupDetailHeaderHtml(group, memberCount, autoSync, mode) {
   return `
     <header class="wa-group-detail-header">
       <div class="wa-group-detail-title">
-        <span class="wa-group-avatar wa-header-avatar" aria-hidden="true"><svg><use href="/icons.svg#users"></use></svg></span>
+        ${groupAvatarMarkup(group, "wa-header-avatar")}
         <div>
           <h2>${escapeHtml(group.name)}</h2>
           <p class="text-secondary">${memberCount} üye · ${escapeHtml(group.description || "Grup sohbeti ve etkinlik paylaşımı")}</p>
@@ -1370,6 +1399,7 @@ function buildGroupDetailHeaderHtml(group, memberCount, autoSync, mode) {
           <button type="button" class="wa-mode-btn${mode === "members" ? " is-active" : ""}" onclick="setGroupDetailMode(${group.id}, 'members')">Üyeler (${memberCount})</button>
         </div>
         <button class="btn btn-secondary btn-sm wa-sync-toggle${autoSync ? " is-on" : ""}" type="button" onclick="toggleGroupAutoSync(${group.id}, ${!autoSync})">${autoSync ? "📅 Oto-Takvim Açık" : "📅 Oto-Takvim Kapalı"}</button>
+        <button class="btn btn-danger btn-sm" type="button" onclick="leaveTeacherGroup(${group.id})">Gruptan Çık</button>
         ${isOwner ? `<button class="btn btn-danger btn-sm" type="button" onclick="deleteTeacherGroup(${group.id})">Grubu Sil</button>` : ""}
       </div>
     </header>`;
@@ -1404,10 +1434,52 @@ async function loadTeacherGroupDetail(groupId, refreshGroups = true) {
     const data = await api(`/api/teacher-groups/${Number(groupId)}`);
     const group = data.group;
     const isOwner = Boolean(group.is_owner);
+    const isAdmin = Boolean(group.is_admin || isOwner);
     const members = data.members || [];
-    const autoSync = groupMeta ? Boolean(groupMeta.auto_sync_events) : true;
+    const autoSync = groupMeta ? Boolean(groupMeta.auto_sync_events) : Boolean(group.auto_sync_events);
     const headerHtml = buildGroupDetailHeaderHtml(group, members.length, autoSync, "members");
-    root.innerHTML = `${headerHtml}<div class="wa-group-members-panel"><h3>Üyeler (${members.length})</h3><div class="teacher-group-members">${members.map((teacher) => `<div class="teacher-group-member">${teacherAvatarMarkup(teacher)}<div class="teacher-friend-copy"><strong>${escapeHtml(teacher.name)}${teacher.is_owner ? " · Grup sahibi" : ""}</strong><small>${escapeHtml([teacher.specialty, teacher.institution].filter(Boolean).join(" · ") || "Öğretmen")}</small></div>${isOwner && !teacher.is_owner ? `<button class="btn btn-secondary btn-sm" type="button" onclick="removeTeacherFromGroup(${group.id},${teacher.id})">Üyeyi Çıkar</button>` : !isOwner && Number(teacher.id) === Number(state.user.id) ? `<button class="btn btn-secondary btn-sm" type="button" onclick="removeTeacherFromGroup(${group.id},${teacher.id})">Gruptan Ayrıl</button>` : ""}</div>`).join("")}</div>${isOwner ? `<hr><h3>Öğretmen Ekle</h3><form class="teacher-group-search-form" onsubmit="searchTeachersForGroup(event,${group.id})"><label class="form-label" for="teacher-group-search-${group.id}">Ad, kullanıcı adı veya branş ara</label><div class="teacher-group-search-row"><input class="form-control" id="teacher-group-search-${group.id}" maxlength="80" required placeholder="Öğretmen ara"><button class="btn btn-secondary" type="submit">Ara</button></div></form><div id="teacher-group-search-results" class="teacher-group-search-results"></div>` : ""}</div>`;
+    const settingsHtml = isAdmin ? `
+      <section class="wa-group-settings-card">
+        <h3>Grup İkonu ve Bilgileri</h3>
+        <div class="wa-group-photo-row">
+          ${groupAvatarMarkup(group, "wa-group-settings-avatar")}
+          <div class="wa-group-photo-actions">
+            <label class="btn btn-secondary btn-sm wa-upload-label">
+              <span>Resim Yükle</span>
+              <input type="file" accept="image/png,image/jpeg,image/webp" hidden onchange="uploadGroupImage(${group.id}, this)">
+            </label>
+            ${group.group_image ? `<button class="btn btn-danger btn-sm" type="button" onclick="removeGroupImage(${group.id})">Resmi Kaldır</button>` : ""}
+          </div>
+        </div>
+        <form class="wa-group-info-form" onsubmit="saveGroupInfo(event, ${group.id})">
+          <div class="wa-group-info-fields">
+            <input class="form-control" id="group-edit-name-${group.id}" maxlength="80" required value="${escapeHtml(group.name)}" placeholder="Grup adı">
+            <input class="form-control" id="group-edit-desc-${group.id}" maxlength="300" value="${escapeHtml(group.description || "")}" placeholder="Grup açıklaması">
+          </div>
+          <button class="btn btn-primary btn-sm" type="submit">Bilgileri Kaydet</button>
+        </form>
+      </section>
+      <hr>` : "";
+
+    root.innerHTML = `${headerHtml}<div class="wa-group-members-panel">${settingsHtml}<h3>Üyeler (${members.length})</h3><div class="teacher-group-members">${members.map((teacher) => {
+      const isSelf = Number(teacher.id) === Number(state.user.id);
+      const memberIsOwner = Boolean(teacher.is_owner);
+      const memberIsAdmin = Boolean(teacher.is_admin || memberIsOwner);
+      const roleBadge = memberIsOwner
+        ? '<span class="wa-role-badge is-owner">Grup Kurucusu</span>'
+        : memberIsAdmin
+          ? '<span class="wa-role-badge is-admin">Grup Yöneticisi</span>'
+          : "";
+      const roleBtn = isAdmin && !memberIsOwner
+        ? `<button class="btn btn-secondary btn-sm" type="button" onclick="toggleGroupMemberRole(${group.id},${teacher.id},'${memberIsAdmin ? "member" : "admin"}')">${memberIsAdmin ? "Yöneticiliği Al" : "Yönetici Yap"}</button>`
+        : "";
+      const removeBtn = isSelf
+        ? `<button class="btn btn-danger btn-sm" type="button" onclick="leaveTeacherGroup(${group.id})">Gruptan Çık</button>`
+        : (isAdmin && !memberIsOwner && (isOwner || !memberIsAdmin))
+          ? `<button class="btn btn-secondary btn-sm" type="button" onclick="removeTeacherFromGroup(${group.id},${teacher.id})">Çıkar</button>`
+          : "";
+      return `<div class="teacher-group-member">${teacherAvatarMarkup(teacher)}<div class="teacher-friend-copy"><strong>${escapeHtml(teacher.name)} ${roleBadge}</strong><small>${escapeHtml([teacher.specialty, teacher.institution].filter(Boolean).join(" · ") || "Öğretmen")}</small></div><div class="wa-member-actions">${roleBtn}${removeBtn}</div></div>`;
+    }).join("")}</div>${isAdmin ? `<hr><h3>Öğretmen Ekle</h3><form class="teacher-group-search-form" onsubmit="searchTeachersForGroup(event,${group.id})"><label class="form-label" for="teacher-group-search-${group.id}">Ad, kullanıcı adı veya branş ara</label><div class="teacher-group-search-row"><input class="form-control" id="teacher-group-search-${group.id}" maxlength="80" required placeholder="Öğretmen ara"><button class="btn btn-secondary" type="submit">Ara</button></div></form><div id="teacher-group-search-results" class="teacher-group-search-results"></div>` : ""}</div>`;
     if (refreshGroups) await loadTeacherGroups();
   } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
 }
@@ -1438,9 +1510,9 @@ function renderGroupChatShell(root, group, memberCount, autoSync) {
       </div>
       <div id="group-inline-hint-${group.id}" class="wa-date-hint hidden"></div>
       <form class="wa-composer" onsubmit="sendInlineGroupMessage(event, ${group.id})">
-        <button class="wa-icon-btn wa-composer-attach" type="button" title="Etkinlik paylaş ve takvime ekle" onclick="document.getElementById('group-inline-event-box-${group.id}').classList.toggle('hidden')"><svg aria-hidden="true"><use href="/icons.svg#calendar-plus"></use></svg></button>
+        <button class="wa-icon-btn wa-composer-attach" type="button" title="Etkinlik paylaş ve takvime ekle" onclick="document.getElementById('group-inline-event-box-${group.id}').classList.toggle('hidden')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"/><path d="M16 2v4M8 2v4M3 10h18M19 16v6M16 19h6"/></svg></button>
         <textarea id="group-inline-input-${group.id}" class="form-control wa-input" rows="1" maxlength="2000" placeholder="Gruba mesaj veya tarihli duyuru yazın…" required></textarea>
-        <button class="wa-send-btn" type="submit" aria-label="Gönder"><svg aria-hidden="true"><use href="/icons.svg#send"></use></svg></button>
+        <button class="wa-send-btn" type="submit" aria-label="Gönder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg></button>
       </form>
     </div>`;
   const inlineInput = document.getElementById(`group-inline-input-${group.id}`);
@@ -1496,6 +1568,72 @@ window.removeTeacherFromGroup = async (groupId, teacherId) => {
     const result = await api(`/api/teacher-groups/${groupId}/members/${teacherId}`, "DELETE");
     showAlert(result.message, "success");
     await loadTeacherGroups();
+    loadTeacherConversations(false);
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
+window.leaveTeacherGroup = async (groupId) => {
+  if (!window.confirm("Bu gruptan çıkmak istediğinize emin misiniz?")) return;
+  try {
+    const result = await api(`/api/teacher-groups/${Number(groupId)}/members/${Number(state.user.id)}`, "DELETE");
+    if (Number(state.selectedTeacherGroupId) === Number(groupId)) state.selectedTeacherGroupId = null;
+    if (state.activeChatType === "group" && Number(state.activeChatGroupId) === Number(groupId)) {
+      state.activeChatGroupId = null;
+      state.activeChatType = "direct";
+      document.getElementById("wa-shell")?.classList.remove("has-active-chat");
+      document.getElementById("direct-message-form")?.classList.add("hidden");
+      document.getElementById("direct-message-heading").textContent = "Sohbet seçin";
+      document.getElementById("wa-active-subtitle").textContent = "Mesajlaşmak için soldan bir kişi veya grup seçin.";
+      document.getElementById("wa-active-avatar")?.classList.add("hidden");
+      document.getElementById("wa-active-actions").innerHTML = "";
+    }
+    showAlert(result.message, "success");
+    await loadTeacherGroups();
+    await loadTeacherConversations(false);
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
+window.toggleGroupMemberRole = async (groupId, teacherId, role) => {
+  try {
+    const result = await api(`/api/teacher-groups/${Number(groupId)}/members/${Number(teacherId)}`, "PUT", { role });
+    showAlert(result.message, "success");
+    await loadTeacherGroupDetail(groupId, false);
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
+window.uploadGroupImage = async (groupId, input) => {
+  const file = input?.files && input.files[0];
+  if (!file) return;
+  try {
+    const group_image = await compressGroupImageFile(file);
+    const result = await api(`/api/teacher-groups/${Number(groupId)}`, "PUT", { group_image });
+    showAlert(result.message, "success");
+    await loadTeacherGroups();
+    loadTeacherConversations(false);
+  } catch (error) {
+    showAlert(error.message || "Görsel yüklenemedi.", "error");
+    if (input) input.value = "";
+  }
+};
+
+window.removeGroupImage = async (groupId) => {
+  try {
+    const result = await api(`/api/teacher-groups/${Number(groupId)}`, "PUT", { group_image: "" });
+    showAlert(result.message, "success");
+    await loadTeacherGroups();
+    loadTeacherConversations(false);
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
+window.saveGroupInfo = async (event, groupId) => {
+  event.preventDefault();
+  const name = document.getElementById(`group-edit-name-${groupId}`)?.value.trim() || "";
+  const description = document.getElementById(`group-edit-desc-${groupId}`)?.value.trim() || "";
+  try {
+    const result = await api(`/api/teacher-groups/${Number(groupId)}`, "PUT", { name, description });
+    showAlert(result.message, "success");
+    await loadTeacherGroups();
+    loadTeacherConversations(false);
   } catch (error) { showAlert(error.message, "error"); }
 };
 
@@ -1506,6 +1644,7 @@ window.deleteTeacherGroup = async (groupId) => {
     state.selectedTeacherGroupId = null;
     showAlert(result.message, "success");
     await loadTeacherGroups();
+    loadTeacherConversations(false);
   } catch (error) { showAlert(error.message, "error"); }
 };
 
@@ -1514,10 +1653,12 @@ document.getElementById("teacher-group-create-form").addEventListener("submit", 
   const form = event.currentTarget;
   const name = document.getElementById("teacher-group-name").value.trim();
   const description = document.getElementById("teacher-group-description").value.trim();
+  const imageInput = document.getElementById("teacher-group-image");
   const button = form.querySelector("button[type=submit]");
   button.disabled = true;
   try {
-    const result = await api("/api/teacher-groups", "POST", { name, description });
+    const group_image = imageInput?.files?.[0] ? await compressGroupImageFile(imageInput.files[0]) : "";
+    const result = await api("/api/teacher-groups", "POST", { name, description, group_image });
     state.selectedTeacherGroupId = Number(result.id);
     form.reset();
     showAlert(result.message, "success");
@@ -2049,6 +2190,19 @@ document.getElementById("register-form").addEventListener("submit", async (e) =>
   } catch (err) {
     showAlert(err.message, "error");
   }
+});
+
+// Header profile click navigates to home from anywhere
+document.getElementById("nav-user-name")?.addEventListener("click", () => {
+  if (!state.user) return;
+  closeIntroVideo();
+  closeMobileMore();
+  const profileDialog = document.getElementById("teacher-profile-dialog");
+  if (profileDialog?.open) profileDialog.close();
+  if (state.user.role === "teacher") {
+    document.querySelector('.tab-btn[data-tab="tab-home"]')?.click();
+  }
+  window.scrollTo({ top: 0, behavior: "smooth" });
 });
 
 // Logout

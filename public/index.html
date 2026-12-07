@@ -24,9 +24,9 @@
   <link rel="icon" type="image/svg+xml" href="/brand/mebajanda-favicon.svg">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=home-profile-2026-12-08b">
+  <link rel="stylesheet" href="/styles.css?v=nav-home-2026-12-08">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.1/dist/css/tabler.min.css">
-  <link rel="stylesheet" href="/css/tabler-app.css?v=home-profile-2026-12-08b">
+  <link rel="stylesheet" href="/css/tabler-app.css?v=nav-home-2026-12-08">
 </head>
 <body>
   <div id="intro-video-backdrop" class="intro-video-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="intro-video-title">
@@ -61,7 +61,7 @@
       <nav class="nav-links" aria-label="Ana Menü">
         <button id="nav-login-btn" class="btn btn-secondary hidden" type="button"><img class="btn-brand-icon" src="/brand/mebajanda-symbol-color.svg" alt="" aria-hidden="true"><span>Giriş Yap</span></button>
         <button id="nav-register-btn" class="btn btn-primary hidden" type="button"><img class="btn-brand-icon" src="/brand/mebajanda-symbol-white.svg" alt="" aria-hidden="true"><span>Kayıt Ol</span></button>
-        <span id="nav-user-name" class="nav-user-name hidden"></span>
+        <button id="nav-user-name" class="nav-user-name hidden" type="button" title="Ana sayfaya git" aria-label="Ana sayfaya git"></button>
         <span id="nav-moderator-badge" class="moderator-badge hidden">MODERATÖR</span>
         <button id="nav-logout-btn" class="btn btn-secondary hidden" type="button"><img class="btn-brand-icon" src="/brand/mebajanda-symbol-color.svg" alt="" aria-hidden="true"><span>Çıkış Yap</span></button>
       </nav>
@@ -819,9 +819,9 @@
             </div>
             <div id="wa-date-hint" class="wa-date-hint hidden"></div>
             <form id="direct-message-form" class="wa-composer hidden">
-              <button id="wa-event-toggle-btn" class="wa-icon-btn wa-composer-attach" type="button" title="Etkinlik paylaş ve takvime ekle"><svg aria-hidden="true"><use href="/icons.svg#calendar-plus"></use></svg></button>
+              <button id="wa-event-toggle-btn" class="wa-icon-btn wa-composer-attach" type="button" title="Etkinlik paylaş ve takvime ekle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"/><path d="M16 2v4M8 2v4M3 10h18M19 16v6M16 19h6"/></svg></button>
               <textarea class="form-control wa-input" id="direct-message-content" maxlength="2000" rows="1" placeholder="Bir mesaj yazın…" required></textarea>
-              <button class="wa-send-btn" type="submit" aria-label="Gönder"><svg aria-hidden="true"><use href="/icons.svg#send"></use></svg></button>
+              <button class="wa-send-btn" type="submit" aria-label="Gönder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg></button>
             </form>
           </div>
         </div>
@@ -839,6 +839,8 @@
               <input class="form-control" id="teacher-group-name" maxlength="80" required placeholder="Örn. 4-A Zümresi">
               <label class="form-label" for="teacher-group-description">Açıklama <span class="text-secondary">(isteğe bağlı)</span></label>
               <textarea class="form-control" id="teacher-group-description" maxlength="300" rows="2" placeholder="Grubun amacı"></textarea>
+              <label class="form-label" for="teacher-group-image">Grup ikonu / resmi <span class="text-secondary">(isteğe bağlı)</span></label>
+              <input class="form-control" id="teacher-group-image" type="file" accept="image/png,image/jpeg,image/webp">
               <button class="btn btn-primary" type="submit">Grup Oluştur</button>
             </form>
           </details>
@@ -986,6 +988,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=home-profile-2026-12-08c"></script>
+  <script src="/app.js?v=nav-home-2026-12-08"></script>
 </body>
 </html>

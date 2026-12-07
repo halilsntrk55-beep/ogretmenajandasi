@@ -133,7 +133,7 @@ def send_password_reset_email(recipient, reset_url=None):
 _CONN_POOL = queue.LifoQueue(maxsize=8)
 _MEM_RATE_LIMITS = {}
 _MEM_RATE_LOCK = threading.Lock()
-SCHEMA_VERSION = "schema-v2026-12-08-wa-chat"
+SCHEMA_VERSION = "schema-v2026-12-08-group-admin"
 
 
 def _open_raw_db():
@@ -604,6 +604,7 @@ def _apply_schema(conn, seed_admin=True):
             owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             name TEXT NOT NULL,
             description TEXT NOT NULL DEFAULT '',
+            group_image TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL
         )""",
         """CREATE TABLE IF NOT EXISTS teacher_group_members (
@@ -611,6 +612,7 @@ def _apply_schema(conn, seed_admin=True):
             teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             added_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             added_at TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'member',
             auto_sync_events BOOLEAN NOT NULL DEFAULT TRUE,
             PRIMARY KEY (group_id, teacher_id)
         )""",
@@ -673,7 +675,10 @@ def _apply_schema(conn, seed_admin=True):
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT ''")
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS institution TEXT NOT NULL DEFAULT ''")
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_image TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE teacher_groups ADD COLUMN IF NOT EXISTS group_image TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE teacher_group_members ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'member'")
     conn.execute("ALTER TABLE teacher_group_members ADD COLUMN IF NOT EXISTS auto_sync_events BOOLEAN NOT NULL DEFAULT TRUE")
+    conn.execute("UPDATE teacher_group_members gm SET role = 'admin' FROM teacher_groups g WHERE gm.group_id = g.id AND gm.teacher_id = g.owner_id AND gm.role <> 'admin'")
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_username_ci_unique ON users (lower(username)) WHERE username IS NOT NULL AND username <> ''")
 
     perf_indexes = [
@@ -847,6 +852,43 @@ def extract_event_from_text(text: str, explicit_title: str = "", explicit_date: 
     has_keyword = any(kw in norm for kw in _EVENT_KEYWORDS)
     auto_sync = bool(detected_date and (explicit_date or has_keyword))
     return title, detected_date, detected_time, auto_sync
+
+
+def _validate_image_data_url(image_data: str, max_len: int = 350_000) -> str:
+    val = str(image_data or "").strip()
+    if not val:
+        return ""
+    image_match = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)", val)
+    if not image_match or len(val) > max_len:
+        raise ValueError("Görsel geçersiz veya çok büyük.")
+    try:
+        image_bytes = base64.b64decode(image_match.group(2), validate=True)
+    except Exception:
+        raise ValueError("Görsel çözümlenemedi.")
+    mime = image_match.group(1)
+    valid_sig = (
+        (mime == "png" and image_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
+        or (mime == "jpeg" and image_bytes.startswith(b"\xff\xd8\xff"))
+        or (mime == "webp" and image_bytes.startswith(b"RIFF") and image_bytes[8:12] == b"WEBP")
+    )
+    if not valid_sig:
+        raise ValueError("Yalnızca geçerli PNG, JPEG veya WebP görselleri kabul edilir.")
+    return val
+
+
+def _get_group_membership(conn, group_id: int, user_id: int):
+    return conn.execute(
+        """SELECT g.id, g.name, g.description, g.owner_id,
+                  CASE WHEN length(COALESCE(g.group_image, '')) <= 350000 THEN COALESCE(g.group_image, '') ELSE '' END AS group_image,
+                  (g.owner_id = ?) AS is_owner,
+                  (g.owner_id = ? OR COALESCE(m.role, 'member') = 'admin') AS is_admin,
+                  COALESCE(m.role, 'member') AS member_role,
+                  COALESCE(m.auto_sync_events, TRUE) AS auto_sync_events
+           FROM teacher_groups g
+           JOIN teacher_group_members m ON m.group_id = g.id AND m.teacher_id = ?
+           WHERE g.id = ?""",
+        (user_id, user_id, user_id, group_id),
+    ).fetchone()
 
 
 def _sync_group_message_to_events(conn, msg_id, group_name, title, event_date, event_time, description, teacher_ids, now_iso):
@@ -1480,7 +1522,9 @@ class AppHandler(BaseHTTPRequestHandler):
             conn = get_db()
             rows = conn.execute(
                 """SELECT g.id, g.name, g.description, g.owner_id, g.created_at,
+                          CASE WHEN length(COALESCE(g.group_image, '')) <= 350000 THEN COALESCE(g.group_image, '') ELSE '' END AS group_image,
                           (g.owner_id = ?) AS is_owner,
+                          (g.owner_id = ? OR COALESCE(mine.role, 'member') = 'admin') AS is_admin,
                           COALESCE(mine.auto_sync_events, TRUE) AS auto_sync_events,
                           (SELECT COUNT(*) FROM teacher_group_members m WHERE m.group_id = g.id) AS member_count,
                           lm.content AS last_message,
@@ -1503,7 +1547,7 @@ class AppHandler(BaseHTTPRequestHandler):
                        LIMIT 1
                    ) lm ON TRUE
                    ORDER BY COALESCE(lm.created_at, g.created_at) DESC, g.id DESC""",
-                (sess["user_id"], sess["user_id"], sess["user_id"], sess["user_id"]),
+                (sess["user_id"], sess["user_id"], sess["user_id"], sess["user_id"], sess["user_id"]),
             ).fetchall()
             conn.close()
             groups = [dict(row) for row in rows]
@@ -1520,13 +1564,15 @@ class AppHandler(BaseHTTPRequestHandler):
             try:
                 group = conn.execute(
                     """SELECT g.id, g.name, g.description, g.owner_id, g.created_at,
+                              CASE WHEN length(COALESCE(g.group_image, '')) <= 350000 THEN COALESCE(g.group_image, '') ELSE '' END AS group_image,
                               (g.owner_id = ?) AS is_owner,
+                              (g.owner_id = ? OR COALESCE(mine.role, 'member') = 'admin') AS is_admin,
                               COALESCE(mine.auto_sync_events, TRUE) AS auto_sync_events,
                               (SELECT COUNT(*) FROM teacher_group_members m WHERE m.group_id = g.id) AS member_count
                        FROM teacher_groups g
                        JOIN teacher_group_members mine ON mine.group_id = g.id AND mine.teacher_id = ?
                        WHERE g.id = ?""",
-                    (sess["user_id"], sess["user_id"], group_id),
+                    (sess["user_id"], sess["user_id"], sess["user_id"], group_id),
                 ).fetchone()
                 if not group:
                     return self.send_json(404, {"error": "Grup bulunamadı veya bu gruba üye değilsiniz."})
@@ -1576,11 +1622,14 @@ class AppHandler(BaseHTTPRequestHandler):
             conn = get_db()
             group = conn.execute(
                 """SELECT g.id, g.name, g.description, g.owner_id, g.created_at,
-                          (g.owner_id = ?) AS is_owner
+                          CASE WHEN length(COALESCE(g.group_image, '')) <= 350000 THEN COALESCE(g.group_image, '') ELSE '' END AS group_image,
+                          (g.owner_id = ?) AS is_owner,
+                          (g.owner_id = ? OR COALESCE(mine.role, 'member') = 'admin') AS is_admin,
+                          COALESCE(mine.auto_sync_events, TRUE) AS auto_sync_events
                    FROM teacher_groups g
                    JOIN teacher_group_members mine ON mine.group_id = g.id AND mine.teacher_id = ?
                    WHERE g.id = ?""",
-                (sess["user_id"], sess["user_id"], group_id),
+                (sess["user_id"], sess["user_id"], sess["user_id"], group_id),
             ).fetchone()
             if not group:
                 conn.close()
@@ -1588,10 +1637,12 @@ class AppHandler(BaseHTTPRequestHandler):
             members = conn.execute(
                 """SELECT u.id, u.name, u.username, u.specialty, u.institution,
                           CASE WHEN length(u.profile_image) <= 280000 THEN u.profile_image ELSE '' END AS profile_image,
-                          (u.id = ?) AS is_owner
+                          (u.id = ?) AS is_owner,
+                          (u.id = ? OR COALESCE(gm.role, 'member') = 'admin') AS is_admin,
+                          COALESCE(gm.role, 'member') AS role
                    FROM teacher_group_members gm JOIN users u ON u.id = gm.teacher_id
-                   WHERE gm.group_id = ? ORDER BY is_owner DESC, lower(u.name) ASC""",
-                (group["owner_id"], group_id),
+                   WHERE gm.group_id = ? ORDER BY is_owner DESC, is_admin DESC, lower(u.name) ASC""",
+                (group["owner_id"], group["owner_id"], group_id),
             ).fetchall()
             conn.close()
             return self.send_json(200, {"group": dict(group), "members": [dict(row) for row in members]})
@@ -2411,15 +2462,19 @@ class AppHandler(BaseHTTPRequestHandler):
             description = str(data.get("description") or "").strip()
             if not name or len(name) > 80 or len(description) > 300:
                 return self.send_json(400, {"error": "Grup adı 1–80, açıklama en fazla 300 karakter olmalıdır."})
+            try:
+                group_image = _validate_image_data_url(data.get("group_image") or "")
+            except ValueError as exc:
+                return self.send_json(400, {"error": str(exc)})
             conn = get_db()
             created_at = datetime.now().isoformat()
             row = conn.execute(
-                "INSERT INTO teacher_groups (owner_id, name, description, created_at) VALUES (?, ?, ?, ?) RETURNING id",
-                (sess["user_id"], name, description, created_at),
+                "INSERT INTO teacher_groups (owner_id, name, description, group_image, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id",
+                (sess["user_id"], name, description, group_image, created_at),
             ).fetchone()
             group_id = row["id"]
             conn.execute(
-                "INSERT INTO teacher_group_members (group_id, teacher_id, added_by, added_at) VALUES (?, ?, ?, ?)",
+                "INSERT INTO teacher_group_members (group_id, teacher_id, added_by, added_at, role) VALUES (?, ?, ?, ?, 'admin')",
                 (group_id, sess["user_id"], sess["user_id"], created_at),
             )
             conn.commit()
@@ -2436,10 +2491,10 @@ class AppHandler(BaseHTTPRequestHandler):
             except (TypeError, ValueError):
                 return self.send_json(400, {"error": "Bir öğretmen seçin."})
             conn = get_db()
-            group = conn.execute("SELECT id FROM teacher_groups WHERE id = ? AND owner_id = ?", (group_id, sess["user_id"])).fetchone()
-            if not group:
+            membership = _get_group_membership(conn, group_id, sess["user_id"])
+            if not membership or not membership["is_admin"]:
                 conn.close()
-                return self.send_json(404, {"error": "Grup bulunamadı veya grup sahibi değilsiniz."})
+                return self.send_json(403, {"error": "Bu gruba üye eklemek için grup yöneticisi olmalısınız."})
             teacher = conn.execute("SELECT id FROM users WHERE id = ? AND role = 'teacher' AND status = 'approved'", (teacher_id,)).fetchone()
             if not teacher:
                 conn.close()
@@ -2448,7 +2503,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 conn.close()
                 return self.send_json(409, {"error": "Bu öğretmen zaten grupta."})
             conn.execute(
-                "INSERT INTO teacher_group_members (group_id, teacher_id, added_by, added_at) VALUES (?, ?, ?, ?)",
+                "INSERT INTO teacher_group_members (group_id, teacher_id, added_by, added_at, role) VALUES (?, ?, ?, ?, 'member')",
                 (group_id, teacher_id, sess["user_id"], datetime.now().isoformat()),
             )
             conn.commit()
@@ -3410,6 +3465,66 @@ class AppHandler(BaseHTTPRequestHandler):
                 "message": "Grup etkinlikleri takviminize otomatik eklenecek." if auto_sync else "Otomatik takvim eşitleme kapatıldı.",
             })
 
+        group_update_match = re.fullmatch(r"/api/teacher-groups/(\d+)", path)
+        if group_update_match:
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            group_id = int(group_update_match.group(1))
+            membership = _get_group_membership(conn, group_id, sess["user_id"])
+            if not membership or not membership["is_admin"]:
+                conn.close()
+                return self.send_json(403, {"error": "Grup bilgilerini veya resmini yalnızca grup yöneticileri güncelleyebilir."})
+            new_name = str(data.get("name") if "name" in data else membership["name"]).strip()
+            new_desc = str(data.get("description") if "description" in data else membership["description"]).strip()
+            if not new_name or len(new_name) > 80 or len(new_desc) > 300:
+                conn.close()
+                return self.send_json(400, {"error": "Grup adı 1–80, açıklama en fazla 300 karakter olmalıdır."})
+            new_image = membership["group_image"]
+            if "group_image" in data:
+                try:
+                    new_image = _validate_image_data_url(data.get("group_image") or "")
+                except ValueError as exc:
+                    conn.close()
+                    return self.send_json(400, {"error": str(exc)})
+            conn.execute(
+                "UPDATE teacher_groups SET name = ?, description = ?, group_image = ? WHERE id = ?",
+                (new_name, new_desc, new_image, group_id),
+            )
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Grup bilgileri güncellendi.", "group_image": new_image})
+
+        group_role_match = re.fullmatch(r"/api/teacher-groups/(\d+)/members/(\d+)", path)
+        if group_role_match:
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            group_id, target_id = map(int, group_role_match.groups())
+            new_role = str(data.get("role") or "").strip()
+            if new_role not in ("admin", "member"):
+                conn.close()
+                return self.send_json(400, {"error": "Geçersiz grup rolü."})
+            membership = _get_group_membership(conn, group_id, sess["user_id"])
+            if not membership or not membership["is_admin"]:
+                conn.close()
+                return self.send_json(403, {"error": "Üye yetkilerini yalnızca grup yöneticileri değiştirebilir."})
+            if target_id == membership["owner_id"] and new_role != "admin":
+                conn.close()
+                return self.send_json(400, {"error": "Grup kurucusunun yöneticiliği alınamaz."})
+            updated = conn.execute(
+                "UPDATE teacher_group_members SET role = ? WHERE group_id = ? AND teacher_id = ?",
+                (new_role, group_id, target_id),
+            ).rowcount
+            if not updated:
+                conn.close()
+                return self.send_json(404, {"error": "Üye bu grupta bulunamadı."})
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {
+                "message": "Üye grup yöneticisi yapıldı." if new_role == "admin" else "Üyenin grup yöneticiliği kaldırıldı.",
+            })
+
         ai_content_match = re.fullmatch(r"/api/my-ai-contents/(\d+)", path)
         if ai_content_match:
             if sess["role"] != "teacher":
@@ -3883,27 +3998,6 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.close()
             return self.send_json(200, {"message": "Kayıt silindi."})
 
-        group_pref_match = re.fullmatch(r"/api/teacher-groups/(\d+)/preferences", path)
-        if group_pref_match:
-            if sess["role"] != "teacher":
-                conn.close()
-                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
-            group_id = int(group_pref_match.group(1))
-            auto_sync = bool(data.get("auto_sync_events", True))
-            updated = conn.execute(
-                "UPDATE teacher_group_members SET auto_sync_events = ? WHERE group_id = ? AND teacher_id = ?",
-                (auto_sync, group_id, sess["user_id"]),
-            ).rowcount
-            if not updated:
-                conn.close()
-                return self.send_json(404, {"error": "Grup üyeliği bulunamadı."})
-            conn.commit()
-            conn.close()
-            return self.send_json(200, {
-                "auto_sync_events": auto_sync,
-                "message": "Grup etkinlikleri takviminize otomatik eklenecek." if auto_sync else "Otomatik takvim eşitleme kapatıldı.",
-            })
-
         ai_content_match = re.fullmatch(r"/api/my-ai-contents/(\d+)", path)
         if ai_content_match:
             if sess["role"] != "teacher":
@@ -3926,20 +4020,52 @@ class AppHandler(BaseHTTPRequestHandler):
                 conn.close()
                 return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
             group_id, teacher_id = map(int, group_member_remove_match.groups())
-            group = conn.execute("SELECT owner_id FROM teacher_groups WHERE id = ?", (group_id,)).fetchone()
-            if not group:
+            caller = _get_group_membership(conn, group_id, sess["user_id"])
+            if not caller:
                 conn.close()
-                return self.send_json(404, {"error": "Grup bulunamadı."})
-            if sess["user_id"] != group["owner_id"] and sess["user_id"] != teacher_id:
+                return self.send_json(404, {"error": "Grup bulunamadı veya üye değilsiniz."})
+
+            if sess["user_id"] == teacher_id:
+                conn.execute("DELETE FROM teacher_group_members WHERE group_id = ? AND teacher_id = ?", (group_id, teacher_id))
+                conn.execute("DELETE FROM teacher_group_reads WHERE group_id = ? AND teacher_id = ?", (group_id, teacher_id))
+                msg = "Gruptan ayrıldınız."
+                if teacher_id == caller["owner_id"]:
+                    successor = conn.execute(
+                        """SELECT teacher_id FROM teacher_group_members
+                           WHERE group_id = ?
+                           ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, added_at ASC
+                           LIMIT 1""",
+                        (group_id,),
+                    ).fetchone()
+                    if successor:
+                        conn.execute("UPDATE teacher_groups SET owner_id = ? WHERE id = ?", (successor["teacher_id"], group_id))
+                        conn.execute("UPDATE teacher_group_members SET role = 'admin' WHERE group_id = ? AND teacher_id = ?", (group_id, successor["teacher_id"]))
+                        msg = "Gruptan çıktınız; yöneticilik başka bir üyeye devredildi."
+                    else:
+                        conn.execute("DELETE FROM teacher_groups WHERE id = ?", (group_id,))
+                        msg = "Son üye olduğunuz için grup kapatıldı."
+                conn.commit()
+                conn.close()
+                return self.send_json(200, {"message": msg, "left": True})
+
+            if not caller["is_admin"]:
                 conn.close()
                 return self.send_json(403, {"error": "Bu grup üyesini çıkarma yetkiniz yok."})
-            if teacher_id == group["owner_id"]:
+            if teacher_id == caller["owner_id"]:
                 conn.close()
-                return self.send_json(400, {"error": "Grup sahibi gruptan ayrılamaz; grubu silebilir."})
+                return self.send_json(400, {"error": "Grup kurucusu gruptan çıkarılamaz."})
+            target_row = conn.execute("SELECT role FROM teacher_group_members WHERE group_id = ? AND teacher_id = ?", (group_id, teacher_id)).fetchone()
+            if not target_row:
+                conn.close()
+                return self.send_json(404, {"error": "Üye grupta bulunamadı."})
+            if not caller["is_owner"] and target_row["role"] == "admin":
+                conn.close()
+                return self.send_json(403, {"error": "Başka bir yöneticiyi yalnızca grup kurucusu çıkarabilir."})
             conn.execute("DELETE FROM teacher_group_members WHERE group_id = ? AND teacher_id = ?", (group_id, teacher_id))
+            conn.execute("DELETE FROM teacher_group_reads WHERE group_id = ? AND teacher_id = ?", (group_id, teacher_id))
             conn.commit()
             conn.close()
-            return self.send_json(200, {"message": "Üye gruptan çıkarıldı." if sess["user_id"] == group["owner_id"] else "Gruptan ayrıldınız."})
+            return self.send_json(200, {"message": "Üye gruptan çıkarıldı."})
 
         group_delete_match = re.fullmatch(r"/api/teacher-groups/(\d+)", path)
         if group_delete_match:
