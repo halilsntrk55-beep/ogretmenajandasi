@@ -382,11 +382,11 @@ function initTheme() {
   root.dataset.theme = "light";
   root.dataset.accent = "olive";
   root.dataset.bsTheme = "light";
-  root.style.setProperty("--tblr-primary", "#53613A");
-  root.style.setProperty("--tblr-primary-rgb", "83, 97, 58");
-  root.style.setProperty("--tblr-link-color", "#53613A");
-  root.style.setProperty("--tblr-link-color-rgb", "83, 97, 58");
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#53613A");
+  root.style.setProperty("--tblr-primary", "#0AA69F");
+  root.style.setProperty("--tblr-primary-rgb", "10, 166, 159");
+  root.style.setProperty("--tblr-link-color", "#173653");
+  root.style.setProperty("--tblr-link-color-rgb", "23, 54, 83");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#173653");
 }
 
 function loadTeacherContent(userId) {

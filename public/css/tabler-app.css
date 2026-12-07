@@ -269,3 +269,302 @@ body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-s
   .teacher-workspace-center .notes-calendar-controls .btn { min-width:42px; padding:0 8px; }
   .teacher-workspace-center .notes-calendar-weekdays { font-size:11px; }
 }
+
+/* Brand logokit & colorful Instagram-style menus and buttons */
+:root {
+  --tblr-primary: #0AA69F;
+  --tblr-primary-rgb: 10, 166, 159;
+  --tblr-link-color: #173653;
+  --tblr-link-color-rgb: 23, 54, 83;
+}
+.site-header {
+  border-bottom: 1px solid #ece8f3;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(10px);
+}
+.site-header .brand img { height: 34px; max-width: 210px; }
+.landing-brand-logo { height: 56px; }
+.sidebar-brand { gap: 10px; padding: 12px 14px; }
+.sidebar-brand span {
+  background: linear-gradient(135deg, #173653 0%, #0AA69F 65%, #8b43bd 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.btn-primary {
+  border: 1px solid #098e88;
+  background: linear-gradient(135deg, #0AA69F 0%, #175480 60%, #173653 100%);
+  color: #fff;
+  box-shadow: 0 5px 14px rgb(10 166 159 / 24%);
+}
+.btn-primary:hover {
+  border-color: #173653;
+  background: linear-gradient(135deg, #08968f 0%, #14486f 55%, #122c44 100%);
+  color: #fff;
+  box-shadow: 0 7px 18px rgb(23 54 83 / 28%);
+}
+.btn-secondary {
+  border: 1px solid transparent;
+  background: linear-gradient(#fff, #fff) padding-box, linear-gradient(135deg, #9ce6e2, #d4c6f4 55%, #f5bdd6) border-box;
+  color: #173653;
+  box-shadow: 0 2px 8px rgb(23 54 83 / 7%);
+}
+.btn-secondary:hover {
+  background: linear-gradient(#f8fdfc, #faf7ff) padding-box, linear-gradient(135deg, #0AA69F, #8b43bd 55%, #ee2a7b) border-box;
+  color: #173653;
+  box-shadow: 0 4px 12px rgb(139 67 189 / 14%);
+}
+.btn-danger {
+  border: 1px solid #f5b8c5;
+  background: linear-gradient(135deg, #fff1f4, #ffe1e8);
+  color: #be123c;
+}
+.btn-danger:hover {
+  border-color: #e11d48;
+  background: linear-gradient(135deg, #ffe2e8, #ffd0db);
+  color: #9f1239;
+}
+
+/* Home quick actions */
+.teacher-home-eyebrow {
+  background: linear-gradient(90deg, #0AA69F, #8b43bd, #ee2a7b);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.teacher-home-actions .btn {
+  gap: 7px;
+  font-weight: 600;
+}
+.teacher-home-actions .action-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.teacher-home-actions .btn[data-tab="tab-notes"] {
+  border-color: #098e88;
+  background: linear-gradient(135deg, #0AA69F, #173653);
+  color: #fff;
+}
+.teacher-home-actions .btn[data-tab="tab-classes"] {
+  border: 1px solid #a7f3d0;
+  background: linear-gradient(135deg, #ecfdf5, #d1fae5);
+  color: #065f46;
+}
+.teacher-home-actions .btn[data-tab="tab-agenda"] {
+  border: 1px solid #ddd6fe;
+  background: linear-gradient(135deg, #f5f3ff, #ede9fe);
+  color: #5b21b6;
+}
+.teacher-home-actions .btn[data-tab="tab-colleagues"] {
+  border: 1px solid #bfdbfe;
+  background: linear-gradient(135deg, #eff6ff, #dbeafe);
+  color: #1e40af;
+}
+.teacher-home-actions .btn[data-tab="tab-friends"] {
+  border: 1px solid #fbcfe8;
+  background: linear-gradient(135deg, #fdf2f8, #fce7f3);
+  color: #9d174d;
+}
+
+/* Instagram-style follow CTA */
+.teacher-suggestion-follow {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #0095f6, #0AA69F);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.teacher-suggestion-follow:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgb(0 149 246 / 26%);
+}
+.teacher-suggestion-follow.is-following {
+  border: 1px solid #dbdbdb;
+  background: #f5f5f5;
+  color: #262626;
+  box-shadow: none;
+}
+
+/* Colorful sidebar and mobile menu icon badges */
+.sidebar-nav .nav-link,
+.sidebar-nav .tab-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: #fff;
+  color: #262626;
+  font-weight: 550;
+  transition: transform .15s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.sidebar-nav .tab-btn:hover {
+  transform: translateX(2px);
+  background: var(--menu-soft, #f5f7fa);
+  border-color: var(--menu-border, #e5e7eb);
+  color: #111827;
+}
+.sidebar-nav .tab-btn.btn-primary {
+  border: 1px solid transparent;
+  background: linear-gradient(120deg, var(--menu-soft, #eef7f7), #fff) padding-box,
+              linear-gradient(135deg, var(--menu-accent, #0AA69F), #8b43bd 60%, #ee2a7b) border-box;
+  color: #173653;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgb(23 54 83 / 9%);
+}
+.sidebar-nav .sidebar-icon,
+.mobile-more-link .mobile-menu-icon {
+  display: inline-block;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border-radius: 9px;
+  background: var(--menu-soft, #f1f5f9);
+  color: var(--menu-accent, #173653);
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  transition: transform .15s ease, background .15s ease, color .15s ease;
+}
+.sidebar-nav .tab-btn:hover .sidebar-icon,
+.mobile-more-link:hover .mobile-menu-icon {
+  transform: scale(1.06);
+}
+.sidebar-nav .tab-btn.btn-primary .sidebar-icon {
+  background: var(--menu-grad, linear-gradient(135deg, #0AA69F, #173653));
+  color: #fff;
+  box-shadow: 0 3px 8px rgb(23 54 83 / 18%);
+}
+
+/* Per-menu vibrant Instagram & mebajanda color tokens */
+[data-tab="tab-home"], [data-mobile-tab="tab-home"] {
+  --menu-accent: #e11d74; --menu-soft: #fdf2f8; --menu-border: #fbcfe8;
+  --menu-grad: linear-gradient(135deg, #f9ce34, #ee2a7b 55%, #8b43bd);
+}
+[data-tab="tab-notes"], [data-mobile-tab="tab-notes"] {
+  --menu-accent: #0AA69F; --menu-soft: #ecfdfc; --menu-border: #99f6e4;
+  --menu-grad: linear-gradient(135deg, #0AA69F, #0284c7);
+}
+[data-tab="tab-agenda"], [data-mobile-tab="tab-agenda"] {
+  --menu-accent: #7c3aed; --menu-soft: #f5f3ff; --menu-border: #ddd6fe;
+  --menu-grad: linear-gradient(135deg, #8b5cf6, #6366f1);
+}
+[data-tab="tab-schedule"], [data-mobile-tab="tab-schedule"] {
+  --menu-accent: #2563eb; --menu-soft: #eff6ff; --menu-border: #bfdbfe;
+  --menu-grad: linear-gradient(135deg, #3b82f6, #1d4ed8);
+}
+[data-tab="tab-classes"], [data-mobile-tab="tab-classes"] {
+  --menu-accent: #059669; --menu-soft: #ecfdf5; --menu-border: #a7f3d0;
+  --menu-grad: linear-gradient(135deg, #10b981, #047857);
+}
+[data-tab="tab-events"], [data-mobile-tab="tab-events"] {
+  --menu-accent: #d97706; --menu-soft: #fffbeb; --menu-border: #fde68a;
+  --menu-grad: linear-gradient(135deg, #f59e0b, #ea580c);
+}
+[data-tab="tab-groups"], [data-mobile-tab="tab-groups"] {
+  --menu-accent: #0891b2; --menu-soft: #ecfeff; --menu-border: #a5f3fc;
+  --menu-grad: linear-gradient(135deg, #06b6d4, #0e7490);
+}
+[data-tab="tab-colleagues"], [data-mobile-tab="tab-colleagues"] {
+  --menu-accent: #173653; --menu-soft: #eef4fa; --menu-border: #bfd4e8;
+  --menu-grad: linear-gradient(135deg, #173653, #0AA69F);
+}
+[data-tab="tab-friends"], [data-mobile-tab="tab-friends"] {
+  --menu-accent: #e11d48; --menu-soft: #fff1f2; --menu-border: #fecdd3;
+  --menu-grad: linear-gradient(135deg, #f43f5e, #db2777);
+}
+[data-tab="tab-messages"], [data-mobile-tab="tab-messages"] {
+  --menu-accent: #4f46e5; --menu-soft: #eef2ff; --menu-border: #c7d2fe;
+  --menu-grad: linear-gradient(135deg, #6366f1, #8b43bd);
+}
+[data-tab="tab-ai-contents"], [data-mobile-tab="tab-ai-contents"] {
+  --menu-accent: #a21caf; --menu-soft: #fdf4ff; --menu-border: #f5d0fe;
+  --menu-grad: linear-gradient(135deg, #c026d3, #7e22ce);
+}
+[data-tab="tab-ai"], [data-mobile-tab="tab-ai"] {
+  --menu-accent: #c026d3; --menu-soft: #fdf2f8; --menu-border: #f5d0fe;
+  --menu-grad: linear-gradient(135deg, #f9ce34, #ee2a7b 50%, #8b43bd);
+}
+[data-tab="tab-meetings"], [data-mobile-tab="tab-meetings"] {
+  --menu-accent: #ea580c; --menu-soft: #fff7ed; --menu-border: #fed7aa;
+  --menu-grad: linear-gradient(135deg, #f97316, #dc2626);
+}
+[data-tab="tab-forum"], [data-mobile-tab="tab-forum"] {
+  --menu-accent: #db2777; --menu-soft: #fdf2f8; --menu-border: #fbcfe8;
+  --menu-grad: linear-gradient(135deg, #ec4899, #8b5cf6);
+}
+[data-tab="tab-links"], [data-mobile-tab="tab-links"] {
+  --menu-accent: #0d9488; --menu-soft: #f0fdfa; --menu-border: #99f6e4;
+  --menu-grad: linear-gradient(135deg, #14b8a6, #0f766e);
+}
+[data-tab="tab-suggestions"], [data-mobile-tab="tab-suggestions"] {
+  --menu-accent: #9333ea; --menu-soft: #faf5ff; --menu-border: #e9d5ff;
+  --menu-grad: linear-gradient(135deg, #a855f7, #ec4899);
+}
+[data-tab="tab-contacts"], [data-mobile-tab="tab-contacts"] {
+  --menu-accent: #0284c7; --menu-soft: #f0f9ff; --menu-border: #bae6fd;
+  --menu-grad: linear-gradient(135deg, #0ea5e9, #173653);
+}
+[data-tab="tab-profile"], [data-mobile-tab="tab-profile"] {
+  --menu-accent: #173653; --menu-soft: #f1f5f9; --menu-border: #cbd5e1;
+  --menu-grad: linear-gradient(135deg, #173653, #0AA69F);
+}
+
+/* Mobile bottom bar & drawer colorful Instagram treatment */
+.mobile-more-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--menu-border, #e5e7eb);
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fff, var(--menu-soft, #f8fafc));
+  color: #1e293b;
+  font-weight: 600;
+}
+.mobile-more-link.is-active {
+  border-color: var(--menu-accent, #0AA69F);
+  box-shadow: 0 3px 10px rgb(23 54 83 / 10%);
+}
+.mobile-more-link.is-active .mobile-menu-icon {
+  background: var(--menu-grad, linear-gradient(135deg, #0AA69F, #173653));
+  color: #fff;
+}
+.mobile-more-link .message-count-badge { margin-left: auto; }
+@media (max-width: 900px) {
+  #teacher-view:not(.hidden) .mobile-tabbar {
+    border-top: 1px solid #ece8f3;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(12px);
+  }
+  .mobile-tab {
+    border-radius: 12px;
+    color: #525252;
+    font-weight: 600;
+  }
+  .mobile-tab.is-active {
+    color: #173653;
+    font-weight: 700;
+  }
+  .mobile-tab.is-active .nav-icon {
+    color: #0AA69F;
+  }
+  #mobile-more-btn.is-active .nav-icon {
+    color: #ee2a7b;
+  }
+}
