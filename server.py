@@ -2501,7 +2501,7 @@ class AppHandler(BaseHTTPRequestHandler):
                     return self.send_json(429, {"error": "Çok fazla hatalı deneme. Hesap geçici olarak kilitlendi."})
 
                 user = conn.execute(
-                    "SELECT * FROM users WHERE lower(email) = ? OR (username IS NOT NULL AND username <> '' AND lower(username) = ?) LIMIT 1",
+                    "SELECT * FROM users WHERE lower(trim(email)) = ? OR (username IS NOT NULL AND trim(username) <> '' AND lower(trim(username)) = ?) LIMIT 1",
                     (login_input, lookup_username),
                 ).fetchone()
                 conn.commit()

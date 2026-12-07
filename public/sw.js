@@ -1,4 +1,4 @@
-const CACHE = "ogretmen-ajandasi-v35";
+const CACHE = "ogretmen-ajandasi-v36";
 const PRECACHE = [
   "/",
   "/styles.css",
@@ -47,7 +47,7 @@ self.addEventListener("fetch", (event) => {
 async function networkFirst(request) {
   const cache = await caches.open(CACHE);
   try {
-    const response = await fetch(request);
+    const response = await fetch(request, { cache: "no-store" });
     if (response.ok) await cache.put(request.mode === "navigate" ? "/" : request, response.clone());
     return response;
   } catch (error) {
