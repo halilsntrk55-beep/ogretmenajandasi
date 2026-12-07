@@ -1941,6 +1941,7 @@ function showAuthView() {
   document.getElementById("nav-moderator-badge").classList.add("hidden");
   document.getElementById("nav-login-btn").classList.remove("hidden");
   document.getElementById("nav-register-btn").classList.toggle("hidden", state.isAdminPortal || state.isModeratorPortal);
+  document.getElementById("login-register-btn")?.classList.toggle("hidden", state.isAdminPortal || state.isModeratorPortal);
   document.getElementById("site-search-form").classList.add("hidden");
   loadCaptchas();
 }
@@ -2220,10 +2221,13 @@ document.getElementById("nav-login-btn").addEventListener("click", () => {
   document.getElementById("login-email")?.focus({ preventScroll: true });
 });
 
-document.getElementById("nav-register-btn").addEventListener("click", () => {
+function focusRegisterForm() {
   document.getElementById("register-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
   document.getElementById("reg-name")?.focus({ preventScroll: true });
-});
+}
+
+document.getElementById("nav-register-btn").addEventListener("click", focusRegisterForm);
+document.getElementById("login-register-btn")?.addEventListener("click", focusRegisterForm);
 
 // Keep the teacher guides inside the Teacher Room instead of showing them as a top-level tab.
 const teacherContentPanel = document.getElementById("tab-teacher-content");
