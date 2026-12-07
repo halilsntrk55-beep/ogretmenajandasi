@@ -5124,6 +5124,7 @@ async function loadAdminOverview() {
   document.getElementById("admin-token-heading").classList.toggle("hidden", isModerator);
   document.getElementById("admin-token-panel").classList.toggle("hidden", isModerator);
   document.getElementById("admin-audit-panel").classList.toggle("hidden", isModerator);
+  document.getElementById("admin-github-panel")?.classList.toggle("hidden", isModerator);
   backupButton.classList.toggle("hidden", isModerator);
   const data = await api(isModerator ? "/api/moderator/overview" : "/api/admin/overview");
   const tbody = document.getElementById("admin-users-tbody");
@@ -5152,6 +5153,13 @@ async function loadAdminOverview() {
   `).join("");
 
   if (isModerator) return;
+  const ghStatusEl = document.getElementById("admin-github-status-text");
+  if (ghStatusEl && data.github_storage) {
+    const gh = data.github_storage;
+    ghStatusEl.textContent = gh.configured
+      ? `GITHUB_TOKEN tanımlı · Depo: ${gh.repo} · Dal: ${gh.branch}`
+      : `GITHUB_TOKEN eksik · Hedef Depo: ${gh.repo} · Dal: ${gh.branch}`;
+  }
   document.getElementById("admin-token-logs").innerHTML = data.token_logs
     .map((l) => `<p class="text-secondary">${escapeHtml(l.email)}: ${l.amount} (${escapeHtml(l.action)})</p>`)
     .join("");
@@ -5241,6 +5249,22 @@ document.getElementById("admin-backup-btn").addEventListener("click", async () =
   const res = await api("/api/admin/backup", "POST", {});
   showAlert(res.message, "success");
   loadAdminOverview();
+});
+
+document.getElementById("admin-github-test-btn")?.addEventListener("click", async () => {
+  const btn = document.getElementById("admin-github-test-btn");
+  const statusEl = document.getElementById("admin-github-status-text");
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api("/api/admin/github-test", "POST", {});
+    if (statusEl) statusEl.textContent = res.message;
+    showAlert(res.message, "success");
+  } catch (error) {
+    if (statusEl) statusEl.textContent = error.message;
+    showAlert(error.message, "error");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 });
 
 initConsentModal();

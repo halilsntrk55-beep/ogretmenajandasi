@@ -934,9 +934,27 @@ GROUP_FILE_EXTS = {
 
 
 def _github_storage_config():
-    token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GITHUB_PAT") or os.environ.get("GH_TOKEN") or "").strip()
-    repo = (os.environ.get("GITHUB_STORAGE_REPO") or os.environ.get("GITHUB_REPO") or "halilsntrk55-beep/ogretmenajandasi").strip()
-    branch = (os.environ.get("GITHUB_STORAGE_BRANCH") or os.environ.get("GITHUB_BRANCH") or "group-media").strip()
+    env_ci = {k.lower(): (v or "").strip() for k, v in os.environ.items()}
+    token = (
+        os.environ.get("GITHUB_TOKEN")
+        or os.environ.get("github_token")
+        or env_ci.get("github_token")
+        or env_ci.get("github_pat")
+        or env_ci.get("gh_token")
+        or ""
+    ).strip()
+    repo = (
+        os.environ.get("GITHUB_STORAGE_REPO")
+        or env_ci.get("github_storage_repo")
+        or env_ci.get("github_repo")
+        or "halilsntrk55-beep/ogretmenajandasi"
+    ).strip()
+    branch = (
+        os.environ.get("GITHUB_STORAGE_BRANCH")
+        or env_ci.get("github_storage_branch")
+        or env_ci.get("github_branch")
+        or "group-media"
+    ).strip()
     return token, repo, branch
 
 
@@ -967,11 +985,21 @@ def _ensure_github_branch(repo: str, branch: str, token: str):
         if err.code != 404:
             raise
     base_sha = ""
-    for default_branch in ("main", "master"):
+    candidate_branches = []
+    try:
+        repo_meta = json.loads(_github_api_request("GET", f"https://api.github.com/repos/{repo}", token).decode("utf-8"))
+        if repo_meta.get("default_branch"):
+            candidate_branches.append(repo_meta["default_branch"])
+    except HTTPError:
+        pass
+    for fallback_branch in ("main", "master"):
+        if fallback_branch not in candidate_branches:
+            candidate_branches.append(fallback_branch)
+    for default_branch in candidate_branches:
         try:
             raw = _github_api_request(
                 "GET",
-                f"https://api.github.com/repos/{repo}/git/ref/heads/{default_branch}",
+                f"https://api.github.com/repos/{repo}/git/ref/heads/{url_quote(default_branch, safe='')}",
                 token,
             )
             base_sha = json.loads(raw.decode("utf-8")).get("object", {}).get("sha", "")
@@ -1059,7 +1087,14 @@ def _upload_group_attachment_to_github(group_id: int, user_id: int, attachment: 
             _ensure_github_branch(repo, branch, token)
             resp_raw = _github_api_request("PUT", contents_url, token, payload=put_body)
         else:
-            raise RuntimeError(f"GitHub dosya yüklemesi başarısız oldu (HTTP {err.code}).")
+            err_detail = ""
+            try:
+                err_detail = json.loads(err.read().decode("utf-8")).get("message") or ""
+            except Exception:
+                pass
+            if err.code in (401, 403):
+                raise RuntimeError(f"GitHub yetkilendirme hatası (HTTP {err.code}){f': {err_detail}' if err_detail else '. GITHUB_TOKEN yetkisini (Contents: Read & write) kontrol edin.'}")
+            raise RuntimeError(f"GitHub dosya yüklemesi başarısız oldu (HTTP {err.code}){f': {err_detail}' if err_detail else '.'}")
     resp_json = json.loads(resp_raw.decode("utf-8"))
     download_url = (resp_json.get("content") or {}).get("download_url") or f"https://raw.githubusercontent.com/{repo}/{branch}/{repo_path}"
     return kind, safe_display_name, mime, size_bytes, repo_path, download_url
@@ -2505,12 +2540,18 @@ class AppHandler(BaseHTTPRequestHandler):
             all_classes = [dict(r) for r in conn.execute("SELECT c.*, u.name as teacher_name FROM classes c JOIN users u ON c.teacher_id = u.id ORDER BY c.id DESC LIMIT 50").fetchall()]
             all_events = [dict(r) for r in conn.execute("SELECT e.*, u.name as teacher_name FROM events e JOIN users u ON e.teacher_id = u.id ORDER BY e.event_date DESC LIMIT 50").fetchall()]
             conn.close()
+            gh_token, gh_repo, gh_branch = _github_storage_config()
             return self.send_json(200, {
                 "users": users,
                 "audit_logs": audit_logs,
                 "token_logs": token_logs,
                 "all_classes": all_classes,
                 "all_events": all_events,
+                "github_storage": {
+                    "configured": bool(gh_token),
+                    "repo": gh_repo,
+                    "branch": gh_branch,
+                },
             })
 
         # Static files
@@ -3967,6 +4008,39 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.close()
             log_audit(sess["user_id"], sess["email"], f"ADMIN_{action.upper()}", f"Hedef Kullanıcı ID: {target_id}", ip)
             return self.send_json(200, {"message": "İşlem başarıyla uygulandı."})
+
+        if path == "/api/admin/github-test":
+            if sess["role"] != "admin":
+                return self.send_json(403, {"error": "Yönetici yetkisi gerekli."})
+            gh_token, gh_repo, gh_branch = _github_storage_config()
+            if not gh_token:
+                return self.send_json(400, {
+                    "error": "GITHUB_TOKEN tanımlı değil. Vercel Environment Variables bölümüne Contents (Read & write) yetkili bir token ekleyin."
+                })
+            try:
+                meta = json.loads(_github_api_request("GET", f"https://api.github.com/repos/{gh_repo}", gh_token).decode("utf-8"))
+                can_push = bool((meta.get("permissions") or {}).get("push"))
+                if not can_push:
+                    return self.send_json(403, {
+                        "error": f"{gh_repo} deposu okunabildi ancak yazma yetkisi yok. Token'a Contents: Read and write izni verin."
+                    })
+                _ensure_github_branch(gh_repo, gh_branch, gh_token)
+                return self.send_json(200, {
+                    "ok": True,
+                    "repo": gh_repo,
+                    "branch": gh_branch,
+                    "private": bool(meta.get("private")),
+                    "message": f"GitHub bağlantısı doğrulandı ({gh_repo} · dal: {gh_branch}). Grup görsel ve dosya yüklemeleri aktif.",
+                })
+            except HTTPError as err:
+                err_msg = ""
+                try:
+                    err_msg = json.loads(err.read().decode("utf-8")).get("message") or ""
+                except Exception:
+                    pass
+                return self.send_json(502, {"error": f"GitHub API hatası (HTTP {err.code}){f': {err_msg}' if err_msg else ''}"})
+            except Exception as err:
+                return self.send_json(502, {"error": str(err) or "GitHub bağlantısı test edilemedi."})
 
         if path == "/api/admin/backup":
             if sess["role"] != "admin":
