@@ -723,41 +723,96 @@ function readBlobAsDataUrl(blob) {
   });
 }
 
+async function loadImageSource(file) {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bmp = await createImageBitmap(file);
+      return { source: bmp, width: bmp.width, height: bmp.height, cleanup: () => bmp.close?.() };
+    } catch (_) {}
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Görsel okunamadı. Lütfen geçerli bir fotoğraf seçin."));
+      el.src = url;
+    });
+    return {
+      source: img,
+      width: img.naturalWidth || img.width,
+      height: img.naturalHeight || img.height,
+      cleanup: () => URL.revokeObjectURL(url),
+    };
+  } catch (err) {
+    URL.revokeObjectURL(url);
+    throw err;
+  }
+}
+
+async function shrinkImageToDataUrl(file, startMaxDim = 1080, maxDataUrlLen = 640_000) {
+  if (!file) throw new Error("Görsel seçilmedi.");
+  const decoded = await loadImageSource(file);
+  try {
+    const srcW = Math.max(1, decoded.width || 1);
+    const srcH = Math.max(1, decoded.height || 1);
+    const dimSteps = [1, 0.8, 0.65, 0.5, 0.36, 0.24, 0.16];
+    const qualitySteps = [0.84, 0.72, 0.6, 0.48, 0.36, 0.28];
+    let bestDataUrl = "";
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+
+    for (const factor of dimSteps) {
+      const targetMax = Math.max(200, Math.round(startMaxDim * factor));
+      const scale = Math.min(1, targetMax / Math.max(srcW, srcH));
+      canvas.width = Math.max(1, Math.round(srcW * scale));
+      canvas.height = Math.max(1, Math.round(srcH * scale));
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(decoded.source, 0, 0, canvas.width, canvas.height);
+
+      for (const mime of ["image/webp", "image/jpeg"]) {
+        for (const q of qualitySteps) {
+          const out = canvas.toDataURL(mime, q);
+          if (!out.startsWith(`data:${mime}`)) continue;
+          if (!bestDataUrl || out.length < bestDataUrl.length) bestDataUrl = out;
+          if (out.length <= maxDataUrlLen) return out;
+        }
+      }
+    }
+    if (bestDataUrl) return bestDataUrl;
+    throw new Error("Görsel sıkıştırılamadı.");
+  } finally {
+    decoded.cleanup();
+  }
+}
+
 async function prepareGroupAttachment(file) {
   if (!file) return null;
   const dotIdx = file.name.lastIndexOf(".");
   const ext = dotIdx >= 0 ? file.name.slice(dotIdx).toLowerCase() : "";
-  if (GROUP_IMAGE_EXTS.has(ext)) {
+  const isImageByType = String(file.type || "").startsWith("image/");
+  if (GROUP_IMAGE_EXTS.has(ext) || (isImageByType && !GROUP_FILE_EXTS.has(ext))) {
+    if (ext === ".gif") {
+      if (file.size > GROUP_MAX_IMAGE_BYTES) throw new Error("GIF boyutu en fazla 2 MB olabilir.");
+      const dataUrl = await readBlobAsDataUrl(file);
+      return { name: file.name, kind: "image", mime: "image/gif", size: file.size, data_base64: dataUrl, previewUrl: dataUrl };
+    }
     let dataUrl = "";
     let outName = file.name;
-    let outSize = file.size;
-    let outMime = file.type || "image/png";
-    if (ext !== ".gif" && (file.size > 1_200_000 || ext === ".png" || ext === ".jpeg" || ext === ".jpg" || ext === ".webp")) {
-      try {
-        const bitmap = await createImageBitmap(file);
-        const maxDim = 1600;
-        const scale = Math.min(1, maxDim / Math.max(bitmap.width || 1, bitmap.height || 1));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-        canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        bitmap.close();
-        if (file.size > 1_200_000 || scale < 1) {
-          dataUrl = canvas.toDataURL("image/webp", 0.82);
-          outName = `${file.name.slice(0, dotIdx)}.webp`;
-          outMime = "image/webp";
-          outSize = Math.round((dataUrl.split(",")[1] || "").length * 0.75);
-        }
-      } catch (_) {}
-    }
-    if (!dataUrl) {
-      if (file.size > GROUP_MAX_IMAGE_BYTES) {
-        throw new Error("Resim boyutu en fazla 2 MB olabilir.");
-      }
+    let outMime = file.type || "image/jpeg";
+    if (file.size > 900_000 || !GROUP_IMAGE_EXTS.has(ext)) {
+      dataUrl = await shrinkImageToDataUrl(file, 1600, 1_800_000);
+      const isWebp = dataUrl.startsWith("data:image/webp");
+      const baseStem = dotIdx > 0 ? file.name.slice(0, dotIdx) : (file.name || "kamera-foto");
+      outName = `${baseStem}.${isWebp ? "webp" : "jpg"}`;
+      outMime = isWebp ? "image/webp" : "image/jpeg";
+    } else {
       dataUrl = await readBlobAsDataUrl(file);
     }
+    const outSize = Math.round((dataUrl.split(",")[1] || "").length * 0.75);
     if (outSize > GROUP_MAX_IMAGE_BYTES) {
-      throw new Error("Resim sıkıştırılsa bile 2 MB sınırını aşıyor.");
+      throw new Error("Resim boyutu en fazla 2 MB olabilir.");
     }
     return { name: outName, kind: "image", mime: outMime, size: outSize, data_base64: dataUrl, previewUrl: dataUrl };
   }
@@ -840,20 +895,7 @@ function groupAvatarMarkup(group, extraClass = "") {
 
 async function compressGroupImageFile(file) {
   if (!file) return "";
-  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
-    throw new Error("PNG, JPEG veya WebP biçiminde bir görsel seçin.");
-  }
-  const image = await createImageBitmap(file);
-  const scale = Math.min(1, 256 / Math.max(image.width, image.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(image.width * scale));
-  canvas.height = Math.max(1, Math.round(image.height * scale));
-  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-  image.close();
-  let dataUrl = canvas.toDataURL("image/webp", 0.78);
-  if (!dataUrl.startsWith("data:image/webp")) dataUrl = canvas.toDataURL("image/jpeg", 0.8);
-  if (dataUrl.length > 340_000) throw new Error("Görsel boyutu çok büyük. Daha küçük bir görsel seçin.");
-  return dataUrl;
+  return shrinkImageToDataUrl(file, 320, 320_000);
 }
 
 function renderWaChatList() {
@@ -1700,7 +1742,7 @@ async function loadTeacherGroupDetail(groupId, refreshGroups = true) {
           <div class="wa-group-photo-actions">
             <label class="btn btn-secondary btn-sm wa-upload-label">
               <span>Resim Yükle</span>
-              <input type="file" accept="image/png,image/jpeg,image/webp" hidden onchange="uploadGroupImage(${group.id}, this)">
+              <input type="file" accept="image/*" hidden onchange="uploadGroupImage(${group.id}, this)">
             </label>
             ${group.group_image ? `<button class="btn btn-danger btn-sm" type="button" onclick="removeGroupImage(${group.id})">Resmi Kaldır</button>` : ""}
           </div>
@@ -2205,21 +2247,8 @@ function setProfilePhotoPreview(src) {
 document.getElementById("profile-photo-input").addEventListener("change", async (event) => {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
-  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
-    showAlert("PNG, JPEG veya WebP biçiminde bir fotoğraf seçin.", "error");
-    event.target.value = "";
-    return;
-  }
   try {
-    const image = await createImageBitmap(file);
-    const scale = Math.min(1, 256 / Math.max(image.width, image.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-    image.close();
-    state.profileImageData = canvas.toDataURL("image/webp", 0.76);
-    if (state.profileImageData.length > 1_400_000) throw new Error("Fotoğraf küçültülemedi. Daha küçük bir görsel seçin.");
+    state.profileImageData = await shrinkImageToDataUrl(file, 384, 240_000);
     setProfilePhotoPreview(state.profileImageData);
   } catch (error) {
     showAlert(error.message || "Fotoğraf okunamadı.", "error");
@@ -2346,28 +2375,7 @@ function formatPostTimeLabel(isoStr) {
 }
 
 async function compressPostImageFile(file) {
-  if (!file || !file.type.startsWith("image/")) throw new Error("Yalnızca PNG, JPEG veya WebP görseli seçin.");
-  const bitmapUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error("Görsel okunamadı."));
-      image.src = bitmapUrl;
-    });
-    const maxDim = 1080;
-    const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(img.width * scale));
-    canvas.height = Math.max(1, Math.round(img.height * scale));
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL("image/webp", 0.78);
-    if (dataUrl.length > 650_000) throw new Error("Görsel küçültülemedi. Daha küçük bir görsel seçin.");
-    return dataUrl;
-  } finally {
-    URL.revokeObjectURL(bitmapUrl);
-  }
+  return shrinkImageToDataUrl(file, 1080, 640_000);
 }
 
 function renderHomePostCard(post) {

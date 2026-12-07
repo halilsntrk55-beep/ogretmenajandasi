@@ -24,9 +24,9 @@
   <link rel="icon" type="image/svg+xml" href="/brand/mebajanda-favicon.svg">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=compact-home-2026-12-08">
+  <link rel="stylesheet" href="/styles.css?v=adaptive-img-2026-12-08">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.1/dist/css/tabler.min.css">
-  <link rel="stylesheet" href="/css/tabler-app.css?v=compact-home-2026-12-08">
+  <link rel="stylesheet" href="/css/tabler-app.css?v=adaptive-img-2026-12-08">
 </head>
 <body>
   <div id="intro-video-backdrop" class="intro-video-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="intro-video-title">
@@ -233,7 +233,7 @@
                       <option value="Teknoloji &amp; AI">Teknoloji &amp; AI</option>
                       <option value="Duyuru">Duyuru</option>
                     </select>
-                    <label class="home-composer-tool-btn" for="home-post-image"><span>Fotoğraf</span><input id="home-post-image" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
+                    <label class="home-composer-tool-btn" for="home-post-image"><span>Fotoğraf</span><input id="home-post-image" type="file" accept="image/*" hidden></label>
                     <button id="home-post-link-toggle" class="home-composer-tool-btn" type="button">Bağlantı</button>
                   </div>
                   <button id="home-post-submit" class="btn btn-primary btn-sm" type="submit">Paylaş</button>
@@ -719,7 +719,7 @@
             <img id="profile-photo-preview" class="profile-photo" alt="Profil fotoğrafı önizlemesi" src="">
             <div class="form-group profile-photo-control">
               <label class="form-label" for="profile-photo-input">Profil fotoğrafı</label>
-              <input class="form-control" type="file" id="profile-photo-input" accept="image/png,image/jpeg,image/webp">
+              <input class="form-control" type="file" id="profile-photo-input" accept="image/*">
               <small class="text-secondary">PNG, JPEG veya WebP. Görsel küçültülerek kaydedilir; en fazla 1 MB.</small>
               <button class="btn btn-secondary" id="profile-photo-remove" type="button">Fotoğrafı kaldır</button>
             </div>
@@ -892,7 +892,7 @@
               <label class="form-label" for="teacher-group-description">Açıklama <span class="text-secondary">(isteğe bağlı)</span></label>
               <textarea class="form-control" id="teacher-group-description" maxlength="300" rows="2" placeholder="Grubun amacı"></textarea>
               <label class="form-label" for="teacher-group-image">Grup ikonu / resmi <span class="text-secondary">(isteğe bağlı)</span></label>
-              <input class="form-control" id="teacher-group-image" type="file" accept="image/png,image/jpeg,image/webp">
+              <input class="form-control" id="teacher-group-image" type="file" accept="image/*">
               <button class="btn btn-primary" type="submit">Grup Oluştur</button>
             </form>
           </details>
@@ -1040,6 +1040,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=compact-home-2026-12-08"></script>
+  <script src="/app.js?v=adaptive-img-2026-12-08"></script>
 </body>
 </html>
