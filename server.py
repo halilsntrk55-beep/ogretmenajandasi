@@ -903,6 +903,16 @@ def _validate_image_data_url(image_data: str, max_len: int = 350_000) -> str:
     return val
 
 
+def _display_url_label(url: str) -> str:
+    parsed = urlparse(url)
+    host = (parsed.netloc or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    path = (parsed.path or "").rstrip("/")
+    display = f"{host}{path}" if host else url
+    return (display or url)[:80]
+
+
 def _parse_profile_links(raw_links) -> list:
     if isinstance(raw_links, list):
         items = raw_links
@@ -915,14 +925,11 @@ def _parse_profile_links(raw_links) -> list:
         return []
     out = []
     for entry in items[:8]:
-        if not isinstance(entry, dict):
-            continue
-        label = str(entry.get("label") or "").strip()[:60]
-        url = str(entry.get("url") or "").strip()[:300]
+        url = str(entry if isinstance(entry, str) else (entry.get("url") if isinstance(entry, dict) else "") or "").strip()[:300]
         if url and not re.match(r"^https?://", url, re.I):
             url = f"https://{url}"
-        if label and url and re.match(r"^https?://[^\s]+$", url, re.I):
-            out.append({"label": label, "url": url})
+        if url and re.match(r"^https?://[^\s]+$", url, re.I):
+            out.append({"label": _display_url_label(url), "url": url})
     return out
 
 
@@ -940,21 +947,16 @@ def _clean_profile_links_input(raw_links):
         return None, "En fazla 8 profil bağlantısı ekleyebilirsiniz."
     cleaned = []
     for entry in raw_links:
-        if not isinstance(entry, dict):
+        url = str(entry if isinstance(entry, str) else (entry.get("url") if isinstance(entry, dict) else "") or "").strip()
+        if not url:
             continue
-        label = str(entry.get("label") or "").strip()
-        url = str(entry.get("url") or "").strip()
-        if not label and not url:
-            continue
-        if not label or len(label) > 60:
-            return None, "Her bağlantı için 1-60 karakterlik bir başlık girin."
         if not re.match(r"^https?://", url, re.I):
             if ":" in url.split("/", 1)[0]:
                 return None, "Bağlantı adresi yalnızca http:// veya https:// ile başlamalıdır."
             url = f"https://{url}"
         if len(url) > 300 or not re.fullmatch(r"https?://[^\s]+\.[^\s]+", url, re.I):
             return None, "Geçerli bir web bağlantısı girin (ör. https://meb.gov.tr)."
-        cleaned.append({"label": label, "url": url})
+        cleaned.append({"label": _display_url_label(url), "url": url})
     return cleaned, None
 
 

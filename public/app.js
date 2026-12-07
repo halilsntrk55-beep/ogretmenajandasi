@@ -1759,16 +1759,29 @@ window.addEventListener("pageshow", () => {
   initTheme();
 });
 
-function renderProfileLinksBar(links) {
-  const items = Array.isArray(links) ? links.filter((item) => item && item.label && item.url) : [];
-  if (!items.length) return "";
-  return `<div class="teacher-profile-links-bar">${items.map((item) => `<a class="teacher-profile-link-pill" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.label)} ↗</a>`).join("")}</div>`;
+function formatProfileLinkLabel(url) {
+  const raw = String(url || "").trim();
+  if (!raw) return "";
+  try {
+    const parsed = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+    const host = parsed.hostname.replace(/^www\./i, "");
+    const path = (parsed.pathname || "").replace(/\/+$/, "");
+    const query = parsed.search || "";
+    return `${host}${path}${query}` || raw;
+  } catch (_) {
+    return raw.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "");
+  }
 }
 
-function createProfileLinkRowMarkup(label = "", url = "") {
+function renderProfileLinksBar(links) {
+  const items = Array.isArray(links) ? links.filter((item) => item && item.url) : [];
+  if (!items.length) return "";
+  return `<div class="teacher-profile-links-bar">${items.map((item) => `<a class="teacher-profile-link-pill" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(formatProfileLinkLabel(item.url))} ↗</a>`).join("")}</div>`;
+}
+
+function createProfileLinkRowMarkup(url = "") {
   return `<div class="profile-link-row">
-    <input class="form-control profile-link-label" type="text" maxlength="60" placeholder="Başlık (ör. Web Sitem)" value="${escapeHtml(label)}">
-    <input class="form-control profile-link-url" type="text" inputmode="url" maxlength="300" placeholder="https://..." value="${escapeHtml(url)}">
+    <input class="form-control profile-link-url" type="text" inputmode="url" maxlength="300" placeholder="https://siteadi.com" value="${escapeHtml(url)}">
     <button class="btn btn-danger btn-sm profile-link-remove" type="button" aria-label="Bağlantıyı kaldır">Sil</button>
   </div>`;
 }
@@ -1778,7 +1791,7 @@ function renderProfileLinkRows(links = []) {
   if (!root) return;
   const list = Array.isArray(links) ? links : [];
   root.innerHTML = list.length
-    ? list.map((item) => createProfileLinkRowMarkup(item.label || "", item.url || "")).join("")
+    ? list.map((item) => createProfileLinkRowMarkup(typeof item === "string" ? item : (item?.url || ""))).join("")
     : `<p class="text-secondary profile-links-empty">Henüz bağlantı eklenmedi. "+ Bağlantı Ekle" butonunu kullanabilirsiniz.</p>`;
 }
 
@@ -1786,10 +1799,9 @@ function collectProfileLinks() {
   const rows = [...document.querySelectorAll("#profile-links-list .profile-link-row")];
   return rows
     .map((row) => ({
-      label: row.querySelector(".profile-link-label")?.value.trim() || "",
       url: row.querySelector(".profile-link-url")?.value.trim() || "",
     }))
-    .filter((item) => item.label || item.url);
+    .filter((item) => item.url);
 }
 
 document.getElementById("profile-add-link-btn")?.addEventListener("click", () => {
@@ -1802,7 +1814,7 @@ document.getElementById("profile-add-link-btn")?.addEventListener("click", () =>
   }
   root.querySelector(".profile-links-empty")?.remove();
   root.insertAdjacentHTML("beforeend", createProfileLinkRowMarkup());
-  root.querySelector(".profile-link-row:last-child .profile-link-label")?.focus();
+  root.querySelector(".profile-link-row:last-child .profile-link-url")?.focus();
 });
 
 document.getElementById("profile-links-list")?.addEventListener("click", (event) => {
