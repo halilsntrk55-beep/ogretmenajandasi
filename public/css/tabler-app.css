@@ -2435,3 +2435,50 @@ button.nav-user-name:focus-visible {
   padding: 4px !important;
   border-radius: 7px !important;
 }
+
+/* Compact Senin için önerilenler card & eliminate nested scrollbar in right rail */
+.teacher-home-side {
+  max-height: none !important;
+  overflow: visible !important;
+  gap: 10px !important;
+}
+.teacher-leaderboard {
+  padding: 12px 14px !important;
+}
+.teacher-leaderboard .leaderboard-heading h2 {
+  font-size: 15px !important;
+}
+.teacher-leaderboard .leaderboard-heading p {
+  margin-top: 1px !important;
+  font-size: 11.5px !important;
+}
+.teacher-home-side .teacher-leaderboard-list {
+  max-height: 184px !important;
+  margin-top: 10px !important;
+  gap: 8px !important;
+}
+.teacher-home-side .teacher-suggestion-profile {
+  gap: 8px !important;
+}
+.teacher-home-side .teacher-suggestion-profile .teacher-avatar {
+  width: 34px !important;
+  height: 34px !important;
+  flex-basis: 34px !important;
+  font-size: 13px !important;
+}
+.teacher-home-side .teacher-suggestion-profile strong {
+  font-size: 12.5px !important;
+}
+.teacher-home-side .teacher-suggestion-profile small {
+  font-size: 11px !important;
+}
+.teacher-home-side .teacher-suggestion-follow {
+  padding: 3px 9px !important;
+  font-size: 11px !important;
+}
+.teacher-home-side .event-countdown-card {
+  padding: 12px 14px !important;
+}
+.teacher-home-side .event-countdown-viewport {
+  max-height: 245px !important;
+}
