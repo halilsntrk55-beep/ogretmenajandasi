@@ -1,4 +1,4 @@
-const CACHE = "ogretmen-ajandasi-v16";
+const CACHE = "ogretmen-ajandasi-v17";
 const PRECACHE = [
   "/",
   "/styles.css",
@@ -7,6 +7,10 @@ const PRECACHE = [
   "/logo.svg",
   "/icons.svg",
   "/manifest.webmanifest",
+  "/brand/ogretmen-ajandasi-logo.png",
+  "/brand/mebajanda-favicon.svg",
+  "/brand/mebajanda-symbol-color.svg",
+  "/brand/mebajanda-logo-horizontal-color.svg",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",
