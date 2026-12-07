@@ -2623,4 +2623,11 @@ html[data-theme="light"][data-accent="olive"] {
 .landing-brand-logo{display:block;width:auto;height:68px;max-width:100%;object-fit:contain}
 .site-footer-brand{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .footer-brand-logo{display:block;width:auto;height:22px;object-fit:contain}
-@media(max-width:767px){.site-header .brand img{height:36px;max-width:170px}.landing-brand-logo{height:54px}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.btn-brand-icon{display:block;width:16px;height:16px;flex:0 0 16px;object-fit:contain}
+.mobile-more-brand{display:flex;align-items:center;gap:10px}
+.mobile-more-brand img{display:block;width:24px;height:24px;object-fit:contain}
+.mobile-more-brand h2{margin:0}
+.sidebar-nav .tab-btn.btn-primary .sidebar-icon{color:#173653}
+.mobile-tab.is-active .nav-icon{color:#0AA69F}
+@media(max-width:767px){.site-header .brand img{height:36px;max-width:170px}.landing-brand-logo{height:54px}.btn-brand-icon{width:14px;height:14px;flex-basis:14px}}
