@@ -24,9 +24,9 @@
   <link rel="icon" type="image/svg+xml" href="/brand/mebajanda-favicon.svg">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=brand-ui-2026-12-07">
+  <link rel="stylesheet" href="/styles.css?v=wa-chat-2026-12-08">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.1/dist/css/tabler.min.css">
-  <link rel="stylesheet" href="/css/tabler-app.css?v=brand-ui-2026-12-07">
+  <link rel="stylesheet" href="/css/tabler-app.css?v=wa-chat-2026-12-08">
 </head>
 <body>
   <div id="intro-video-backdrop" class="intro-video-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="intro-video-title">
@@ -754,35 +754,88 @@
         <div id="teacher-friends-list"><p class="text-secondary">Arkadaşlar yükleniyor…</p></div>
       </section>
 
-      <section id="tab-messages" class="tab-panel hidden grid-12 teacher-messages-panel">
-        <div class="col-4 card-white">
-          <h2>Mesajlar <span id="messages-unread-summary" class="text-secondary"></span></h2>
-          <div id="teacher-conversations-list"><p class="text-secondary">Mesajlar yükleniyor…</p></div>
-        </div>
-        <div class="col-8 card-white direct-message-panel">
-          <h2 id="direct-message-heading">Bir öğretmen seçin</h2>
-          <div id="direct-message-thread" class="direct-message-thread" aria-live="polite"><p class="text-secondary">Mesajlaşmak için soldaki öğretmenlerden birini seçin.</p></div>
-          <form id="direct-message-form" class="hidden">
-            <label class="form-label" for="direct-message-content">Mesajınız</label>
-            <textarea class="form-control" id="direct-message-content" maxlength="2000" rows="3" required></textarea>
-            <button class="btn btn-primary" type="submit">Gönder</button>
-          </form>
+      <section id="tab-messages" class="tab-panel hidden teacher-messages-panel wa-panel">
+        <div id="wa-shell" class="wa-shell">
+          <aside class="wa-sidebar">
+            <header class="wa-sidebar-header">
+              <div class="wa-sidebar-title-row">
+                <h2>Sohbetler</h2>
+                <span id="messages-unread-summary" class="wa-unread-pill hidden"></span>
+              </div>
+              <div class="wa-sidebar-actions">
+                <button id="wa-new-group-btn" class="wa-icon-btn" type="button" title="Yeni grup oluştur"><svg aria-hidden="true"><use href="/icons.svg#users"></use></svg></button>
+                <button id="wa-new-chat-btn" class="wa-icon-btn" type="button" title="Yeni sohbet başlat"><svg aria-hidden="true"><use href="/icons.svg#plus"></use></svg></button>
+              </div>
+            </header>
+            <div class="wa-search-wrap">
+              <svg class="wa-search-icon" aria-hidden="true"><use href="/icons.svg#search"></use></svg>
+              <input id="wa-chat-search" class="wa-search-input" type="search" placeholder="Sohbet, grup veya öğretmen ara…" autocomplete="off">
+            </div>
+            <div class="wa-filter-pills" role="tablist" aria-label="Sohbet filtresi">
+              <button type="button" class="wa-filter-pill is-active" data-wa-filter="all">Tümü</button>
+              <button type="button" class="wa-filter-pill" data-wa-filter="direct">Kişiler</button>
+              <button type="button" class="wa-filter-pill" data-wa-filter="groups">Gruplar</button>
+            </div>
+            <div id="wa-teacher-search-results" class="wa-teacher-search-results hidden"></div>
+            <div id="teacher-conversations-list" class="wa-chat-list"><p class="text-secondary wa-empty-state">Sohbetler yükleniyor…</p></div>
+          </aside>
+          <div class="wa-main direct-message-panel">
+            <header class="wa-chat-header">
+              <button id="wa-mobile-back" class="wa-icon-btn wa-mobile-back" type="button" aria-label="Sohbet listesine dön"><svg aria-hidden="true"><use href="/icons.svg#arrow-left"></use></svg></button>
+              <div id="wa-active-avatar" class="wa-active-avatar hidden"></div>
+              <div class="wa-chat-header-meta">
+                <h2 id="direct-message-heading">Sohbet seçin</h2>
+                <p id="wa-active-subtitle" class="wa-chat-subtitle">Mesajlaşmak için soldan bir kişi veya grup seçin.</p>
+              </div>
+              <div id="wa-active-actions" class="wa-chat-header-actions"></div>
+            </header>
+            <div id="direct-message-thread" class="direct-message-thread wa-thread" aria-live="polite">
+              <div class="wa-welcome-placeholder">
+                <img src="/brand/mebajanda-symbol-color.svg" alt="" aria-hidden="true">
+                <h3>Öğretmen Sohbet &amp; Gruplar</h3>
+                <p>Zümre veya okul gruplarında mesajlaşın; grup mesajlarında paylaşılan tarih ve etkinlikler otomatik olarak takviminize işlensin.</p>
+              </div>
+            </div>
+            <div id="wa-event-composer" class="wa-event-composer hidden">
+              <div class="wa-event-composer-grid">
+                <input id="wa-event-title" class="form-control" type="text" maxlength="140" placeholder="Etkinlik başlığı (örn. Zümre toplantısı)">
+                <input id="wa-event-date" class="form-control" type="date">
+                <input id="wa-event-time" class="form-control" type="time">
+              </div>
+              <div class="wa-event-composer-actions">
+                <span class="text-secondary">Gruptaki üyelerin takvimine otomatik eklenir.</span>
+                <button id="wa-event-cancel-btn" class="btn btn-secondary btn-sm" type="button">İptal</button>
+                <button id="wa-event-send-btn" class="btn btn-primary btn-sm" type="button">Etkinliği Paylaş</button>
+              </div>
+            </div>
+            <div id="wa-date-hint" class="wa-date-hint hidden"></div>
+            <form id="direct-message-form" class="wa-composer hidden">
+              <button id="wa-event-toggle-btn" class="wa-icon-btn wa-composer-attach" type="button" title="Etkinlik paylaş ve takvime ekle"><svg aria-hidden="true"><use href="/icons.svg#calendar-plus"></use></svg></button>
+              <textarea class="form-control wa-input" id="direct-message-content" maxlength="2000" rows="1" placeholder="Bir mesaj yazın…" required></textarea>
+              <button class="wa-send-btn" type="submit" aria-label="Gönder"><svg aria-hidden="true"><use href="/icons.svg#send"></use></svg></button>
+            </form>
+          </div>
         </div>
       </section>
 
       <section id="tab-groups" class="tab-panel hidden grid-12 teacher-groups-panel">
-        <div class="col-4 card-white">
-          <h2>Gruplarım</h2>
-          <form id="teacher-group-create-form" class="teacher-group-create-form">
-            <label class="form-label" for="teacher-group-name">Yeni grup adı</label>
-            <input class="form-control" id="teacher-group-name" maxlength="80" required placeholder="Örn. 4-A Zümresi">
-            <label class="form-label" for="teacher-group-description">Açıklama <span class="text-secondary">(isteğe bağlı)</span></label>
-            <textarea class="form-control" id="teacher-group-description" maxlength="300" rows="2" placeholder="Grubun amacı"></textarea>
-            <button class="btn btn-primary" type="submit">Grup Oluştur</button>
-          </form>
-          <div id="teacher-groups-list"><p class="text-secondary">Gruplar yükleniyor…</p></div>
+        <div class="col-4 card-white wa-groups-sidebar">
+          <div class="wa-groups-sidebar-head">
+            <h2>Gruplarım</h2>
+          </div>
+          <details id="teacher-group-create-panel" class="wa-group-create-details" open>
+            <summary>+ Yeni Grup Oluştur</summary>
+            <form id="teacher-group-create-form" class="teacher-group-create-form">
+              <label class="form-label" for="teacher-group-name">Yeni grup adı</label>
+              <input class="form-control" id="teacher-group-name" maxlength="80" required placeholder="Örn. 4-A Zümresi">
+              <label class="form-label" for="teacher-group-description">Açıklama <span class="text-secondary">(isteğe bağlı)</span></label>
+              <textarea class="form-control" id="teacher-group-description" maxlength="300" rows="2" placeholder="Grubun amacı"></textarea>
+              <button class="btn btn-primary" type="submit">Grup Oluştur</button>
+            </form>
+          </details>
+          <div id="teacher-groups-list" class="wa-groups-list"><p class="text-secondary">Gruplar yükleniyor…</p></div>
         </div>
-        <div class="col-8 card-white" id="teacher-group-detail"><p class="text-secondary">Bir grubu açın veya yeni grup oluşturun.</p></div>
+        <div class="col-8 card-white wa-groups-main" id="teacher-group-detail"><p class="text-secondary">Bir grubu açın veya yeni grup oluşturun.</p></div>
       </section>
 
       <section id="tab-colleagues" class="tab-panel hidden grid-12 teacher-colleagues-panel">
@@ -924,6 +977,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=brand-ui-2026-12-07"></script>
+  <script src="/app.js?v=wa-chat-2026-12-08"></script>
 </body>
 </html>

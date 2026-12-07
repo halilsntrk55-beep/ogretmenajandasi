@@ -62,18 +62,28 @@ const state = {
   mySuggestionsLoaded: false,
   notesLoaded: false,
   leaderboardLoaded: false,
+  activeChatType: "direct",
+  activeChatGroupId: null,
+  waFilter: "all",
+  waSearchQuery: "",
+  waDirectConversations: [],
+  waGroups: [],
+  waSearchTimer: null,
+  groupViewMode: "chat",
+  activeChatPoll: null,
   teacherProfileCalendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   teacherProfileCalendarEvents: [],
 };
 
 function resetSessionState() {
-  [state.moderatorSuggestionPoll, state.teacherColleaguePoll, state.friendRequestPoll, state.messagePoll].forEach((timerId) => {
+  [state.moderatorSuggestionPoll, state.teacherColleaguePoll, state.friendRequestPoll, state.messagePoll, state.activeChatPoll].forEach((timerId) => {
     if (timerId) clearInterval(timerId);
   });
   state.moderatorSuggestionPoll = null;
   state.teacherColleaguePoll = null;
   state.friendRequestPoll = null;
   state.messagePoll = null;
+  state.activeChatPoll = null;
   state.user = null;
   state.classes = [];
   state.students = [];
@@ -103,6 +113,14 @@ function resetSessionState() {
   state.mySuggestionsLoaded = false;
   state.notesLoaded = false;
   state.leaderboardLoaded = false;
+  state.activeChatType = "direct";
+  state.activeChatGroupId = null;
+  state.currentMessageTeacherId = null;
+  state.waFilter = "all";
+  state.waSearchQuery = "";
+  state.waDirectConversations = [];
+  state.waGroups = [];
+  state.groupViewMode = "chat";
   state.friendRequestIds = null;
   state.messageUnreadCount = null;
 }
@@ -363,6 +381,15 @@ async function checkAuth() {
       }, 60000);
       if (!state.friendRequestPoll) state.friendRequestPoll = setInterval(loadTeacherFriendRequests, 30000);
       if (!state.messagePoll) state.messagePoll = setInterval(loadTeacherConversations, 30000);
+      if (!state.activeChatPoll) state.activeChatPoll = setInterval(() => {
+        if (document.hidden) return;
+        const onMessages = !document.getElementById("tab-messages")?.classList.contains("hidden");
+        const onGroups = !document.getElementById("tab-groups")?.classList.contains("hidden");
+        if (onMessages) loadTeacherConversations(true);
+        else if (onGroups && state.selectedTeacherGroupId && state.groupViewMode === "chat") {
+          loadGroupChatIntoContainer(state.selectedTeacherGroupId, "group-inline-thread", true);
+        }
+      }, 8000);
       updateLimitBanner();
       loadEvents();
       loadTeacherAgenda();
@@ -527,18 +554,195 @@ function teacherProfileActions(profile) {
   return `<div class="teacher-profile-actions"><button class="btn ${following ? "btn-secondary" : "btn-primary"}" type="button" onclick="toggleProfileTeacherFollow(${profile.teacher.id},${following})">${following ? "Takibi Bırak" : "Takip Et"}</button>${friendshipAction}<button class="btn btn-secondary" type="button" onclick="openTeacherMessage(${profile.teacher.id})">Mesaj Gönder</button><button class="btn btn-secondary" type="button" onclick="toggleProfileAIContents(${profile.teacher.id})">AI İçerikler</button></div>`;
 }
 
+const WA_SENDER_COLORS = ["#0AA69F", "#7c3aed", "#db2777", "#2563eb", "#d97706", "#059669", "#c026d3"];
+
+function waSenderColor(senderId) {
+  return WA_SENDER_COLORS[Math.abs(Number(senderId) || 0) % WA_SENDER_COLORS.length];
+}
+
+function waFormatTime(iso) {
+  if (!iso) return "";
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return "";
+  return dt.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+}
+
+function waFormatChatListTime(iso) {
+  if (!iso) return "";
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return "";
+  const today = new Date();
+  const sameDay = dt.toDateString() === today.toDateString();
+  if (sameDay) return waFormatTime(iso);
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (dt.toDateString() === yesterday.toDateString()) return "Dün";
+  return dt.toLocaleDateString("tr-TR", { day: "2-digit", month: "2-digit" });
+}
+
+function waDayLabel(iso) {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return "";
+  const today = new Date();
+  if (dt.toDateString() === today.toDateString()) return "Bugün";
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (dt.toDateString() === yesterday.toDateString()) return "Dün";
+  return dt.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
+}
+
+function waEventDateBadge(isoDate) {
+  if (!isoDate) return { day: "", month: "" };
+  const dt = new Date(`${String(isoDate).slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(dt.getTime())) return { day: String(isoDate), month: "" };
+  return {
+    day: String(dt.getDate()).padStart(2, "0"),
+    month: dt.toLocaleDateString("tr-TR", { month: "short" }).toUpperCase(),
+  };
+}
+
+function detectTurkishDateHint(text) {
+  const raw = String(text || "").trim();
+  if (!raw) return "";
+  const norm = raw.toLocaleLowerCase("tr-TR");
+  const hasIso = /\b\d{4}-\d{2}-\d{2}\b/.test(norm);
+  const hasDmy = /\b\d{1,2}[./-]\d{1,2}[./-]\d{4}\b/.test(norm);
+  const hasMonth = /\b\d{1,2}\s+(ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)\b/.test(norm);
+  const hasRel = /\b(bugün|yarın)\b/.test(norm);
+  if (!hasIso && !hasDmy && !hasMonth && !hasRel) return "";
+  return "📅 Mesajda tarih algılandı — gönderdiğinizde etkinlik bilgisi takvimle eşleştirilecek.";
+}
+
+function renderWaChatMessages(threadEl, messages, options = {}) {
+  if (!threadEl) return;
+  const { isGroup = false, groupId = null, savedKeys = new Set(), forceScroll = false } = options;
+  const nearBottom = forceScroll || (threadEl.scrollHeight - threadEl.scrollTop - threadEl.clientHeight < 90);
+  if (!messages.length) {
+    threadEl.innerHTML = `<div class="wa-empty-thread"><p>Henüz mesaj yok. İlk mesajı siz gönderin.</p></div>`;
+    return;
+  }
+  let lastDay = "";
+  const html = messages.map((message) => {
+    const dayLabel = waDayLabel(message.created_at);
+    const dayDivider = dayLabel && dayLabel !== lastDay
+      ? `<div class="wa-day-divider"><span>${escapeHtml(dayLabel)}</span></div>`
+      : "";
+    lastDay = dayLabel;
+    const own = Number(message.sender_id) === Number(state.user.id);
+    const timeText = waFormatTime(message.created_at);
+    const senderHeader = isGroup && !own
+      ? `<div class="wa-sender-name" style="color:${waSenderColor(message.sender_id)}">${escapeHtml(message.sender_name || "Öğretmen")}</div>`
+      : "";
+    let eventCardHtml = "";
+    if (isGroup && message.event_date) {
+      const badge = waEventDateBadge(message.event_date);
+      const saved = savedKeys.has(`group-msg:${message.id}`);
+      const title = message.event_title || message.content.slice(0, 90);
+      eventCardHtml = `
+        <div class="wa-event-card">
+          <div class="wa-event-date-box"><strong>${escapeHtml(badge.day)}</strong><span>${escapeHtml(badge.month)}</span></div>
+          <div class="wa-event-info">
+            <strong>${escapeHtml(title)}</strong>
+            <small>${escapeHtml(message.event_date)}${message.event_time ? ` · ${escapeHtml(message.event_time)}` : ""}</small>
+          </div>
+          ${saved
+            ? `<span class="wa-event-synced-pill">✓ Takvimde</span>`
+            : `<button class="wa-event-sync-btn" type="button" onclick="syncGroupMessageEvent(${Number(groupId)}, ${Number(message.id)})">+ Takvime Ekle</button>`}
+        </div>`;
+    }
+    const ticks = own
+      ? `<span class="wa-ticks${isGroup || message.read_at ? " is-read" : ""}" aria-hidden="true">✓✓</span>`
+      : "";
+    return `${dayDivider}<div class="wa-msg-row${own ? " own" : ""}"><div class="wa-bubble">${senderHeader}<div class="wa-msg-text">${escapeHtml(message.content).replace(/\n/g, "<br>")}</div>${eventCardHtml}<div class="wa-msg-meta"><time>${escapeHtml(timeText)}</time>${ticks}</div></div></div>`;
+  }).join("");
+  threadEl.innerHTML = html;
+  if (nearBottom) threadEl.scrollTop = threadEl.scrollHeight;
+}
+
 window.openTeacherMessage = async (teacherId) => {
   document.getElementById("teacher-profile-dialog")?.close();
   document.querySelector('.tab-btn[data-tab="tab-messages"]')?.click();
   await loadTeacherConversation(Number(teacherId));
 };
 
+function renderWaChatList() {
+  const root = document.getElementById("teacher-conversations-list");
+  if (!root || state.user?.role !== "teacher") return;
+  const query = state.waSearchQuery.trim().toLocaleLowerCase("tr-TR");
+  const items = [];
+  if (state.waFilter === "all" || state.waFilter === "groups") {
+    for (const group of state.waGroups) {
+      items.push({
+        kind: "group",
+        id: Number(group.id),
+        name: group.name,
+        subtitle: `${group.member_count} üye`,
+        preview: group.last_message
+          ? `${group.last_sender_name ? `${group.last_sender_name.split(/\s+/)[0]}: ` : ""}${group.last_message_type === "event" ? "📅 " : ""}${group.last_message}`
+          : (group.description || "Henüz grup mesajı yok"),
+        time: group.last_message_at || group.created_at,
+        unread: Number(group.unread_count || 0),
+        active: state.activeChatType === "group" && Number(state.activeChatGroupId) === Number(group.id),
+      });
+    }
+  }
+  if (state.waFilter === "all" || state.waFilter === "direct") {
+    for (const conv of state.waDirectConversations) {
+      items.push({
+        kind: "direct",
+        id: Number(conv.teacher_id),
+        name: conv.name,
+        teacher: conv,
+        subtitle: conv.specialty || "Öğretmen",
+        preview: conv.last_message || "",
+        time: conv.created_at,
+        unread: Number(conv.unread_count || 0),
+        active: state.activeChatType === "direct" && Number(state.currentMessageTeacherId) === Number(conv.teacher_id),
+      });
+    }
+  }
+  items.sort((a, b) => String(b.time || "").localeCompare(String(a.time || "")));
+  const filtered = query
+    ? items.filter((item) => `${item.name} ${item.preview} ${item.subtitle}`.toLocaleLowerCase("tr-TR").includes(query))
+    : items;
+
+  if (!filtered.length) {
+    root.innerHTML = `<p class="text-secondary wa-empty-state">${query ? "Aramanızla eşleşen sohbet bulunamadı." : "Henüz sohbet veya grup yok. Üstten yeni sohbet veya grup başlatabilirsiniz."}</p>`;
+    return;
+  }
+  root.innerHTML = filtered.map((item) => {
+    const avatar = item.kind === "group"
+      ? `<span class="wa-group-avatar" aria-hidden="true"><svg><use href="/icons.svg#users"></use></svg></span>`
+      : teacherAvatarMarkup({ ...item.teacher, id: item.id }, "wa-item-avatar");
+    const onclick = item.kind === "group" ? `loadGroupConversation(${item.id})` : `loadTeacherConversation(${item.id})`;
+    return `
+      <button class="wa-chat-item${item.active ? " is-active" : ""}" type="button" onclick="${onclick}">
+        ${avatar}
+        <span class="wa-chat-item-body">
+          <span class="wa-chat-item-top">
+            <strong>${escapeHtml(item.name)}${item.kind === "group" ? ' <span class="wa-group-tag">Grup</span>' : ""}</strong>
+            <time>${escapeHtml(waFormatChatListTime(item.time))}</time>
+          </span>
+          <span class="wa-chat-item-bottom">
+            <small>${escapeHtml(item.preview)}</small>
+            ${item.unread ? `<span class="wa-unread-count">${item.unread}</span>` : ""}
+          </span>
+        </span>
+      </button>`;
+  }).join("");
+}
+
 async function loadTeacherConversations(refreshOpenThread = true) {
   const root = document.getElementById("teacher-conversations-list");
   if (!root || state.user?.role !== "teacher") return;
   try {
-    const data = await api("/api/teacher-messages");
-    const count = Number(data.unread_count || 0);
+    const [directData, groupData] = await Promise.all([
+      api("/api/teacher-messages"),
+      api("/api/teacher-groups").catch(() => ({ groups: [], total_unread: 0 })),
+    ]);
+    const directUnread = Number(directData.unread_count || 0);
+    const groupUnread = Number(groupData.total_unread || 0);
+    const count = directUnread + groupUnread;
     if (state.messageUnreadCount !== null && count > state.messageUnreadCount) showAlert("Yeni mesajınız var.", "success");
     state.messageUnreadCount = count;
     const badge = document.getElementById("teacher-message-badge");
@@ -549,15 +753,24 @@ async function loadTeacherConversations(refreshOpenThread = true) {
       mobileBadge.textContent = count > 9 ? "9+" : String(count);
       mobileBadge.classList.toggle("hidden", count === 0);
     }
-    document.getElementById("messages-unread-summary").textContent = count ? `${count} okunmamış` : "";
+    const summaryEl = document.getElementById("messages-unread-summary");
+    if (summaryEl) {
+      summaryEl.textContent = count ? `${count}` : "";
+      summaryEl.classList.toggle("hidden", count === 0);
+    }
     const messageNotification = document.getElementById("message-notification");
     document.getElementById("message-notification-text").textContent = count === 1 ? "Mesajınız var. 1 okunmamış mesajınız bulunuyor." : count ? `Mesajınız var. ${count} okunmamış mesajınız bulunuyor.` : "";
     messageNotification.classList.toggle("hidden", count === 0);
-    const conversations = data.conversations || [];
-    root.innerHTML = conversations.length ? conversations.map((teacher) => `<button class="direct-message-conversation${Number(state.currentMessageTeacherId) === Number(teacher.teacher_id) ? " is-active" : ""}" type="button" onclick="loadTeacherConversation(${teacher.teacher_id})">${teacherAvatarMarkup({ ...teacher, id: teacher.teacher_id }, "direct-message-avatar")}<span class="direct-message-conversation-copy"><strong>${escapeHtml(teacher.name)}</strong><small>${escapeHtml(teacher.last_message)}</small></span>${teacher.unread_count ? `<span class="message-count-badge">${teacher.unread_count}</span>` : ""}</button>`).join("") : "<p class='text-secondary'>Henüz mesajınız yok. Bir öğretmenin profilinden Mesaj Gönder düğmesine basabilirsiniz.</p>";
-    if (refreshOpenThread && state.currentMessageTeacherId && conversations.some((item) => Number(item.teacher_id) === Number(state.currentMessageTeacherId))) {
-      await loadTeacherConversation(state.currentMessageTeacherId, false);
-      await loadTeacherConversations(false);
+    state.waDirectConversations = directData.conversations || [];
+    state.waGroups = groupData.groups || [];
+    state.groupsLoaded = true;
+    renderWaChatList();
+    if (refreshOpenThread) {
+      if (state.activeChatType === "group" && state.activeChatGroupId) {
+        await loadGroupConversation(state.activeChatGroupId, false, true);
+      } else if (state.activeChatType === "direct" && state.currentMessageTeacherId && state.waDirectConversations.some((item) => Number(item.teacher_id) === Number(state.currentMessageTeacherId))) {
+        await loadTeacherConversation(state.currentMessageTeacherId, false, true);
+      }
     }
   } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
 }
@@ -567,60 +780,291 @@ window.openTeacherMessages = () => {
   document.getElementById("teacher-conversations-list")?.scrollIntoView({ behavior: "smooth", block: "center" });
 };
 
-window.loadTeacherConversation = async (teacherId, refreshList = true) => {
+window.loadTeacherConversation = async (teacherId, refreshList = true, silent = false) => {
   const thread = document.getElementById("direct-message-thread");
   const form = document.getElementById("direct-message-form");
+  const shell = document.getElementById("wa-shell");
   if (!thread || !Number.isInteger(Number(teacherId))) return;
+  const switched = state.activeChatType !== "direct" || Number(state.currentMessageTeacherId) !== Number(teacherId);
+  state.activeChatType = "direct";
+  state.activeChatGroupId = null;
   state.currentMessageTeacherId = Number(teacherId);
-  thread.innerHTML = "<p class='text-secondary'>Mesajlar yükleniyor…</p>";
+  shell?.classList.add("has-active-chat");
+  if (switched && !silent) thread.innerHTML = "<div class='wa-empty-thread'><p>Mesajlar yükleniyor…</p></div>";
   try {
     const data = await api(`/api/teacher-messages/${Number(teacherId)}`);
     document.getElementById("direct-message-heading").textContent = data.teacher.name;
+    document.getElementById("wa-active-subtitle").textContent = data.teacher.specialty || "Öğretmen · Birebir sohbet";
+    const av = document.getElementById("wa-active-avatar");
+    if (av) {
+      av.innerHTML = teacherAvatarMarkup(data.teacher, "wa-header-avatar");
+      av.classList.remove("hidden");
+    }
+    const actionsEl = document.getElementById("wa-active-actions");
+    if (actionsEl) {
+      actionsEl.innerHTML = `<button class="btn btn-secondary btn-sm" type="button" onclick="openTeacherProfile(${Number(data.teacher.id)})">Profili Aç</button>`;
+    }
+    document.getElementById("wa-event-toggle-btn")?.classList.add("hidden");
+    document.getElementById("wa-event-composer")?.classList.add("hidden");
+    document.getElementById("wa-date-hint")?.classList.add("hidden");
     form.classList.remove("hidden");
-    thread.innerHTML = data.messages.length ? data.messages.map((message) => {
-      const own = Number(message.sender_id) === Number(state.user.id);
-      const date = new Date(message.created_at).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
-      return `<div class="direct-message-row${own ? " own" : ""}"><div class="direct-message-bubble">${escapeHtml(message.content)}<small>${date}</small></div></div>`;
-    }).join("") : "<p class='text-secondary'>Henüz mesaj yok. İlk mesajı siz gönderin.</p>";
-    thread.scrollTop = thread.scrollHeight;
+    renderWaChatMessages(thread, data.messages || [], { isGroup: false, forceScroll: switched });
+    renderWaChatList();
     if (refreshList) await loadTeacherConversations(false);
   } catch (error) {
     form.classList.add("hidden");
     document.getElementById("direct-message-heading").textContent = "Mesajlar";
-    thread.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`;
+    thread.innerHTML = `<div class="wa-empty-thread"><p>${escapeHtml(error.message)}</p></div>`;
   }
 };
 
-document.getElementById("direct-message-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
+window.loadGroupConversation = async (groupId, refreshList = true, silent = false) => {
+  const thread = document.getElementById("direct-message-thread");
+  const form = document.getElementById("direct-message-form");
+  const shell = document.getElementById("wa-shell");
+  if (!thread || !Number.isInteger(Number(groupId))) return;
+  const switched = state.activeChatType !== "group" || Number(state.activeChatGroupId) !== Number(groupId);
+  state.activeChatType = "group";
+  state.activeChatGroupId = Number(groupId);
+  state.currentMessageTeacherId = null;
+  shell?.classList.add("has-active-chat");
+  if (switched && !silent) thread.innerHTML = "<div class='wa-empty-thread'><p>Grup sohbeti yükleniyor…</p></div>";
+  try {
+    const data = await api(`/api/teacher-groups/${Number(groupId)}/messages`);
+    const group = data.group;
+    document.getElementById("direct-message-heading").textContent = group.name;
+    document.getElementById("wa-active-subtitle").textContent = `${group.member_count} üye · ${group.auto_sync_events ? "Etkinlikler takvime otomatik eklenir" : "Otomatik takvim kapalı"}`;
+    const av = document.getElementById("wa-active-avatar");
+    if (av) {
+      av.innerHTML = `<span class="wa-group-avatar wa-header-avatar" aria-hidden="true"><svg><use href="/icons.svg#users"></use></svg></span>`;
+      av.classList.remove("hidden");
+    }
+    const actionsEl = document.getElementById("wa-active-actions");
+    if (actionsEl) {
+      actionsEl.innerHTML = `
+        <button class="btn btn-secondary btn-sm wa-sync-toggle${group.auto_sync_events ? " is-on" : ""}" type="button" onclick="toggleGroupAutoSync(${group.id}, ${!group.auto_sync_events})">${group.auto_sync_events ? "📅 Oto-Takvim Açık" : "📅 Oto-Takvim Kapalı"}</button>
+        <button class="btn btn-secondary btn-sm" type="button" onclick="openGroupMembersFromChat(${group.id})">Üyeler</button>`;
+    }
+    document.getElementById("wa-event-toggle-btn")?.classList.remove("hidden");
+    form.classList.remove("hidden");
+    renderWaChatMessages(thread, data.messages || [], {
+      isGroup: true,
+      groupId: group.id,
+      savedKeys: new Set(data.saved_event_keys || []),
+      forceScroll: switched,
+    });
+    renderWaChatList();
+    if (refreshList) await loadTeacherConversations(false);
+  } catch (error) {
+    form.classList.add("hidden");
+    thread.innerHTML = `<div class="wa-empty-thread"><p>${escapeHtml(error.message)}</p></div>`;
+  }
+};
+
+window.openGroupMembersFromChat = async (groupId) => {
+  state.selectedTeacherGroupId = Number(groupId);
+  state.groupViewMode = "members";
+  document.querySelector('.tab-btn[data-tab="tab-groups"]')?.click();
+  await loadTeacherGroups();
+};
+
+window.toggleGroupAutoSync = async (groupId, nextEnabled) => {
+  try {
+    const res = await api(`/api/teacher-groups/${Number(groupId)}/preferences`, "PUT", { auto_sync_events: Boolean(nextEnabled) });
+    showAlert(res.message, "success");
+    if (state.activeChatType === "group" && Number(state.activeChatGroupId) === Number(groupId)) {
+      await loadGroupConversation(groupId, false, true);
+    }
+    if (!document.getElementById("tab-groups")?.classList.contains("hidden")) {
+      await loadTeacherGroups();
+    }
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
+window.syncGroupMessageEvent = async (groupId, messageId) => {
+  try {
+    const res = await api(`/api/teacher-groups/${Number(groupId)}/sync-event`, "POST", { message_id: Number(messageId) });
+    showAlert(res.message, "success");
+    loadEvents();
+    if (state.activeChatType === "group" && Number(state.activeChatGroupId) === Number(groupId)) {
+      await loadGroupConversation(groupId, false, true);
+    }
+    if (!document.getElementById("tab-groups")?.classList.contains("hidden") && Number(state.selectedTeacherGroupId) === Number(groupId)) {
+      await loadGroupChatIntoContainer(groupId, "group-inline-thread", true);
+    }
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
+async function sendActiveChatMessage(options = {}) {
   const input = document.getElementById("direct-message-content");
-  const content = input.value.trim();
-  if (!content || !state.currentMessageTeacherId) return;
+  const content = options.content !== undefined ? options.content : input.value.trim();
+  const isEvent = options.message_type === "event";
+  if (!isEvent && !content) return;
+  if (state.activeChatType === "group" && state.activeChatGroupId) {
+    const res = await api(`/api/teacher-groups/${Number(state.activeChatGroupId)}/messages`, "POST", {
+      content,
+      message_type: isEvent ? "event" : "text",
+      event_title: options.event_title || "",
+      event_date: options.event_date || "",
+      event_time: options.event_time || "",
+    });
+    if (!isEvent) {
+      input.value = "";
+      input.style.height = "auto";
+    }
+    document.getElementById("wa-date-hint")?.classList.add("hidden");
+    await loadGroupConversation(state.activeChatGroupId, true, true);
+    if (res.auto_synced) {
+      showAlert(`Etkinlik paylaşıldı ve ${res.synced_members_count} üyenin takvimine otomatik eklendi.`, "success");
+      loadEvents();
+    }
+    return;
+  }
+  if (!state.currentMessageTeacherId) return;
+  await api("/api/teacher-messages", "POST", { teacher_id: state.currentMessageTeacherId, content });
+  input.value = "";
+  input.style.height = "auto";
+  await loadTeacherConversation(state.currentMessageTeacherId, true, true);
+}
+
+document.getElementById("direct-message-form")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
   const button = event.currentTarget.querySelector("button[type=submit]");
   button.disabled = true;
   try {
-    await api("/api/teacher-messages", "POST", { teacher_id: state.currentMessageTeacherId, content });
-    input.value = "";
-    const thread = document.getElementById("direct-message-thread");
-    if (thread) {
-      if (!thread.querySelector(".direct-message-row")) thread.replaceChildren();
-      const row = document.createElement("div");
-      row.className = "direct-message-row own";
-      const bubble = document.createElement("div");
-      bubble.className = "direct-message-bubble";
-      bubble.append(document.createTextNode(content));
-      const timestamp = document.createElement("small");
-      timestamp.textContent = new Date().toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
-      bubble.append(timestamp);
-      row.append(bubble);
-      thread.append(row);
-      thread.scrollTop = thread.scrollHeight;
-    }
-    showAlert("Mesajınız gönderildi.", "success");
-    loadTeacherConversations(false);
+    await sendActiveChatMessage();
   } catch (error) { showAlert(error.message, "error"); }
   finally { button.disabled = false; }
 });
+
+document.getElementById("direct-message-content")?.addEventListener("input", (event) => {
+  const el = event.currentTarget;
+  el.style.height = "auto";
+  el.style.height = `${Math.min(el.scrollHeight, 110)}px`;
+  const hint = document.getElementById("wa-date-hint");
+  if (!hint) return;
+  if (state.activeChatType === "group") {
+    const text = detectTurkishDateHint(el.value);
+    hint.textContent = text;
+    hint.classList.toggle("hidden", !text);
+  } else {
+    hint.classList.add("hidden");
+  }
+});
+
+document.getElementById("direct-message-content")?.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    document.getElementById("direct-message-form")?.requestSubmit();
+  }
+});
+
+document.getElementById("wa-mobile-back")?.addEventListener("click", () => {
+  document.getElementById("wa-shell")?.classList.remove("has-active-chat");
+});
+
+document.getElementById("wa-event-toggle-btn")?.addEventListener("click", () => {
+  const panel = document.getElementById("wa-event-composer");
+  panel?.classList.toggle("hidden");
+  if (panel && !panel.classList.contains("hidden")) {
+    document.getElementById("wa-event-title")?.focus();
+  }
+});
+
+document.getElementById("wa-event-cancel-btn")?.addEventListener("click", () => {
+  document.getElementById("wa-event-composer")?.classList.add("hidden");
+});
+
+document.getElementById("wa-event-send-btn")?.addEventListener("click", async () => {
+  const title = document.getElementById("wa-event-title").value.trim();
+  const evDate = document.getElementById("wa-event-date").value;
+  const evTime = document.getElementById("wa-event-time").value;
+  if (!title || !evDate) {
+    showAlert("Etkinlik başlığı ve tarihi girin.", "error");
+    return;
+  }
+  const btn = document.getElementById("wa-event-send-btn");
+  btn.disabled = true;
+  try {
+    await sendActiveChatMessage({
+      message_type: "event",
+      event_title: title,
+      event_date: evDate,
+      event_time: evTime,
+    });
+    document.getElementById("wa-event-title").value = "";
+    document.getElementById("wa-event-date").value = "";
+    document.getElementById("wa-event-time").value = "";
+    document.getElementById("wa-event-composer")?.classList.add("hidden");
+  } catch (error) { showAlert(error.message, "error"); }
+  finally { btn.disabled = false; }
+});
+
+document.querySelectorAll("[data-wa-filter]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.waFilter = btn.dataset.waFilter;
+    document.querySelectorAll("[data-wa-filter]").forEach((b) => b.classList.toggle("is-active", b === btn));
+    renderWaChatList();
+  });
+});
+
+document.getElementById("wa-new-group-btn")?.addEventListener("click", () => {
+  document.querySelector('.tab-btn[data-tab="tab-groups"]')?.click();
+  const panel = document.getElementById("teacher-group-create-panel");
+  if (panel) panel.open = true;
+  document.getElementById("teacher-group-name")?.focus();
+});
+
+document.getElementById("wa-new-chat-btn")?.addEventListener("click", () => {
+  const search = document.getElementById("wa-chat-search");
+  search?.focus();
+});
+
+document.getElementById("wa-chat-search")?.addEventListener("input", (event) => {
+  state.waSearchQuery = event.currentTarget.value;
+  renderWaChatList();
+  const resultsEl = document.getElementById("wa-teacher-search-results");
+  if (!resultsEl) return;
+  const q = state.waSearchQuery.trim();
+  if (state.waSearchTimer) clearTimeout(state.waSearchTimer);
+  if (q.length < 2) {
+    resultsEl.classList.add("hidden");
+    resultsEl.innerHTML = "";
+    return;
+  }
+  state.waSearchTimer = setTimeout(async () => {
+    try {
+      const data = await api(`/api/search/teachers?q=${encodeURIComponent(q)}`);
+      const teachers = data.teachers || [];
+      if (!teachers.length) {
+        resultsEl.classList.add("hidden");
+        resultsEl.innerHTML = "";
+        return;
+      }
+      resultsEl.innerHTML = `<div class="wa-search-section-label">Yeni sohbet başlat</div>` + teachers.map((teacher) => `
+        <button class="wa-chat-item" type="button" onclick="startWaDirectChat(${teacher.id})">
+          ${teacherAvatarMarkup(teacher, "wa-item-avatar")}
+          <span class="wa-chat-item-body">
+            <span class="wa-chat-item-top"><strong>${escapeHtml(teacher.name)}</strong></span>
+            <span class="wa-chat-item-bottom"><small>${escapeHtml(teacher.specialty || "Öğretmen")}</small></span>
+          </span>
+        </button>`).join("");
+      resultsEl.classList.remove("hidden");
+    } catch (_) {}
+  }, 240);
+});
+
+window.startWaDirectChat = async (teacherId) => {
+  const search = document.getElementById("wa-chat-search");
+  const resultsEl = document.getElementById("wa-teacher-search-results");
+  if (search) search.value = "";
+  state.waSearchQuery = "";
+  if (resultsEl) {
+    resultsEl.classList.add("hidden");
+    resultsEl.innerHTML = "";
+  }
+  await loadTeacherConversation(Number(teacherId));
+};
 
 window.openTeacherProfile = async (teacherId) => {
   if (!state.user) return showAlert("Öğretmen profillerini görmek için giriş yapın.", "error");
@@ -778,7 +1222,21 @@ async function loadTeacherGroups() {
     const data = await api("/api/teacher-groups");
     state.groupsLoaded = true;
     const groups = data.groups || [];
-    root.innerHTML = groups.length ? groups.map((group) => `<button class="teacher-group-list-item${Number(group.id) === Number(state.selectedTeacherGroupId) ? " is-active" : ""}" type="button" onclick="openTeacherGroup(${group.id})"><strong>${escapeHtml(group.name)}</strong><small>${group.member_count} üye${group.is_owner ? " · Yönetici" : ""}</small></button>`).join("") : "<p class='text-secondary'>Henüz grubunuz yok. Bir grup oluşturun veya başka bir öğretmenden gruba eklemesini isteyin.</p>";
+    state.waGroups = groups;
+    root.innerHTML = groups.length ? groups.map((group) => {
+      const preview = group.last_message
+        ? `${group.last_sender_name ? `${group.last_sender_name.split(/\s+/)[0]}: ` : ""}${group.last_message_type === "event" ? "📅 " : ""}${group.last_message}`
+        : `${group.member_count} üye${group.is_owner ? " · Yönetici" : ""}`;
+      const unread = Number(group.unread_count || 0);
+      return `
+        <button class="wa-chat-item${Number(group.id) === Number(state.selectedTeacherGroupId) ? " is-active" : ""}" type="button" onclick="openTeacherGroup(${group.id})">
+          <span class="wa-group-avatar" aria-hidden="true"><svg><use href="/icons.svg#users"></use></svg></span>
+          <span class="wa-chat-item-body">
+            <span class="wa-chat-item-top"><strong>${escapeHtml(group.name)}</strong><time>${escapeHtml(waFormatChatListTime(group.last_message_at || group.created_at))}</time></span>
+            <span class="wa-chat-item-bottom"><small>${escapeHtml(preview)}</small>${unread ? `<span class="wa-unread-count">${unread}</span>` : ""}</span>
+          </span>
+        </button>`;
+    }).join("") : "<p class='text-secondary'>Henüz grubunuz yok. Bir grup oluşturun veya başka bir öğretmenden gruba eklemesini isteyin.</p>";
     const selected = groups.find((group) => Number(group.id) === Number(state.selectedTeacherGroupId)) || groups[0];
     if (selected) {
       state.selectedTeacherGroupId = Number(selected.id);
@@ -820,6 +1278,56 @@ window.openTeacherGroup = async (groupId) => {
   await loadTeacherGroups();
 };
 
+window.setGroupDetailMode = async (groupId, mode) => {
+  state.groupViewMode = mode === "members" ? "members" : "chat";
+  await loadTeacherGroupDetail(groupId, false);
+};
+
+async function loadGroupChatIntoContainer(groupId, containerId, silent = false) {
+  const thread = document.getElementById(containerId);
+  if (!thread) return;
+  if (!silent) thread.innerHTML = "<div class='wa-empty-thread'><p>Grup sohbeti yükleniyor…</p></div>";
+  try {
+    const data = await api(`/api/teacher-groups/${Number(groupId)}/messages`);
+    renderWaChatMessages(thread, data.messages || [], {
+      isGroup: true,
+      groupId: Number(groupId),
+      savedKeys: new Set(data.saved_event_keys || []),
+      forceScroll: !silent,
+    });
+  } catch (error) {
+    thread.innerHTML = `<div class="wa-empty-thread"><p>${escapeHtml(error.message)}</p></div>`;
+  }
+}
+
+window.sendInlineGroupMessage = async (event, groupId, options = {}) => {
+  if (event) event.preventDefault();
+  const input = document.getElementById(`group-inline-input-${groupId}`);
+  const isEvent = options.message_type === "event";
+  const content = options.content !== undefined ? options.content : (input?.value.trim() || "");
+  if (!isEvent && !content) return;
+  try {
+    const res = await api(`/api/teacher-groups/${Number(groupId)}/messages`, "POST", {
+      content,
+      message_type: isEvent ? "event" : "text",
+      event_title: options.event_title || "",
+      event_date: options.event_date || "",
+      event_time: options.event_time || "",
+    });
+    if (!isEvent && input) {
+      input.value = "";
+      input.style.height = "auto";
+    }
+    document.getElementById(`group-inline-hint-${groupId}`)?.classList.add("hidden");
+    await loadGroupChatIntoContainer(groupId, "group-inline-thread", true);
+    loadTeacherConversations(false);
+    if (res.auto_synced) {
+      showAlert(`Etkinlik paylaşıldı ve ${res.synced_members_count} üyenin takvimine otomatik eklendi.`, "success");
+      loadEvents();
+    }
+  } catch (error) { showAlert(error.message, "error"); }
+};
+
 async function loadTeacherGroupDetail(groupId, refreshGroups = true) {
   const root = document.getElementById("teacher-group-detail");
   if (!root) return;
@@ -828,7 +1336,82 @@ async function loadTeacherGroupDetail(groupId, refreshGroups = true) {
     const group = data.group;
     const isOwner = Boolean(group.is_owner);
     const members = data.members || [];
-    root.innerHTML = `<header class="teacher-group-heading"><div><h2>${escapeHtml(group.name)}</h2><p class="text-secondary">${escapeHtml(group.description || "Açıklama eklenmemiş.")}</p></div>${isOwner ? `<button class="btn btn-danger btn-sm" type="button" onclick="deleteTeacherGroup(${group.id})">Grubu Sil</button>` : ""}</header><h3>Üyeler (${members.length})</h3><div class="teacher-group-members">${members.map((teacher) => `<div class="teacher-group-member">${teacherAvatarMarkup(teacher)}<div class="teacher-friend-copy"><strong>${escapeHtml(teacher.name)}${teacher.is_owner ? " · Grup sahibi" : ""}</strong><small>${escapeHtml([teacher.specialty, teacher.institution].filter(Boolean).join(" · ") || "Öğretmen")}</small></div>${isOwner && !teacher.is_owner ? `<button class="btn btn-secondary btn-sm" type="button" onclick="removeTeacherFromGroup(${group.id},${teacher.id})">Üyeyi Çıkar</button>` : !isOwner && Number(teacher.id) === Number(state.user.id) ? `<button class="btn btn-secondary btn-sm" type="button" onclick="removeTeacherFromGroup(${group.id},${teacher.id})">Gruptan Ayrıl</button>` : ""}</div>`).join("")}</div>${isOwner ? `<hr><h3>Öğretmen Ekle</h3><form class="teacher-group-search-form" onsubmit="searchTeachersForGroup(event,${group.id})"><label class="form-label" for="teacher-group-search-${group.id}">Ad, kullanıcı adı veya branş ara</label><div class="teacher-group-search-row"><input class="form-control" id="teacher-group-search-${group.id}" maxlength="80" required placeholder="Öğretmen ara"><button class="btn btn-secondary" type="submit">Ara</button></div></form><div id="teacher-group-search-results" class="teacher-group-search-results"></div>` : ""}`;
+    const groupMeta = state.waGroups.find((g) => Number(g.id) === Number(groupId));
+    const autoSync = groupMeta ? Boolean(groupMeta.auto_sync_events) : true;
+    const mode = state.groupViewMode === "members" ? "members" : "chat";
+    const headerHtml = `
+      <header class="wa-group-detail-header">
+        <div class="wa-group-detail-title">
+          <span class="wa-group-avatar wa-header-avatar" aria-hidden="true"><svg><use href="/icons.svg#users"></use></svg></span>
+          <div>
+            <h2>${escapeHtml(group.name)}</h2>
+            <p class="text-secondary">${members.length} üye · ${escapeHtml(group.description || "Grup sohbeti ve etkinlik paylaşımı")}</p>
+          </div>
+        </div>
+        <div class="wa-group-header-controls">
+          <div class="wa-mode-switch" role="tablist">
+            <button type="button" class="wa-mode-btn${mode === "chat" ? " is-active" : ""}" onclick="setGroupDetailMode(${group.id}, 'chat')">Sohbet</button>
+            <button type="button" class="wa-mode-btn${mode === "members" ? " is-active" : ""}" onclick="setGroupDetailMode(${group.id}, 'members')">Üyeler (${members.length})</button>
+          </div>
+          <button class="btn btn-secondary btn-sm wa-sync-toggle${autoSync ? " is-on" : ""}" type="button" onclick="toggleGroupAutoSync(${group.id}, ${!autoSync})">${autoSync ? "📅 Oto-Takvim Açık" : "📅 Oto-Takvim Kapalı"}</button>
+          ${isOwner ? `<button class="btn btn-danger btn-sm" type="button" onclick="deleteTeacherGroup(${group.id})">Grubu Sil</button>` : ""}
+        </div>
+      </header>`;
+
+    if (mode === "chat") {
+      root.innerHTML = `
+        ${headerHtml}
+        <div class="wa-inline-chat-wrap">
+          <div id="group-inline-thread" class="wa-thread wa-inline-thread" aria-live="polite"></div>
+          <div id="group-inline-event-box-${group.id}" class="wa-event-composer hidden">
+            <div class="wa-event-composer-grid">
+              <input id="group-inline-ev-title-${group.id}" class="form-control" type="text" maxlength="140" placeholder="Etkinlik başlığı (örn. Veli toplantısı)">
+              <input id="group-inline-ev-date-${group.id}" class="form-control" type="date">
+              <input id="group-inline-ev-time-${group.id}" class="form-control" type="time">
+            </div>
+            <div class="wa-event-composer-actions">
+              <span class="text-secondary">Gruptaki üyelerin takvimine otomatik eklenir.</span>
+              <button class="btn btn-secondary btn-sm" type="button" onclick="document.getElementById('group-inline-event-box-${group.id}').classList.add('hidden')">İptal</button>
+              <button class="btn btn-primary btn-sm" type="button" id="group-inline-ev-send-${group.id}">Etkinliği Paylaş</button>
+            </div>
+          </div>
+          <div id="group-inline-hint-${group.id}" class="wa-date-hint hidden"></div>
+          <form class="wa-composer" onsubmit="sendInlineGroupMessage(event, ${group.id})">
+            <button class="wa-icon-btn wa-composer-attach" type="button" title="Etkinlik paylaş ve takvime ekle" onclick="document.getElementById('group-inline-event-box-${group.id}').classList.toggle('hidden')"><svg aria-hidden="true"><use href="/icons.svg#calendar-plus"></use></svg></button>
+            <textarea id="group-inline-input-${group.id}" class="form-control wa-input" rows="1" maxlength="2000" placeholder="Gruba mesaj veya tarihli duyuru yazın…" required></textarea>
+            <button class="wa-send-btn" type="submit" aria-label="Gönder"><svg aria-hidden="true"><use href="/icons.svg#send"></use></svg></button>
+          </form>
+        </div>`;
+      const inlineInput = document.getElementById(`group-inline-input-${group.id}`);
+      inlineInput?.addEventListener("input", () => {
+        inlineInput.style.height = "auto";
+        inlineInput.style.height = `${Math.min(inlineInput.scrollHeight, 110)}px`;
+        const hintEl = document.getElementById(`group-inline-hint-${group.id}`);
+        if (hintEl) {
+          const text = detectTurkishDateHint(inlineInput.value);
+          hintEl.textContent = text;
+          hintEl.classList.toggle("hidden", !text);
+        }
+      });
+      inlineInput?.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" && !ev.shiftKey) {
+          ev.preventDefault();
+          inlineInput.closest("form")?.requestSubmit();
+        }
+      });
+      document.getElementById(`group-inline-ev-send-${group.id}`)?.addEventListener("click", async () => {
+        const t = document.getElementById(`group-inline-ev-title-${group.id}`).value.trim();
+        const d = document.getElementById(`group-inline-ev-date-${group.id}`).value;
+        const tm = document.getElementById(`group-inline-ev-time-${group.id}`).value;
+        if (!t || !d) { showAlert("Etkinlik başlığı ve tarihi girin.", "error"); return; }
+        await sendInlineGroupMessage(null, group.id, { message_type: "event", event_title: t, event_date: d, event_time: tm });
+        document.getElementById(`group-inline-event-box-${group.id}`)?.classList.add("hidden");
+      });
+      await loadGroupChatIntoContainer(group.id, "group-inline-thread", false);
+      loadTeacherConversations(false);
+    } else {
+      root.innerHTML = `${headerHtml}<div class="wa-group-members-panel"><h3>Üyeler (${members.length})</h3><div class="teacher-group-members">${members.map((teacher) => `<div class="teacher-group-member">${teacherAvatarMarkup(teacher)}<div class="teacher-friend-copy"><strong>${escapeHtml(teacher.name)}${teacher.is_owner ? " · Grup sahibi" : ""}</strong><small>${escapeHtml([teacher.specialty, teacher.institution].filter(Boolean).join(" · ") || "Öğretmen")}</small></div>${isOwner && !teacher.is_owner ? `<button class="btn btn-secondary btn-sm" type="button" onclick="removeTeacherFromGroup(${group.id},${teacher.id})">Üyeyi Çıkar</button>` : !isOwner && Number(teacher.id) === Number(state.user.id) ? `<button class="btn btn-secondary btn-sm" type="button" onclick="removeTeacherFromGroup(${group.id},${teacher.id})">Gruptan Ayrıl</button>` : ""}</div>`).join("")}</div>${isOwner ? `<hr><h3>Öğretmen Ekle</h3><form class="teacher-group-search-form" onsubmit="searchTeachersForGroup(event,${group.id})"><label class="form-label" for="teacher-group-search-${group.id}">Ad, kullanıcı adı veya branş ara</label><div class="teacher-group-search-row"><input class="form-control" id="teacher-group-search-${group.id}" maxlength="80" required placeholder="Öğretmen ara"><button class="btn btn-secondary" type="submit">Ara</button></div></form><div id="teacher-group-search-results" class="teacher-group-search-results"></div>` : ""}</div>`;
+    }
     if (refreshGroups) await loadTeacherGroups();
   } catch (error) { root.innerHTML = `<p class='text-secondary'>${escapeHtml(error.message)}</p>`; }
 }
@@ -1479,7 +2062,13 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
       if (!state.forumLoaded) loadForumTopics();
     }
     if (tabId === "tab-colleagues" && !state.colleaguesLoaded) loadTeacherColleagues(state.selectedTeacherSpecialty);
-    if (tabId === "tab-groups" && !state.groupsLoaded) loadTeacherGroups();
+    if (tabId === "tab-groups") {
+      if (!state.groupsLoaded) loadTeacherGroups();
+      else if (state.selectedTeacherGroupId && state.groupViewMode === "chat") {
+        loadGroupChatIntoContainer(state.selectedTeacherGroupId, "group-inline-thread", true);
+      }
+    }
+    if (tabId === "tab-messages") loadTeacherConversations(true);
     if (tabId === "tab-friends" && !state.friendsLoaded) loadTeacherFriends();
     if (tabId === "tab-links" && !state.usefulLinksLoaded) loadUsefulLinks();
     if (tabId === "tab-profile" && !state.profileRecordsLoaded) loadTeacherProfileRecords();

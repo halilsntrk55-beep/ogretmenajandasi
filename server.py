@@ -13,7 +13,7 @@ import smtplib
 import ssl
 from email.message import EmailMessage
 from email.utils import formataddr
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 from urllib.request import Request, urlopen
@@ -133,7 +133,7 @@ def send_password_reset_email(recipient, reset_url=None):
 _CONN_POOL = queue.LifoQueue(maxsize=8)
 _MEM_RATE_LIMITS = {}
 _MEM_RATE_LOCK = threading.Lock()
-SCHEMA_VERSION = "schema-v2026-12-07-perf"
+SCHEMA_VERSION = "schema-v2026-12-08-wa-chat"
 
 
 def _open_raw_db():
@@ -611,9 +611,29 @@ def _apply_schema(conn, seed_admin=True):
             teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             added_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             added_at TEXT NOT NULL,
+            auto_sync_events BOOLEAN NOT NULL DEFAULT TRUE,
             PRIMARY KEY (group_id, teacher_id)
         )""",
         "CREATE INDEX IF NOT EXISTS teacher_group_members_teacher_idx ON teacher_group_members (teacher_id, group_id)",
+        """CREATE TABLE IF NOT EXISTS teacher_group_messages (
+            id SERIAL PRIMARY KEY,
+            group_id INTEGER NOT NULL REFERENCES teacher_groups(id) ON DELETE CASCADE,
+            sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            content TEXT NOT NULL,
+            message_type TEXT NOT NULL DEFAULT 'text' CHECK (message_type IN ('text', 'event')),
+            event_title TEXT NOT NULL DEFAULT '',
+            event_date TEXT NOT NULL DEFAULT '',
+            event_time TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX IF NOT EXISTS teacher_group_messages_group_idx ON teacher_group_messages (group_id, id DESC)",
+        """CREATE TABLE IF NOT EXISTS teacher_group_reads (
+            group_id INTEGER NOT NULL REFERENCES teacher_groups(id) ON DELETE CASCADE,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            last_read_message_id INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (group_id, teacher_id)
+        )""",
         """CREATE TABLE IF NOT EXISTS teacher_profile_records (
             id SERIAL PRIMARY KEY,
             teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -653,6 +673,7 @@ def _apply_schema(conn, seed_admin=True):
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT ''")
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS institution TEXT NOT NULL DEFAULT ''")
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_image TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE teacher_group_members ADD COLUMN IF NOT EXISTS auto_sync_events BOOLEAN NOT NULL DEFAULT TRUE")
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_username_ci_unique ON users (lower(username)) WHERE username IS NOT NULL AND username <> ''")
 
     perf_indexes = [
@@ -744,6 +765,105 @@ def init_db(seed_admin=True):
         except Exception:
             pass
         conn.close()
+
+
+_TR_ASCII_MAP = str.maketrans("çğıİöşüÇĞÖŞÜI", "cgiiosuCGOSUI")
+_MONTH_MAP = {
+    "ocak": 1, "subat": 2, "mart": 3, "nisan": 4, "mayis": 5, "haziran": 6,
+    "temmuz": 7, "agustos": 8, "eylul": 9, "ekim": 10, "kasim": 11, "aralik": 12,
+}
+_EVENT_KEYWORDS = (
+    "toplanti", "etkinlik", "sinav", "proje", "gezi", "seminer", "toren",
+    "yarisma", "zumre", "veli", "calistay", "sunum", "kutlama", "program",
+    "son gun", "basvuru", "atolye", "bulusma", "randevu", "konferans", "deneme",
+)
+
+
+def _normalize_tr(text: str) -> str:
+    return text.translate(_TR_ASCII_MAP).lower()
+
+
+def extract_event_from_text(text: str, explicit_title: str = "", explicit_date: str = "", explicit_time: str = ""):
+    """Extract ISO date, HH:MM time, title, and auto-sync flag from Turkish chat text."""
+    clean_text = (text or "").strip()
+    norm = _normalize_tr(clean_text)
+    today = date.today()
+    detected_date = ""
+
+    if explicit_date:
+        date.fromisoformat(explicit_date)
+        detected_date = explicit_date
+    else:
+        iso_match = re.search(r"\b(\d{4})-(\d{2})-(\d{2})\b", norm)
+        dmy_match = re.search(r"\b(\d{1,2})[./-](\d{1,2})[./-](\d{4})\b", norm)
+        tr_match = re.search(
+            r"\b(\d{1,2})\s+(ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik)(?:\s+(\d{4}))?\b",
+            norm,
+        )
+        if iso_match:
+            try:
+                detected_date = date(int(iso_match.group(1)), int(iso_match.group(2)), int(iso_match.group(3))).isoformat()
+            except ValueError:
+                detected_date = ""
+        elif dmy_match:
+            try:
+                detected_date = date(int(dmy_match.group(3)), int(dmy_match.group(2)), int(dmy_match.group(1))).isoformat()
+            except ValueError:
+                detected_date = ""
+        elif tr_match:
+            day_num = int(tr_match.group(1))
+            month_num = _MONTH_MAP[tr_match.group(2)]
+            year_num = int(tr_match.group(3)) if tr_match.group(3) else today.year
+            try:
+                candidate = date(year_num, month_num, day_num)
+                if not tr_match.group(3) and (today - candidate).days > 14:
+                    candidate = date(year_num + 1, month_num, day_num)
+                detected_date = candidate.isoformat()
+            except ValueError:
+                detected_date = ""
+        elif re.search(r"\byarin\b", norm):
+            detected_date = (today + timedelta(days=1)).isoformat()
+        elif re.search(r"\bbugun\b", norm):
+            detected_date = today.isoformat()
+
+    detected_time = ""
+    if explicit_time:
+        t_match = re.fullmatch(r"(\d{1,2}):(\d{2})", explicit_time.strip())
+        if t_match and 0 <= int(t_match.group(1)) <= 23 and 0 <= int(t_match.group(2)) <= 59:
+            detected_time = f"{int(t_match.group(1)):02d}:{int(t_match.group(2)):02d}"
+    elif clean_text:
+        t_match = re.search(r"(?:\bsaat\s*)(\d{1,2})(?:[:.](\d{2}))?\b|\b(\d{1,2})[:.](\d{2})\b", norm)
+        if t_match:
+            h = int(t_match.group(1) or t_match.group(3))
+            m = int(t_match.group(2) or t_match.group(4) or 0)
+            if 0 <= h <= 23 and 0 <= m <= 59:
+                detected_time = f"{h:02d}:{m:02d}"
+
+    title = (explicit_title or "").strip()[:160]
+    if not title and detected_date:
+        first_line = next((ln.strip() for ln in clean_text.splitlines() if ln.strip()), "")
+        title = first_line[:120]
+
+    has_keyword = any(kw in norm for kw in _EVENT_KEYWORDS)
+    auto_sync = bool(detected_date and (explicit_date or has_keyword))
+    return title, detected_date, detected_time, auto_sync
+
+
+def _sync_group_message_to_events(conn, msg_id, group_name, title, event_date, event_time, description, teacher_ids, now_iso):
+    if not event_date or not title or not teacher_ids:
+        return 0
+    source_key = f"group-msg:{msg_id}"
+    subtitle = f"Grup: {group_name}"[:120]
+    inserted = 0
+    for tid in teacher_ids:
+        res = conn.execute(
+            """INSERT INTO events (teacher_id, class_id, title, subtitle, description, event_date, event_time, website_url, source_agenda_key, created_at)
+               VALUES (?, NULL, ?, ?, ?, ?, ?, '', ?, ?)
+               ON CONFLICT (teacher_id, source_agenda_key) WHERE source_agenda_key IS NOT NULL DO NOTHING""",
+            (tid, title[:160], subtitle, description[:1000], event_date, event_time, source_key, now_iso),
+        )
+        inserted += res.rowcount or 0
+    return inserted
 
 
 def log_audit(user_id, actor_email, action, details, ip):
@@ -1361,16 +1481,91 @@ class AppHandler(BaseHTTPRequestHandler):
             rows = conn.execute(
                 """SELECT g.id, g.name, g.description, g.owner_id, g.created_at,
                           (g.owner_id = ?) AS is_owner,
-                          COUNT(m.teacher_id) AS member_count
+                          COALESCE(mine.auto_sync_events, TRUE) AS auto_sync_events,
+                          (SELECT COUNT(*) FROM teacher_group_members m WHERE m.group_id = g.id) AS member_count,
+                          lm.content AS last_message,
+                          lm.created_at AS last_message_at,
+                          lm.message_type AS last_message_type,
+                          lm.sender_name AS last_sender_name,
+                          (SELECT COUNT(*) FROM teacher_group_messages gm
+                           WHERE gm.group_id = g.id
+                             AND gm.sender_id <> ?
+                             AND gm.id > COALESCE(gr.last_read_message_id, 0)) AS unread_count
                    FROM teacher_groups g
                    JOIN teacher_group_members mine ON mine.group_id = g.id AND mine.teacher_id = ?
-                   LEFT JOIN teacher_group_members m ON m.group_id = g.id
-                   GROUP BY g.id
-                   ORDER BY g.created_at DESC, g.id DESC""",
-                (sess["user_id"], sess["user_id"]),
+                   LEFT JOIN teacher_group_reads gr ON gr.group_id = g.id AND gr.teacher_id = ?
+                   LEFT JOIN LATERAL (
+                       SELECT m.content, m.created_at, m.message_type, u.name AS sender_name
+                       FROM teacher_group_messages m
+                       JOIN users u ON u.id = m.sender_id
+                       WHERE m.group_id = g.id
+                       ORDER BY m.id DESC
+                       LIMIT 1
+                   ) lm ON TRUE
+                   ORDER BY COALESCE(lm.created_at, g.created_at) DESC, g.id DESC""",
+                (sess["user_id"], sess["user_id"], sess["user_id"], sess["user_id"]),
             ).fetchall()
             conn.close()
-            return self.send_json(200, {"groups": [dict(row) for row in rows]})
+            groups = [dict(row) for row in rows]
+            total_unread = sum(int(g.get("unread_count") or 0) for g in groups)
+            return self.send_json(200, {"groups": groups, "total_unread": total_unread})
+
+        group_messages_match = re.fullmatch(r"/api/teacher-groups/(\d+)/messages", path)
+        if group_messages_match:
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            group_id = int(group_messages_match.group(1))
+            conn = get_db()
+            try:
+                group = conn.execute(
+                    """SELECT g.id, g.name, g.description, g.owner_id, g.created_at,
+                              (g.owner_id = ?) AS is_owner,
+                              COALESCE(mine.auto_sync_events, TRUE) AS auto_sync_events,
+                              (SELECT COUNT(*) FROM teacher_group_members m WHERE m.group_id = g.id) AS member_count
+                       FROM teacher_groups g
+                       JOIN teacher_group_members mine ON mine.group_id = g.id AND mine.teacher_id = ?
+                       WHERE g.id = ?""",
+                    (sess["user_id"], sess["user_id"], group_id),
+                ).fetchone()
+                if not group:
+                    return self.send_json(404, {"error": "Grup bulunamadı veya bu gruba üye değilsiniz."})
+                rows = conn.execute(
+                    """SELECT gm.id, gm.group_id, gm.sender_id, gm.content, gm.message_type,
+                              gm.event_title, gm.event_date, gm.event_time, gm.created_at,
+                              u.name AS sender_name, u.specialty AS sender_specialty,
+                              CASE WHEN length(u.profile_image) <= 280000 THEN u.profile_image ELSE '' END AS sender_image
+                       FROM teacher_group_messages gm
+                       JOIN users u ON u.id = gm.sender_id
+                       WHERE gm.group_id = ?
+                       ORDER BY gm.id DESC
+                       LIMIT 200""",
+                    (group_id,),
+                ).fetchall()
+                messages = [dict(r) for r in reversed(rows)]
+                if messages:
+                    max_id = messages[-1]["id"]
+                    conn.execute(
+                        """INSERT INTO teacher_group_reads (group_id, teacher_id, last_read_message_id, updated_at)
+                           VALUES (?, ?, ?, ?)
+                           ON CONFLICT (group_id, teacher_id) DO UPDATE SET
+                             last_read_message_id = GREATEST(teacher_group_reads.last_read_message_id, EXCLUDED.last_read_message_id),
+                             updated_at = EXCLUDED.updated_at""",
+                        (group_id, sess["user_id"], max_id, datetime.now().isoformat()),
+                    )
+                    conn.commit()
+                saved_rows = conn.execute(
+                    "SELECT source_agenda_key FROM events WHERE teacher_id = ? AND source_agenda_key LIKE 'group-msg:%'",
+                    (sess["user_id"],),
+                ).fetchall()
+                saved_keys = [r["source_agenda_key"] for r in saved_rows]
+                return self.send_json(200, {
+                    "group": dict(group),
+                    "messages": messages,
+                    "saved_event_keys": saved_keys,
+                })
+            finally:
+                conn.close()
 
         group_detail_match = re.fullmatch(r"/api/teacher-groups/(\d+)", path)
         if group_detail_match:
@@ -1454,7 +1649,7 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.execute("UPDATE direct_messages SET read_at = ? WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL", (datetime.now().isoformat(), teacher_id, sess["user_id"]))
             conn.commit()
             rows = conn.execute(
-                """SELECT id, sender_id, recipient_id, content, created_at
+                """SELECT id, sender_id, recipient_id, content, created_at, read_at
                    FROM direct_messages WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
                    ORDER BY id DESC LIMIT 200""",
                 (sess["user_id"], teacher_id, teacher_id, sess["user_id"]),
@@ -2259,6 +2454,125 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.commit()
             conn.close()
             return self.send_json(201, {"message": "Öğretmen gruba eklendi."})
+
+        group_msg_post_match = re.fullmatch(r"/api/teacher-groups/(\d+)/messages", path)
+        if group_msg_post_match:
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            group_id = int(group_msg_post_match.group(1))
+            message_type = "event" if data.get("message_type") == "event" else "text"
+            raw_content = str(data.get("content") or "").strip()
+            explicit_title = str(data.get("event_title") or "").strip()
+            explicit_date = str(data.get("event_date") or "").strip()
+            explicit_time = str(data.get("event_time") or "").strip()
+
+            if message_type == "event":
+                if not explicit_title or not explicit_date:
+                    return self.send_json(400, {"error": "Etkinlik başlığı ve tarihi zorunludur."})
+                if not raw_content:
+                    raw_content = f"{explicit_title} ({explicit_date}{f' · {explicit_time}' if explicit_time else ''})"
+            if not raw_content or len(raw_content) > 2000:
+                return self.send_json(400, {"error": "Mesaj 1–2000 karakter arasında olmalıdır."})
+
+            try:
+                ev_title, ev_date, ev_time, auto_sync = extract_event_from_text(
+                    raw_content, explicit_title, explicit_date, explicit_time
+                )
+            except ValueError:
+                return self.send_json(400, {"error": "Etkinlik tarihi geçerli değil."})
+
+            conn = get_db()
+            try:
+                membership = conn.execute(
+                    """SELECT g.id, g.name
+                       FROM teacher_groups g
+                       JOIN teacher_group_members m ON m.group_id = g.id AND m.teacher_id = ?
+                       WHERE g.id = ?""",
+                    (sess["user_id"], group_id),
+                ).fetchone()
+                if not membership:
+                    return self.send_json(404, {"error": "Grup bulunamadı veya bu gruba üye değilsiniz."})
+
+                now_iso = datetime.now().isoformat()
+                inserted = conn.execute(
+                    """INSERT INTO teacher_group_messages
+                       (group_id, sender_id, content, message_type, event_title, event_date, event_time, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                       RETURNING id, group_id, sender_id, content, message_type, event_title, event_date, event_time, created_at""",
+                    (group_id, sess["user_id"], raw_content, message_type, ev_title, ev_date, ev_time, now_iso),
+                ).fetchone()
+                msg_id = inserted["id"]
+                conn.execute(
+                    """INSERT INTO teacher_group_reads (group_id, teacher_id, last_read_message_id, updated_at)
+                       VALUES (?, ?, ?, ?)
+                       ON CONFLICT (group_id, teacher_id) DO UPDATE SET
+                         last_read_message_id = GREATEST(teacher_group_reads.last_read_message_id, EXCLUDED.last_read_message_id),
+                         updated_at = EXCLUDED.updated_at""",
+                    (group_id, sess["user_id"], msg_id, now_iso),
+                )
+
+                synced_count = 0
+                if auto_sync and ev_date and ev_title:
+                    sync_members = conn.execute(
+                        "SELECT teacher_id FROM teacher_group_members WHERE group_id = ? AND auto_sync_events = TRUE",
+                        (group_id,),
+                    ).fetchall()
+                    member_ids = [r["teacher_id"] for r in sync_members]
+                    synced_count = _sync_group_message_to_events(
+                        conn, msg_id, membership["name"], ev_title, ev_date, ev_time, raw_content, member_ids, now_iso
+                    )
+
+                sender_row = conn.execute(
+                    "SELECT name, specialty, CASE WHEN length(profile_image) <= 280000 THEN profile_image ELSE '' END AS profile_image FROM users WHERE id = ?",
+                    (sess["user_id"],),
+                ).fetchone()
+                conn.commit()
+                msg_dict = dict(inserted)
+                msg_dict["sender_name"] = sender_row["name"] if sender_row else sess["name"]
+                msg_dict["sender_specialty"] = sender_row["specialty"] if sender_row else ""
+                msg_dict["sender_image"] = sender_row["profile_image"] if sender_row else ""
+                return self.send_json(201, {
+                    "message_item": msg_dict,
+                    "synced_members_count": synced_count,
+                    "auto_synced": bool(auto_sync and ev_date and ev_title),
+                })
+            finally:
+                conn.close()
+
+        group_sync_match = re.fullmatch(r"/api/teacher-groups/(\d+)/sync-event", path)
+        if group_sync_match:
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            group_id = int(group_sync_match.group(1))
+            try:
+                msg_id = int(data.get("message_id"))
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "Geçerli bir mesaj seçin."})
+            conn = get_db()
+            try:
+                row = conn.execute(
+                    """SELECT gm.id, gm.content, gm.event_title, gm.event_date, gm.event_time, g.name AS group_name
+                       FROM teacher_group_messages gm
+                       JOIN teacher_groups g ON g.id = gm.group_id
+                       JOIN teacher_group_members m ON m.group_id = g.id AND m.teacher_id = ?
+                       WHERE gm.id = ? AND gm.group_id = ?""",
+                    (sess["user_id"], msg_id, group_id),
+                ).fetchone()
+                if not row:
+                    return self.send_json(404, {"error": "Grup mesajı bulunamadı."})
+                if not row["event_date"]:
+                    return self.send_json(400, {"error": "Bu mesajda takvime eklenecek bir tarih bulunamadı."})
+                title = row["event_title"] or row["content"][:120]
+                inserted = _sync_group_message_to_events(
+                    conn, row["id"], row["group_name"], title, row["event_date"], row["event_time"] or "", row["content"], [sess["user_id"]], datetime.now().isoformat()
+                )
+                conn.commit()
+                return self.send_json(201, {
+                    "message": "Etkinlik takviminize eklendi." if inserted else "Bu etkinlik zaten takviminizde kayıtlı.",
+                    "already_exists": inserted == 0,
+                })
+            finally:
+                conn.close()
 
         if path == "/api/teacher-messages":
             if sess["role"] != "teacher":
@@ -3075,6 +3389,27 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.close()
             return self.send_json(200, {"message": "Ajandanız kaydedildi.", "revision": row["revision"]})
 
+        group_pref_match = re.fullmatch(r"/api/teacher-groups/(\d+)/preferences", path)
+        if group_pref_match:
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            group_id = int(group_pref_match.group(1))
+            auto_sync = bool(data.get("auto_sync_events", True))
+            updated = conn.execute(
+                "UPDATE teacher_group_members SET auto_sync_events = ? WHERE group_id = ? AND teacher_id = ?",
+                (auto_sync, group_id, sess["user_id"]),
+            ).rowcount
+            if not updated:
+                conn.close()
+                return self.send_json(404, {"error": "Grup üyeliği bulunamadı."})
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {
+                "auto_sync_events": auto_sync,
+                "message": "Grup etkinlikleri takviminize otomatik eklenecek." if auto_sync else "Otomatik takvim eşitleme kapatıldı.",
+            })
+
         ai_content_match = re.fullmatch(r"/api/my-ai-contents/(\d+)", path)
         if ai_content_match:
             if sess["role"] != "teacher":
@@ -3547,6 +3882,27 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.commit()
             conn.close()
             return self.send_json(200, {"message": "Kayıt silindi."})
+
+        group_pref_match = re.fullmatch(r"/api/teacher-groups/(\d+)/preferences", path)
+        if group_pref_match:
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            group_id = int(group_pref_match.group(1))
+            auto_sync = bool(data.get("auto_sync_events", True))
+            updated = conn.execute(
+                "UPDATE teacher_group_members SET auto_sync_events = ? WHERE group_id = ? AND teacher_id = ?",
+                (auto_sync, group_id, sess["user_id"]),
+            ).rowcount
+            if not updated:
+                conn.close()
+                return self.send_json(404, {"error": "Grup üyeliği bulunamadı."})
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {
+                "auto_sync_events": auto_sync,
+                "message": "Grup etkinlikleri takviminize otomatik eklenecek." if auto_sync else "Otomatik takvim eşitleme kapatıldı.",
+            })
 
         ai_content_match = re.fullmatch(r"/api/my-ai-contents/(\d+)", path)
         if ai_content_match:
