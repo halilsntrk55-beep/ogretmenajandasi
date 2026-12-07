@@ -1962,6 +1962,8 @@ document.getElementById("teacher-group-create-form").addEventListener("submit", 
     const result = await api("/api/teacher-groups", "POST", { name, description, group_image });
     state.selectedTeacherGroupId = Number(result.id);
     form.reset();
+    const createPanel = document.getElementById("teacher-group-create-panel");
+    if (createPanel) createPanel.open = false;
     showAlert(result.message, "success");
     await loadTeacherGroups();
     loadTeacherConversations(false);
