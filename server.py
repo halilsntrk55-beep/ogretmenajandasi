@@ -2833,7 +2833,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(403, {"error": "Bu panel yalnızca yöneticiler içindir."})
             if is_moderator_portal and user["role"] != "moderator":
                 return self.send_json(403, {"error": "Bu panel yalnızca moderatörler içindir."})
-            if not is_admin_portal and not is_moderator_portal and user["role"] in ("admin", "moderator"):
+            if not is_admin_portal and not is_moderator_portal and user["role"] == "admin":
                 return self.send_json(403, {"error": "Bu hesap için ayrılmış giriş adresini kullanın."})
             if user["role"] not in ("admin", "moderator") and user["status"] not in ("approved", "pending"):
                 return self.send_json(403, {"error": f"Hesap durumunuz: {user['status']}. Yönetici onayı olmadan giriş yapılamaz."})
