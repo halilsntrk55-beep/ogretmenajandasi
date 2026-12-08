@@ -90,16 +90,33 @@ def get_parent_notes_cipher():
     return Fernet(key.encode("ascii"))
 
 
-def send_password_reset_email(recipient, reset_url=None):
+def send_email(recipient, subject, body):
     smtp_email = os.environ.get("SMTP_EMAIL", "").strip()
     smtp_password = os.environ.get("SMTP_APP_PASSWORD", "").strip()
     if not smtp_email or not smtp_password:
         raise RuntimeError("SMTP yapılandırması eksik.")
 
     message = EmailMessage()
-    message["Subject"] = "Öğretmen Ajandası şifre yenileme"
+    message["Subject"] = subject
     message["From"] = formataddr(("Öğretmen Ajandası", smtp_email))
     message["To"] = recipient
+    message.set_content(body)
+
+    host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
+    port = int(os.environ.get("SMTP_PORT", "587"))
+    timeout = 10
+    if port == 465:
+        with smtplib.SMTP_SSL(host, port, timeout=timeout, context=ssl.create_default_context()) as smtp:
+            smtp.login(smtp_email, smtp_password)
+            smtp.send_message(message)
+    else:
+        with smtplib.SMTP(host, port, timeout=timeout) as smtp:
+            smtp.starttls(context=ssl.create_default_context())
+            smtp.login(smtp_email, smtp_password)
+            smtp.send_message(message)
+
+
+def send_password_reset_email(recipient, reset_url=None):
     if reset_url:
         body = (
             "Merhaba,\n\n"
@@ -115,20 +132,7 @@ def send_password_reset_email(recipient, reset_url=None):
             "Hesabınız varsa ayrı bir yenileme bağlantısı gönderilir. "
             "İsteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz."
         )
-    message.set_content(body)
-
-    host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
-    port = int(os.environ.get("SMTP_PORT", "587"))
-    timeout = 10
-    if port == 465:
-        with smtplib.SMTP_SSL(host, port, timeout=timeout, context=ssl.create_default_context()) as smtp:
-            smtp.login(smtp_email, smtp_password)
-            smtp.send_message(message)
-    else:
-        with smtplib.SMTP(host, port, timeout=timeout) as smtp:
-            smtp.starttls(context=ssl.create_default_context())
-            smtp.login(smtp_email, smtp_password)
-            smtp.send_message(message)
+    send_email(recipient, "Öğretmen Ajandası şifre yenileme", body)
 
 
 _CONN_POOL = queue.LifoQueue(maxsize=8)
@@ -1485,6 +1489,63 @@ class AppHandler(BaseHTTPRequestHandler):
             return
         parsed = urlparse(self.path)
         path = parsed.path
+
+        if path == "/api/calendar-reminder":
+            cron_secret = os.environ.get("CRON_SECRET", "").strip()
+            if cron_secret:
+                auth_header = self.headers.get("Authorization", "")
+                if auth_header != f"Bearer {cron_secret}":
+                    return self.send_json(401, {"error": "Yetkisiz cron isteği."})
+            tr_now = datetime.fromtimestamp(time.time() + 3 * 3600)
+            today_str = tr_now.strftime("%Y-%m-%d")
+            tomorrow_str = (tr_now + timedelta(days=1)).strftime("%Y-%m-%d")
+            conn = get_db()
+            try:
+                ev_rows = conn.execute(
+                    """SELECT u.email, u.name, e.title, e.description, e.event_date, e.event_time
+                       FROM events e
+                       JOIN users u ON u.id = e.teacher_id
+                       WHERE e.event_date IN (?, ?) AND u.email LIKE '%@%'
+                       ORDER BY e.event_date, e.event_time""",
+                    (today_str, tomorrow_str),
+                ).fetchall()
+                note_rows = conn.execute(
+                    """SELECT u.email, u.name, n.title, n.content, n.note_date
+                       FROM calendar_notes n
+                       JOIN users u ON u.id = n.teacher_id
+                       WHERE n.note_date IN (?, ?) AND u.email LIKE '%@%'
+                       ORDER BY n.note_date""",
+                    (today_str, tomorrow_str),
+                ).fetchall()
+            finally:
+                conn.close()
+
+            by_user = {}
+            for r in ev_rows:
+                entry = by_user.setdefault(r["email"], {"name": r["name"] or "Öğretmen", "items": []})
+                t_part = f" {r['event_time']}" if r["event_time"] else ""
+                desc = f" — {r['description']}" if r["description"] else ""
+                entry["items"].append(f"• [{r['event_date']}{t_part}] {r['title']}{desc}")
+            for r in note_rows:
+                entry = by_user.setdefault(r["email"], {"name": r["name"] or "Öğretmen", "items": []})
+                content = f" — {r['content']}" if r["content"] else ""
+                entry["items"].append(f"• [{r['note_date']} Not] {r['title']}{content}")
+
+            sent = 0
+            failed = 0
+            for email_addr, info in by_user.items():
+                body = (
+                    f"Merhaba {info['name']},\n\n"
+                    f"Öğretmen Ajandası takviminizde bugün ({today_str}) ve yarın ({tomorrow_str}) için kayıtlı etkinlik/notlar:\n\n"
+                    + "\n".join(info["items"])
+                    + "\n\nİyi çalışmalar dileriz.\nhttps://www.mebajanda.com/"
+                )
+                try:
+                    send_email(email_addr, "Öğretmen Ajandası — Günlük Takvim Hatırlatması", body)
+                    sent += 1
+                except Exception:
+                    failed += 1
+            return self.send_json(200, {"sent": sent, "failed": failed, "dates": [today_str, tomorrow_str]})
 
         if path == "/api/captcha":
             a = secrets.randbelow(9) + 1
