@@ -2800,10 +2800,6 @@ class AppHandler(BaseHTTPRequestHandler):
             password = data.get("password") or ""
             is_admin_portal = bool(data.get("admin_portal", False))
             is_moderator_portal = bool(data.get("moderator_portal", False))
-            human_token = str(data.get("human_token") or "")
-            if data.get("human_confirmed") is not True:
-                return self.send_json(400, {"error": "Önce insan doğrulamasını tamamlayın."})
-
             now = time.time()
             lock_key = hashlib.sha256(f"{ip}:{login_input}".encode("utf-8")).hexdigest()
             login_bucket = f"login:{lock_key}"
@@ -2811,34 +2807,6 @@ class AppHandler(BaseHTTPRequestHandler):
 
             conn = get_db()
             try:
-                if human_token:
-                    token_hash = hashlib.sha256(human_token.encode("utf-8")).hexdigest()
-                    verified = conn.execute(
-                        "SELECT 1 FROM human_verifications WHERE token_hash = ? AND expires_at > ?",
-                        (token_hash, now),
-                    ).fetchone()
-                    if not verified:
-                        return self.send_json(400, {"error": "İnsan doğrulaması süresi dolmuş. Lütfen tekrar doğrulayın."})
-                else:
-                    captcha_id = str(data.get("captcha_id") or "")
-                    captcha_answer = str(data.get("captcha_answer") or "").strip()
-                    if not captcha_id or not captcha_answer:
-                        return self.send_json(400, {"error": "Önce insan doğrulamasını tamamlayın."})
-                    expected_hash = hashlib.sha256(f"{captcha_id}:{captcha_answer}".encode("utf-8")).hexdigest()
-                    valid_captcha = conn.execute(
-                        "DELETE FROM login_captchas WHERE challenge_id = ? AND answer_hash = ? AND expires_at > ? RETURNING challenge_id",
-                        (captcha_id, expected_hash, now),
-                    ).fetchone()
-                    if not valid_captcha:
-                        conn.commit()
-                        return self.send_json(400, {"error": "İnsan doğrulaması yanlış veya süresi dolmuş. Soruyu yenileyip tekrar deneyin."})
-                    issued_human_token = secrets.token_urlsafe(32)
-                    issued_hash = hashlib.sha256(issued_human_token.encode("utf-8")).hexdigest()
-                    conn.execute("DELETE FROM human_verifications WHERE expires_at <= ?", (now,))
-                    conn.execute(
-                        "INSERT INTO human_verifications (token_hash, expires_at) VALUES (?, ?)",
-                        (issued_hash, now + 10 * 365 * 24 * 60 * 60),
-                    )
 
                 lock_row = conn.execute(
                     "SELECT blocked_until FROM api_rate_limits WHERE bucket_key = ?",

@@ -2741,17 +2741,7 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
       password: document.getElementById("login-password").value,
       admin_portal: state.isAdminPortal,
       moderator_portal: state.isModeratorPortal,
-      human_confirmed: true,
     };
-    if (state.humanToken) {
-      payload.human_token = state.humanToken;
-    } else {
-      const humanCheck = document.getElementById("login-human-check");
-      const answer = document.getElementById("login-captcha-answer");
-      if (!humanCheck.checked || !answer.value.trim()) throw new Error("Lütfen robot olmadığınızı doğrulayın.");
-      payload.captcha_id = state.loginCaptchaId;
-      payload.captcha_answer = answer.value;
-    }
     const res = await api("/api/login", "POST", payload);
     if (res.human_token) {
       state.humanToken = res.human_token;
