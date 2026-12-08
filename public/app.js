@@ -2836,12 +2836,25 @@ document.getElementById("password-reset-form").addEventListener("submit", async 
 document.getElementById("register-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
+    const email = document.getElementById("reg-email").value;
+    const password = document.getElementById("reg-password").value;
     const res = await api("/api/register", "POST", {
       name: document.getElementById("reg-name").value,
-      email: document.getElementById("reg-email").value,
-      password: document.getElementById("reg-password").value,
+      email,
+      password,
     });
-    showAlert(res.message, "success");
+    const loginRes = await api("/api/login", "POST", {
+      identifier: email,
+      password,
+      admin_portal: false,
+      moderator_portal: false,
+    });
+    state.token = loginRes.token;
+    state.csrf = loginRes.csrf_token;
+    localStorage.setItem("oa_token", loginRes.token);
+    localStorage.setItem("oa_csrf", loginRes.csrf_token);
+    showAlert(res.message || "Kayıt başarılı, giriş yapıldı.", "success");
+    checkAuth();
   } catch (err) {
     showAlert(err.message, "error");
   }

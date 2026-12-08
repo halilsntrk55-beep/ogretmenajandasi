@@ -1,0 +1,13 @@
+mebajanda.com/admin-girişi
+admin@gmail.com
+411644hS+
+
+mebajanda.com/moderator-girişi
+ID	Kullanıcı Adı	E-posta	Rol
+3	ebrusevim.tr@gmail.com	ebrusevim.tr@gmail.com	moderator
+24	tayfun	tayfunk.kurt@gmail.com	moderator
+25	Sultan	sultanganioglu@gmail.com	moderator
+26	-	eduyakup@gmail.com	moderator
+32	murat	muratkotan4978@hotmail.com	moderator
+37	-	hsntrk189@gmail.com	moderator
+39	yakupkosem@gmail.com	yakupkosem@gmail.com	moderator
