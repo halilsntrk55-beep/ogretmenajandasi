@@ -370,11 +370,15 @@ a {
 
 .col-12 { grid-column: span 12; }
 .col-6 { grid-column: span 12; }
+.col-5 { grid-column: span 12; }
+.col-7 { grid-column: span 12; }
 .col-4 { grid-column: span 12; }
 .col-8 { grid-column: span 12; }
 
 @media (min-width: 768px) {
   .col-6 { grid-column: span 6; }
+  .col-5 { grid-column: span 5; }
+  .col-7 { grid-column: span 7; }
   .col-4 { grid-column: span 4; }
   .col-8 { grid-column: span 8; }
 }
