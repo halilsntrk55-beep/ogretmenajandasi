@@ -1586,6 +1586,7 @@ main {
 .contacts-list { display:grid; gap:8px; margin-top:16px; }
 .contact-card { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 20px; padding:14px 16px; border:1px solid var(--color-divider); border-radius:9px; background:var(--color-bg); }
 .contact-card > div { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.contact-card .contact-links { justify-content:flex-end; gap:6px 14px; }
 .contact-card a { overflow-wrap:anywhere; color:var(--color-accent-dark); font-weight:650; }
 .contact-role { display:inline-flex; padding:3px 9px; border-radius:999px; background:var(--color-surface); color:var(--color-primary); font-size:12px; font-weight:700; }
 .teacher-ai-content-row h3,.public-ai-content h4 { margin:0 0 3px; color:var(--color-primary); font-size:15px; }
@@ -2372,7 +2373,7 @@ p{line-height:1.5}
 .site-header{position:sticky;top:0;padding:12px 0;background:var(--color-surface);border-bottom:1px solid var(--color-divider);box-shadow:none}
 .site-header .header-inner{grid-template-columns:max-content minmax(170px,1fr) max-content;gap:16px}
 .site-header .brand{font-size:18px;font-weight:700;color:var(--color-primary)}
-.site-header .brand img{width:36px;height:36px}
+.site-header .brand img{width:auto;height:44px;max-width:210px;object-fit:contain}
 .brand-wrap{flex-direction:row;align-items:center;gap:0}.brand-shortcuts{display:none!important}
 .site-search-label{display:block;margin:0 0 4px;color:var(--color-text-secondary);font-size:12px}
 .site-search-input-row{gap:8px}.site-search-input-row .form-control{min-height:44px}.site-search-input-row .btn{min-height:44px}
@@ -2619,3 +2620,15 @@ html[data-theme="light"][data-accent="olive"] {
 .teacher-agenda-entry { border-color:#eee9f3; }
 .teacher-agenda-project-related { border-left-color:#bcaedc; }
 @media(max-width:600px){.teacher-profile-dialog{padding:16px;border-radius:16px}.teacher-profile-summary{align-items:flex-start;flex-direction:column}.teacher-profile-actions>.btn{flex:1 1 calc(50% - 10px)}.teacher-workspace-center>.tab-panel>.card,.teacher-workspace-center>.tab-panel>.card-white{padding:14px}}
+.landing-brand-row{margin-bottom:16px}
+.landing-brand-logo{display:block;width:auto;height:68px;max-width:100%;object-fit:contain}
+.site-footer-brand{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.footer-brand-logo{display:block;width:auto;height:22px;object-fit:contain}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.btn-brand-icon{display:block;width:16px;height:16px;flex:0 0 16px;object-fit:contain}
+.mobile-more-brand{display:flex;align-items:center;gap:10px}
+.mobile-more-brand img{display:block;width:24px;height:24px;object-fit:contain}
+.mobile-more-brand h2{margin:0}
+.sidebar-nav .tab-btn.btn-primary .sidebar-icon{color:#173653}
+.mobile-tab.is-active .nav-icon{color:#0AA69F}
+@media(max-width:767px){.site-header .brand img{height:36px;max-width:170px}.landing-brand-logo{height:54px}.btn-brand-icon{width:14px;height:14px;flex-basis:14px}}

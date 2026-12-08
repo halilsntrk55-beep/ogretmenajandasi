@@ -7,14 +7,17 @@ import json
 import base64
 import time
 import re
+import queue
+import threading
 import smtplib
 import ssl
 from email.message import EmailMessage
 from email.utils import formataddr
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from http.server import HTTPServer, BaseHTTPRequestHandler
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, quote as url_quote
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 import mimetypes
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -128,13 +131,39 @@ def send_password_reset_email(recipient, reset_url=None):
             smtp.send_message(message)
 
 
+_CONN_POOL = queue.LifoQueue(maxsize=8)
+_MEM_RATE_LIMITS = {}
+_MEM_RATE_LOCK = threading.Lock()
+SCHEMA_VERSION = "schema-v2026-12-08-posts-github-media"
+
+
+def _open_raw_db():
+    return psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=10)
+
+
 class PGConn:
-    def __init__(self, conn):
+    def __init__(self, conn, pooled=False):
         self._conn = conn
+        self._pooled = pooled
+        self._closed = False
+        self._used = False
 
     def execute(self, sql, params=None):
         pg_sql = sql.replace("?", "%s")
-        return self._conn.execute(pg_sql, params or ())
+        args = params or ()
+        if not self._used and self._pooled:
+            self._used = True
+            try:
+                return self._conn.execute(pg_sql, args)
+            except (psycopg.OperationalError, psycopg.InterfaceError):
+                try:
+                    self._conn.close()
+                except Exception:
+                    pass
+                self._conn = _open_raw_db()
+                return self._conn.execute(pg_sql, args)
+        self._used = True
+        return self._conn.execute(pg_sql, args)
 
     def commit(self):
         self._conn.commit()
@@ -143,12 +172,50 @@ class PGConn:
         self._conn.rollback()
 
     def close(self):
-        self._conn.close()
+        if self._closed:
+            return
+        self._closed = True
+        conn = self._conn
+        if conn is None:
+            return
+        if not self._pooled:
+            conn.close()
+            return
+        try:
+            if conn.closed or getattr(conn, "broken", False):
+                conn.close()
+                return
+            conn.rollback()
+            _CONN_POOL.put_nowait((conn, time.monotonic()))
+        except Exception:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 
 def get_db():
-    conn = psycopg.connect(DATABASE_URL, row_factory=dict_row)
-    return PGConn(conn)
+    now = time.monotonic()
+    while True:
+        try:
+            conn, last_used = _CONN_POOL.get_nowait()
+        except queue.Empty:
+            break
+        try:
+            if conn.closed or getattr(conn, "broken", False):
+                conn.close()
+                continue
+            conn.rollback()
+            if now - last_used > 20:
+                conn.execute("SELECT 1").fetchone()
+                conn.rollback()
+            return PGConn(conn, pooled=True)
+        except Exception:
+            try:
+                conn.close()
+            except Exception:
+                pass
+    return PGConn(_open_raw_db(), pooled=True)
 
 
 def _seed_forum_content(conn):
@@ -266,12 +333,7 @@ def _seed_forum_content(conn):
     conn.commit()
 
 
-def init_db(seed_admin=True):
-    conn = get_db()
-    # Vercel may start several function instances at once; serialize schema
-    # changes so first-request DDL cannot deadlock with normal reads.
-    schema_lock_id = 731904628551
-    conn.execute("SELECT pg_advisory_lock(?)", (schema_lock_id,))
+def _apply_schema(conn, seed_admin=True):
     ddl_statements = [
         """CREATE TABLE IF NOT EXISTS users (
             id SERIAL PRIMARY KEY,
@@ -543,6 +605,7 @@ def init_db(seed_admin=True):
             owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             name TEXT NOT NULL,
             description TEXT NOT NULL DEFAULT '',
+            group_image TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL
         )""",
         """CREATE TABLE IF NOT EXISTS teacher_group_members (
@@ -550,9 +613,30 @@ def init_db(seed_admin=True):
             teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             added_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             added_at TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'member',
+            auto_sync_events BOOLEAN NOT NULL DEFAULT TRUE,
             PRIMARY KEY (group_id, teacher_id)
         )""",
         "CREATE INDEX IF NOT EXISTS teacher_group_members_teacher_idx ON teacher_group_members (teacher_id, group_id)",
+        """CREATE TABLE IF NOT EXISTS teacher_group_messages (
+            id SERIAL PRIMARY KEY,
+            group_id INTEGER NOT NULL REFERENCES teacher_groups(id) ON DELETE CASCADE,
+            sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            content TEXT NOT NULL,
+            message_type TEXT NOT NULL DEFAULT 'text' CHECK (message_type IN ('text', 'event')),
+            event_title TEXT NOT NULL DEFAULT '',
+            event_date TEXT NOT NULL DEFAULT '',
+            event_time TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX IF NOT EXISTS teacher_group_messages_group_idx ON teacher_group_messages (group_id, id DESC)",
+        """CREATE TABLE IF NOT EXISTS teacher_group_reads (
+            group_id INTEGER NOT NULL REFERENCES teacher_groups(id) ON DELETE CASCADE,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            last_read_message_id INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (group_id, teacher_id)
+        )""",
         """CREATE TABLE IF NOT EXISTS teacher_profile_records (
             id SERIAL PRIMARY KEY,
             teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -574,6 +658,31 @@ def init_db(seed_admin=True):
             created_at TEXT NOT NULL
         )""",
         "CREATE INDEX IF NOT EXISTS teacher_ai_contents_owner_idx ON teacher_ai_contents (teacher_id, id DESC)",
+        """CREATE TABLE IF NOT EXISTS teacher_posts (
+            id SERIAL PRIMARY KEY,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            category TEXT NOT NULL DEFAULT 'Genel',
+            content TEXT NOT NULL DEFAULT '',
+            image_data TEXT NOT NULL DEFAULT '',
+            link_url TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX IF NOT EXISTS teacher_posts_created_idx ON teacher_posts (id DESC)",
+        "CREATE INDEX IF NOT EXISTS teacher_posts_teacher_idx ON teacher_posts (teacher_id, id DESC)",
+        """CREATE TABLE IF NOT EXISTS teacher_post_likes (
+            post_id INTEGER NOT NULL REFERENCES teacher_posts(id) ON DELETE CASCADE,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (post_id, teacher_id)
+        )""",
+        """CREATE TABLE IF NOT EXISTS teacher_post_comments (
+            id SERIAL PRIMARY KEY,
+            post_id INTEGER NOT NULL REFERENCES teacher_posts(id) ON DELETE CASCADE,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            content TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX IF NOT EXISTS teacher_post_comments_post_idx ON teacher_post_comments (post_id, id ASC)",
         """CREATE TABLE IF NOT EXISTS app_migrations (
             name TEXT PRIMARY KEY,
             applied_at TEXT NOT NULL
@@ -592,7 +701,41 @@ def init_db(seed_admin=True):
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT ''")
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS institution TEXT NOT NULL DEFAULT ''")
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_image TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_links TEXT NOT NULL DEFAULT '[]'")
+    conn.execute("ALTER TABLE teacher_groups ADD COLUMN IF NOT EXISTS group_image TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE teacher_group_members ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'member'")
+    conn.execute("ALTER TABLE teacher_group_members ADD COLUMN IF NOT EXISTS auto_sync_events BOOLEAN NOT NULL DEFAULT TRUE")
+    conn.execute("ALTER TABLE teacher_group_messages ADD COLUMN IF NOT EXISTS attachment_name TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE teacher_group_messages ADD COLUMN IF NOT EXISTS attachment_url TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE teacher_group_messages ADD COLUMN IF NOT EXISTS attachment_path TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE teacher_group_messages ADD COLUMN IF NOT EXISTS attachment_kind TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE teacher_group_messages ADD COLUMN IF NOT EXISTS attachment_mime TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE teacher_group_messages ADD COLUMN IF NOT EXISTS attachment_size INTEGER NOT NULL DEFAULT 0")
+    conn.execute("ALTER TABLE teacher_posts ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE teacher_posts ADD COLUMN IF NOT EXISTS image_path TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE teacher_posts ADD COLUMN IF NOT EXISTS image_mime TEXT NOT NULL DEFAULT ''")
+    conn.execute("UPDATE teacher_group_members gm SET role = 'admin' FROM teacher_groups g WHERE gm.group_id = g.id AND gm.teacher_id = g.owner_id AND gm.role <> 'admin'")
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_username_ci_unique ON users (lower(username)) WHERE username IS NOT NULL AND username <> ''")
+
+    perf_indexes = [
+        "CREATE INDEX IF NOT EXISTS users_email_lower_idx ON users (lower(email))",
+        "CREATE INDEX IF NOT EXISTS users_role_status_idx ON users (role, status)",
+        "CREATE INDEX IF NOT EXISTS classes_teacher_idx ON classes (teacher_id, id DESC)",
+        "CREATE INDEX IF NOT EXISTS students_teacher_idx ON students (teacher_id, name)",
+        "CREATE INDEX IF NOT EXISTS weekly_program_rows_teacher_idx ON weekly_program_rows (teacher_id, sort_order, id)",
+        "CREATE INDEX IF NOT EXISTS parent_meeting_notes_teacher_idx ON parent_meeting_notes (teacher_id, meeting_at DESC, id DESC)",
+        "CREATE INDEX IF NOT EXISTS events_teacher_idx ON events (teacher_id, event_date)",
+        "CREATE INDEX IF NOT EXISTS calendar_notes_teacher_idx ON calendar_notes (teacher_id)",
+        "CREATE INDEX IF NOT EXISTS user_links_teacher_idx ON user_links (teacher_id)",
+        "CREATE INDEX IF NOT EXISTS forum_replies_topic_idx ON forum_replies (topic_id, id)",
+        "CREATE INDEX IF NOT EXISTS forum_topics_teacher_idx ON forum_topics (teacher_id)",
+        "CREATE INDEX IF NOT EXISTS forum_topics_category_idx ON forum_topics (category, id DESC)",
+        "CREATE INDEX IF NOT EXISTS direct_messages_recipient_idx ON direct_messages (recipient_id, id DESC)",
+        "CREATE INDEX IF NOT EXISTS teacher_friendships_recipient_idx ON teacher_friendships (recipient_id, status)",
+    ]
+    for idx_stmt in perf_indexes:
+        conn.execute(idx_stmt)
 
     token_migration = conn.execute(
         "INSERT INTO app_migrations (name, applied_at) VALUES (?, ?) ON CONFLICT (name) DO NOTHING RETURNING name",
@@ -620,9 +763,476 @@ def init_db(seed_admin=True):
                    VALUES (?, ?, ?, 'admin', 'approved', 1, 999999, 999999, ?, 0, 999, ?, ?)""",
                 ("Sistem Yöneticisi", "admin@ogretmenajandasi.local", hash_password("Admin123!"), cur_month, cur_date, now_str),
             )
-    conn.execute("SELECT pg_advisory_unlock(?)", (schema_lock_id,))
+    conn.execute(
+        "INSERT INTO app_migrations (name, applied_at) VALUES (?, ?) ON CONFLICT (name) DO NOTHING",
+        (SCHEMA_VERSION, datetime.now().isoformat()),
+    )
     conn.commit()
-    conn.close()
+
+
+def init_db(seed_admin=True):
+    conn = get_db()
+    if not seed_admin:
+        try:
+            ready = conn.execute(
+                "SELECT 1 FROM app_migrations WHERE name = ?",
+                (SCHEMA_VERSION,),
+            ).fetchone()
+            if ready:
+                conn.close()
+                return
+        except Exception:
+            conn.rollback()
+
+    # Vercel may start several function instances at once; serialize schema
+    # changes so first-request DDL cannot deadlock with normal reads.
+    schema_lock_id = 731904628551
+    conn.execute("SELECT pg_advisory_lock(?)", (schema_lock_id,))
+    try:
+        if not seed_admin:
+            try:
+                ready = conn.execute(
+                    "SELECT 1 FROM app_migrations WHERE name = ?",
+                    (SCHEMA_VERSION,),
+                ).fetchone()
+                if ready:
+                    return
+            except Exception:
+                conn.rollback()
+        _apply_schema(conn, seed_admin=seed_admin)
+    finally:
+        try:
+            conn.execute("SELECT pg_advisory_unlock(?)", (schema_lock_id,))
+            conn.commit()
+        except Exception:
+            pass
+        conn.close()
+
+
+_TR_ASCII_MAP = str.maketrans("çğıİöşüÇĞÖŞÜI", "cgiiosuCGOSUI")
+_MONTH_MAP = {
+    "ocak": 1, "subat": 2, "mart": 3, "nisan": 4, "mayis": 5, "haziran": 6,
+    "temmuz": 7, "agustos": 8, "eylul": 9, "ekim": 10, "kasim": 11, "aralik": 12,
+}
+_EVENT_KEYWORDS = (
+    "toplanti", "etkinlik", "sinav", "proje", "gezi", "seminer", "toren",
+    "yarisma", "zumre", "veli", "calistay", "sunum", "kutlama", "program",
+    "son gun", "basvuru", "atolye", "bulusma", "randevu", "konferans", "deneme",
+)
+
+
+def _normalize_tr(text: str) -> str:
+    return text.translate(_TR_ASCII_MAP).lower()
+
+
+def extract_event_from_text(text: str, explicit_title: str = "", explicit_date: str = "", explicit_time: str = ""):
+    """Extract ISO date, HH:MM time, title, and auto-sync flag from Turkish chat text."""
+    clean_text = (text or "").strip()
+    norm = _normalize_tr(clean_text)
+    today = date.today()
+    detected_date = ""
+
+    if explicit_date:
+        date.fromisoformat(explicit_date)
+        detected_date = explicit_date
+    else:
+        iso_match = re.search(r"\b(\d{4})-(\d{2})-(\d{2})\b", norm)
+        dmy_match = re.search(r"\b(\d{1,2})[./-](\d{1,2})[./-](\d{4})\b", norm)
+        tr_match = re.search(
+            r"\b(\d{1,2})\s+(ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik)(?:\s+(\d{4}))?\b",
+            norm,
+        )
+        if iso_match:
+            try:
+                detected_date = date(int(iso_match.group(1)), int(iso_match.group(2)), int(iso_match.group(3))).isoformat()
+            except ValueError:
+                detected_date = ""
+        elif dmy_match:
+            try:
+                detected_date = date(int(dmy_match.group(3)), int(dmy_match.group(2)), int(dmy_match.group(1))).isoformat()
+            except ValueError:
+                detected_date = ""
+        elif tr_match:
+            day_num = int(tr_match.group(1))
+            month_num = _MONTH_MAP[tr_match.group(2)]
+            year_num = int(tr_match.group(3)) if tr_match.group(3) else today.year
+            try:
+                candidate = date(year_num, month_num, day_num)
+                if not tr_match.group(3) and (today - candidate).days > 14:
+                    candidate = date(year_num + 1, month_num, day_num)
+                detected_date = candidate.isoformat()
+            except ValueError:
+                detected_date = ""
+        elif re.search(r"\byarin\b", norm):
+            detected_date = (today + timedelta(days=1)).isoformat()
+        elif re.search(r"\bbugun\b", norm):
+            detected_date = today.isoformat()
+
+    detected_time = ""
+    if explicit_time:
+        t_match = re.fullmatch(r"(\d{1,2}):(\d{2})", explicit_time.strip())
+        if t_match and 0 <= int(t_match.group(1)) <= 23 and 0 <= int(t_match.group(2)) <= 59:
+            detected_time = f"{int(t_match.group(1)):02d}:{int(t_match.group(2)):02d}"
+    elif clean_text:
+        t_match = re.search(r"(?:\bsaat\s*)(\d{1,2})(?:[:.](\d{2}))?\b|\b(\d{1,2})[:.](\d{2})\b", norm)
+        if t_match:
+            h = int(t_match.group(1) or t_match.group(3))
+            m = int(t_match.group(2) or t_match.group(4) or 0)
+            if 0 <= h <= 23 and 0 <= m <= 59:
+                detected_time = f"{h:02d}:{m:02d}"
+
+    title = (explicit_title or "").strip()[:160]
+    if not title and detected_date:
+        first_line = next((ln.strip() for ln in clean_text.splitlines() if ln.strip()), "")
+        title = first_line[:120]
+
+    has_keyword = any(kw in norm for kw in _EVENT_KEYWORDS)
+    auto_sync = bool(detected_date and (explicit_date or has_keyword))
+    return title, detected_date, detected_time, auto_sync
+
+
+def _validate_image_data_url(image_data: str, max_len: int = 350_000) -> str:
+    val = str(image_data or "").strip()
+    if not val:
+        return ""
+    image_match = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)", val)
+    if not image_match or len(val) > max_len:
+        raise ValueError("Görsel geçersiz veya çok büyük.")
+    try:
+        image_bytes = base64.b64decode(image_match.group(2), validate=True)
+    except Exception:
+        raise ValueError("Görsel çözümlenemedi.")
+    mime = image_match.group(1)
+    valid_sig = (
+        (mime == "png" and image_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
+        or (mime == "jpeg" and image_bytes.startswith(b"\xff\xd8\xff"))
+        or (mime == "webp" and image_bytes.startswith(b"RIFF") and image_bytes[8:12] == b"WEBP")
+    )
+    if not valid_sig:
+        raise ValueError("Yalnızca geçerli PNG, JPEG veya WebP görselleri kabul edilir.")
+    return val
+
+
+GROUP_MAX_IMAGE_BYTES = 2 * 1024 * 1024
+GROUP_MAX_FILE_BYTES = 3 * 1024 * 1024
+GROUP_IMAGE_EXTS = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+}
+GROUP_FILE_EXTS = {
+    ".pdf": "application/pdf",
+    ".doc": "application/msword",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xls": "application/vnd.ms-excel",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".ppt": "application/vnd.ms-powerpoint",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".txt": "text/plain",
+    ".csv": "text/csv",
+    ".zip": "application/zip",
+}
+
+
+def _github_storage_config():
+    env_ci = {k.lower(): (v or "").strip() for k, v in os.environ.items()}
+    token = (
+        os.environ.get("GITHUB_TOKEN")
+        or os.environ.get("github_token")
+        or env_ci.get("github_token")
+        or env_ci.get("github_pat")
+        or env_ci.get("gh_token")
+        or ""
+    ).strip()
+    repo = (
+        os.environ.get("GITHUB_STORAGE_REPO")
+        or env_ci.get("github_storage_repo")
+        or env_ci.get("github_repo")
+        or "halilsntrk55-beep/ogretmenajandasi"
+    ).strip()
+    branch = (
+        os.environ.get("GITHUB_STORAGE_BRANCH")
+        or env_ci.get("github_storage_branch")
+        or env_ci.get("github_branch")
+        or "group-media"
+    ).strip()
+    return token, repo, branch
+
+
+def _github_api_request(method: str, url: str, token: str, payload=None, accept="application/vnd.github+json"):
+    body = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {
+        "Accept": accept,
+        "User-Agent": "ogretmen-ajandasi-media",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    req = Request(url, data=body, headers=headers, method=method)
+    with urlopen(req, timeout=20) as resp:
+        return resp.read()
+
+
+def _ensure_github_branch(repo: str, branch: str, token: str):
+    if not token or not repo or not branch:
+        return
+    ref_url = f"https://api.github.com/repos/{repo}/git/ref/heads/{url_quote(branch, safe='')}"
+    try:
+        _github_api_request("GET", ref_url, token)
+        return
+    except HTTPError as err:
+        if err.code != 404:
+            raise
+    base_sha = ""
+    candidate_branches = []
+    try:
+        repo_meta = json.loads(_github_api_request("GET", f"https://api.github.com/repos/{repo}", token).decode("utf-8"))
+        if repo_meta.get("default_branch"):
+            candidate_branches.append(repo_meta["default_branch"])
+    except HTTPError:
+        pass
+    for fallback_branch in ("main", "master"):
+        if fallback_branch not in candidate_branches:
+            candidate_branches.append(fallback_branch)
+    for default_branch in candidate_branches:
+        try:
+            raw = _github_api_request(
+                "GET",
+                f"https://api.github.com/repos/{repo}/git/ref/heads/{url_quote(default_branch, safe='')}",
+                token,
+            )
+            base_sha = json.loads(raw.decode("utf-8")).get("object", {}).get("sha", "")
+            if base_sha:
+                break
+        except HTTPError:
+            continue
+    if not base_sha:
+        raise RuntimeError("GitHub deposunda temel dal (main/master) bulunamadı.")
+    _github_api_request(
+        "POST",
+        f"https://api.github.com/repos/{repo}/git/refs",
+        token,
+        payload={"ref": f"refs/heads/{branch}", "sha": base_sha},
+    )
+
+
+def _upload_bytes_to_github(repo_path: str, file_bytes: bytes, commit_message: str) -> str:
+    token, repo, branch = _github_storage_config()
+    if not token:
+        raise RuntimeError(
+            "Dosya ve resim yüklemek için GitHub bağlantısı (GITHUB_TOKEN) yapılandırılmalıdır; dosyalar veritabanında değil GitHub üzerinde saklanır."
+        )
+    contents_url = f"https://api.github.com/repos/{repo}/contents/{url_quote(repo_path, safe='/')}"
+    put_body = {
+        "message": commit_message,
+        "content": base64.b64encode(file_bytes).decode("ascii"),
+        "branch": branch,
+    }
+    try:
+        resp_raw = _github_api_request("PUT", contents_url, token, payload=put_body)
+    except HTTPError as err:
+        if err.code in (404, 422):
+            _ensure_github_branch(repo, branch, token)
+            resp_raw = _github_api_request("PUT", contents_url, token, payload=put_body)
+        else:
+            err_detail = ""
+            try:
+                err_detail = json.loads(err.read().decode("utf-8")).get("message") or ""
+            except Exception:
+                pass
+            if err.code in (401, 403):
+                raise RuntimeError(f"GitHub yetkilendirme hatası (HTTP {err.code}){f': {err_detail}' if err_detail else '. GITHUB_TOKEN yetkisini (Contents: Read & write) kontrol edin.'}")
+            raise RuntimeError(f"GitHub dosya yüklemesi başarısız oldu (HTTP {err.code}){f': {err_detail}' if err_detail else '.'}")
+    resp_json = json.loads(resp_raw.decode("utf-8"))
+    return (resp_json.get("content") or {}).get("download_url") or f"https://raw.githubusercontent.com/{repo}/{branch}/{repo_path}"
+
+
+def _fetch_github_bytes(att_path: str, att_url: str):
+    token, repo, branch = _github_storage_config()
+    file_bytes = None
+    if att_path and token:
+        try:
+            raw_api_url = f"https://api.github.com/repos/{repo}/contents/{url_quote(att_path, safe='/')}?ref={url_quote(branch, safe='')}"
+            file_bytes = _github_api_request("GET", raw_api_url, token, accept="application/vnd.github.raw")
+        except HTTPError:
+            file_bytes = None
+    if file_bytes is None and att_url and att_url.startswith("https://"):
+        try:
+            req = Request(att_url, headers={"User-Agent": "ogretmen-ajandasi-media"})
+            with urlopen(req, timeout=20) as resp:
+                file_bytes = resp.read()
+        except Exception:
+            file_bytes = None
+    return file_bytes
+
+
+def _upload_post_image_to_github(user_id: int, image_data_url: str):
+    validated = _validate_image_data_url(image_data_url, max_len=680_000)
+    if not validated:
+        return "", "", ""
+    m = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)", validated)
+    subtype = m.group(1)
+    file_bytes = base64.b64decode(m.group(2), validate=True)
+    ext = ".jpg" if subtype == "jpeg" else f".{subtype}"
+    mime = f"image/{subtype}"
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    repo_path = f"feed-uploads/user-{int(user_id)}/{stamp}_{int(user_id)}_{secrets.token_hex(4)}{ext}"
+    download_url = _upload_bytes_to_github(repo_path, file_bytes, f"Feed post image by user {int(user_id)}")
+    return mime, repo_path, download_url
+
+
+def _upload_group_attachment_to_github(group_id: int, user_id: int, attachment: dict):
+    token, _, _ = _github_storage_config()
+    if not token:
+        raise RuntimeError(
+            "Dosya ve resim yüklemek için GitHub bağlantısı (GITHUB_TOKEN) yapılandırılmalıdır; dosyalar veritabanında değil GitHub üzerinde saklanır."
+        )
+    if not isinstance(attachment, dict):
+        raise ValueError("Ek dosya verisi geçersiz.")
+    raw_name = os.path.basename(str(attachment.get("name") or "").strip())
+    if not raw_name:
+        raise ValueError("Dosya adı gerekli.")
+    stem, ext = os.path.splitext(raw_name)
+    ext_lower = ext.lower()
+    if ext_lower in GROUP_IMAGE_EXTS:
+        kind = "image"
+        max_bytes = GROUP_MAX_IMAGE_BYTES
+        mime = GROUP_IMAGE_EXTS[ext_lower]
+    elif ext_lower in GROUP_FILE_EXTS:
+        kind = "file"
+        max_bytes = GROUP_MAX_FILE_BYTES
+        mime = GROUP_FILE_EXTS[ext_lower]
+    else:
+        raise ValueError("Desteklenen türler: PNG, JPG, WebP, GIF, PDF, Word, Excel, PowerPoint, TXT, CSV, ZIP.")
+
+    b64_payload = str(attachment.get("data_base64") or "").strip()
+    if b64_payload.startswith("data:") and "," in b64_payload:
+        b64_payload = b64_payload.split(",", 1)[1]
+    if not b64_payload or len(b64_payload) > 4_400_000:
+        raise ValueError(f"Dosya boyutu sınırı aşıyor (Resim en fazla 2 MB, dosya en fazla 3 MB).")
+    try:
+        file_bytes = base64.b64decode(b64_payload, validate=True)
+    except Exception:
+        raise ValueError("Dosya içeriği çözümlenemedi.")
+    size_bytes = len(file_bytes)
+    if size_bytes == 0 or size_bytes > max_bytes:
+        limit_mb = max_bytes // (1024 * 1024)
+        raise ValueError(f"{'Resim' if kind == 'image' else 'Dosya'} boyutu en fazla {limit_mb} MB olabilir.")
+
+    if kind == "image":
+        valid_sig = (
+            (ext_lower == ".png" and file_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
+            or (ext_lower in (".jpg", ".jpeg") and file_bytes.startswith(b"\xff\xd8\xff"))
+            or (ext_lower == ".webp" and file_bytes.startswith(b"RIFF") and file_bytes[8:12] == b"WEBP")
+            or (ext_lower == ".gif" and (file_bytes.startswith(b"GIF87a") or file_bytes.startswith(b"GIF89a")))
+        )
+        if not valid_sig:
+            raise ValueError("Görsel dosya içeriği uzantıyla uyuşmuyor.")
+    elif ext_lower == ".pdf" and not file_bytes.startswith(b"%PDF-"):
+        raise ValueError("Geçerli bir PDF dosyası seçin.")
+    elif ext_lower in (".docx", ".xlsx", ".pptx", ".zip") and not file_bytes.startswith((b"PK\x03\x04", b"PK\x05\x06")):
+        raise ValueError("Dosya içeriği seçilen belge/arşiv biçimiyle uyuşmuyor.")
+
+    safe_stem = re.sub(r"[^A-Za-z0-9_-]+", "-", stem).strip("-")[:48] or "dosya"
+    safe_display_name = raw_name[:120]
+    storage_name = f"{safe_stem}{ext_lower}"
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    repo_path = f"group-uploads/group-{int(group_id)}/{stamp}_{int(user_id)}_{secrets.token_hex(4)}_{storage_name}"
+    download_url = _upload_bytes_to_github(repo_path, file_bytes, f"Group {int(group_id)} {kind}: {storage_name}")
+    return kind, safe_display_name, mime, size_bytes, repo_path, download_url
+
+
+def _display_url_label(url: str) -> str:
+    parsed = urlparse(url)
+    host = (parsed.netloc or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    path = (parsed.path or "").rstrip("/")
+    display = f"{host}{path}" if host else url
+    return (display or url)[:80]
+
+
+def _parse_profile_links(raw_links) -> list:
+    if isinstance(raw_links, list):
+        items = raw_links
+    else:
+        try:
+            items = json.loads(raw_links or "[]")
+        except Exception:
+            return []
+    if not isinstance(items, list):
+        return []
+    out = []
+    for entry in items[:8]:
+        url = str(entry if isinstance(entry, str) else (entry.get("url") if isinstance(entry, dict) else "") or "").strip()[:300]
+        if url and not re.match(r"^https?://", url, re.I):
+            url = f"https://{url}"
+        if url and re.match(r"^https?://[^\s]+$", url, re.I):
+            out.append({"label": _display_url_label(url), "url": url})
+    return out
+
+
+def _clean_profile_links_input(raw_links):
+    if raw_links is None:
+        return [], None
+    if isinstance(raw_links, str):
+        try:
+            raw_links = json.loads(raw_links or "[]")
+        except Exception:
+            return None, "Profil bağlantıları biçimi geçersiz."
+    if not isinstance(raw_links, list):
+        return None, "Profil bağlantıları liste olmalıdır."
+    if len(raw_links) > 8:
+        return None, "En fazla 8 profil bağlantısı ekleyebilirsiniz."
+    cleaned = []
+    for entry in raw_links:
+        url = str(entry if isinstance(entry, str) else (entry.get("url") if isinstance(entry, dict) else "") or "").strip()
+        if not url:
+            continue
+        if not re.match(r"^https?://", url, re.I):
+            if ":" in url.split("/", 1)[0]:
+                return None, "Bağlantı adresi yalnızca http:// veya https:// ile başlamalıdır."
+            url = f"https://{url}"
+        if len(url) > 300 or not re.fullmatch(r"https?://[^\s]+\.[^\s]+", url, re.I):
+            return None, "Geçerli bir web bağlantısı girin (ör. https://meb.gov.tr)."
+        cleaned.append({"label": _display_url_label(url), "url": url})
+    return cleaned, None
+
+
+def _get_group_membership(conn, group_id: int, user_id: int):
+    return conn.execute(
+        """SELECT g.id, g.name, g.description, g.owner_id,
+                  CASE WHEN length(COALESCE(g.group_image, '')) <= 350000 THEN COALESCE(g.group_image, '') ELSE '' END AS group_image,
+                  (g.owner_id = ?) AS is_owner,
+                  (g.owner_id = ? OR COALESCE(m.role, 'member') = 'admin') AS is_admin,
+                  COALESCE(m.role, 'member') AS member_role,
+                  COALESCE(m.auto_sync_events, TRUE) AS auto_sync_events
+           FROM teacher_groups g
+           JOIN teacher_group_members m ON m.group_id = g.id AND m.teacher_id = ?
+           WHERE g.id = ?""",
+        (user_id, user_id, user_id, group_id),
+    ).fetchone()
+
+
+def _sync_group_message_to_events(conn, msg_id, group_name, title, event_date, event_time, description, teacher_ids, now_iso):
+    if not event_date or not title or not teacher_ids:
+        return 0
+    source_key = f"group-msg:{msg_id}"
+    subtitle = f"Grup: {group_name}"[:120]
+    inserted = 0
+    for tid in teacher_ids:
+        res = conn.execute(
+            """INSERT INTO events (teacher_id, class_id, title, subtitle, description, event_date, event_time, website_url, source_agenda_key, created_at)
+               VALUES (?, NULL, ?, ?, ?, ?, ?, '', ?, ?)
+               ON CONFLICT (teacher_id, source_agenda_key) WHERE source_agenda_key IS NOT NULL DO NOTHING""",
+            (tid, title[:160], subtitle, description[:1000], event_date, event_time, source_key, now_iso),
+        )
+        inserted += res.rowcount or 0
+    return inserted
 
 
 def log_audit(user_id, actor_email, action, details, ip):
@@ -816,10 +1426,20 @@ class AppHandler(BaseHTTPRequestHandler):
         if not urlparse(self.path).path.startswith("/api/"):
             return True
         ip = self.client_address[0]
-        now = time.time()
+        now = time.monotonic()
         ip_hash = hashlib.sha256(ip.encode("utf-8")).hexdigest()
-        rate = increment_rate_limit(f"request:{ip_hash}", now, 60)
-        if rate["attempt_count"] > 120:
+        with _MEM_RATE_LOCK:
+            if len(_MEM_RATE_LIMITS) > 2000:
+                expired = [k for k, (start, _) in _MEM_RATE_LIMITS.items() if now - start >= 60]
+                for k in expired:
+                    del _MEM_RATE_LIMITS[k]
+            win_start, count = _MEM_RATE_LIMITS.get(ip_hash, (now, 0))
+            if now - win_start >= 60:
+                win_start, count = now, 1
+            else:
+                count += 1
+            _MEM_RATE_LIMITS[ip_hash] = (win_start, count)
+        if count > 120:
             self.send_json(429, {"error": "Çok fazla istek gönderdiniz. Lütfen bir dakika bekleyin."})
             return False
         return True
@@ -837,20 +1457,24 @@ class AppHandler(BaseHTTPRequestHandler):
         if not token:
             return None
         conn = get_db()
-        row = conn.execute("SELECT * FROM sessions WHERE token = ?", (token,)).fetchone()
-        if not row:
+        try:
+            row = conn.execute("SELECT * FROM sessions WHERE token = ?", (token,)).fetchone()
+            if not row:
+                return None
+            now = time.time()
+            if now > row["expires_at"]:
+                conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+                conn.commit()
+                return None
+            # Refresh sliding expiration at most every 2 minutes to avoid
+            # row-lock contention across parallel API reads.
+            if row["expires_at"] - now < SESSION_TIMEOUT_SEC - 120:
+                new_exp = now + SESSION_TIMEOUT_SEC
+                conn.execute("UPDATE sessions SET expires_at = ? WHERE token = ?", (new_exp, token))
+                conn.commit()
+            return dict(row)
+        finally:
             conn.close()
-            return None
-        if time.time() > row["expires_at"]:
-            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
-            conn.commit()
-            conn.close()
-            return None
-        new_exp = time.time() + SESSION_TIMEOUT_SEC
-        conn.execute("UPDATE sessions SET expires_at = ? WHERE token = ?", (new_exp, token))
-        conn.commit()
-        conn.close()
-        return dict(row)
 
     def verify_csrf(self, sess):
         csrf = self.headers.get("X-CSRF-Token", "")
@@ -898,6 +1522,8 @@ class AppHandler(BaseHTTPRequestHandler):
                 "phone": user["phone"],
                 "institution": user["institution"],
                 "profile_image": user["profile_image"],
+                "bio": user.get("bio") or "",
+                "profile_links": _parse_profile_links(user.get("profile_links")),
                 "role": user["role"],
                 "status": user["status"],
                 "tokens_remaining": tokens_rem,
@@ -912,19 +1538,35 @@ class AppHandler(BaseHTTPRequestHandler):
             if not sess or sess["role"] not in ("teacher", "moderator", "admin"):
                 return self.send_json(401, {"error": "İletişim listesini görmek için giriş yapın."})
             conn = get_db()
-            contacts = [dict(row) for row in conn.execute(
+            rows = conn.execute(
                 """SELECT CASE WHEN role = 'admin' THEN 'Halil ŞENTÜRK' ELSE name END AS name,
                           email,
                           CASE role WHEN 'admin' THEN 'Site Yöneticisi'
                                     WHEN 'moderator' THEN 'Moderatör'
                                     ELSE 'Öğretmen' END AS role_label
                    FROM users
-                   WHERE role IN ('admin', 'moderator')
-                      OR (role = 'teacher' AND status IN ('approved', 'pending'))
+                   WHERE (
+                          role IN ('admin', 'moderator')
+                          OR (role = 'teacher' AND status IN ('approved', 'pending'))
+                         )
+                     AND lower(trim(COALESCE(email, ''))) NOT IN (
+                          'halil',
+                          'admin@gmail.com',
+                          'admin@admin',
+                          'admin@admin.com',
+                          'admin@ogretmenajandasi.local'
+                     )
                    ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'moderator' THEN 1 ELSE 2 END,
                             lower(name), id"""
-            ).fetchall()]
+            ).fetchall()
             conn.close()
+            contacts = []
+            for row in rows:
+                item = dict(row)
+                if (item.get("email") or "").strip().lower() == "halilsntrk55@gmail.com":
+                    item["website"] = "https://www.halilsenturk.com"
+                    item["website_label"] = "www.halilsenturk.com"
+                contacts.append(item)
             return self.send_json(200, {"contacts": contacts})
 
         if path == "/api/classes":
@@ -1225,17 +1867,147 @@ class AppHandler(BaseHTTPRequestHandler):
             conn = get_db()
             rows = conn.execute(
                 """SELECT g.id, g.name, g.description, g.owner_id, g.created_at,
+                          CASE WHEN length(COALESCE(g.group_image, '')) <= 350000 THEN COALESCE(g.group_image, '') ELSE '' END AS group_image,
                           (g.owner_id = ?) AS is_owner,
-                          COUNT(m.teacher_id) AS member_count
+                          (g.owner_id = ? OR COALESCE(mine.role, 'member') = 'admin') AS is_admin,
+                          COALESCE(mine.auto_sync_events, TRUE) AS auto_sync_events,
+                          (SELECT COUNT(*) FROM teacher_group_members m WHERE m.group_id = g.id) AS member_count,
+                          lm.content AS last_message,
+                          lm.attachment_kind AS last_attachment_kind,
+                          lm.attachment_name AS last_attachment_name,
+                          lm.created_at AS last_message_at,
+                          lm.message_type AS last_message_type,
+                          lm.sender_name AS last_sender_name,
+                          (SELECT COUNT(*) FROM teacher_group_messages gm
+                           WHERE gm.group_id = g.id
+                             AND gm.sender_id <> ?
+                             AND gm.id > COALESCE(gr.last_read_message_id, 0)) AS unread_count
                    FROM teacher_groups g
                    JOIN teacher_group_members mine ON mine.group_id = g.id AND mine.teacher_id = ?
-                   LEFT JOIN teacher_group_members m ON m.group_id = g.id
-                   GROUP BY g.id
-                   ORDER BY g.created_at DESC, g.id DESC""",
-                (sess["user_id"], sess["user_id"]),
+                   LEFT JOIN teacher_group_reads gr ON gr.group_id = g.id AND gr.teacher_id = ?
+                   LEFT JOIN LATERAL (
+                       SELECT m.content, m.attachment_kind, m.attachment_name, m.created_at, m.message_type, u.name AS sender_name
+                       FROM teacher_group_messages m
+                       JOIN users u ON u.id = m.sender_id
+                       WHERE m.group_id = g.id
+                       ORDER BY m.id DESC
+                       LIMIT 1
+                   ) lm ON TRUE
+                   ORDER BY COALESCE(lm.created_at, g.created_at) DESC, g.id DESC""",
+                (sess["user_id"], sess["user_id"], sess["user_id"], sess["user_id"], sess["user_id"]),
             ).fetchall()
             conn.close()
-            return self.send_json(200, {"groups": [dict(row) for row in rows]})
+            groups = [dict(row) for row in rows]
+            total_unread = sum(int(g.get("unread_count") or 0) for g in groups)
+            return self.send_json(200, {"groups": groups, "total_unread": total_unread})
+
+        group_messages_match = re.fullmatch(r"/api/teacher-groups/(\d+)/messages", path)
+        if group_messages_match:
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            group_id = int(group_messages_match.group(1))
+            conn = get_db()
+            try:
+                group = conn.execute(
+                    """SELECT g.id, g.name, g.description, g.owner_id, g.created_at,
+                              CASE WHEN length(COALESCE(g.group_image, '')) <= 350000 THEN COALESCE(g.group_image, '') ELSE '' END AS group_image,
+                              (g.owner_id = ?) AS is_owner,
+                              (g.owner_id = ? OR COALESCE(mine.role, 'member') = 'admin') AS is_admin,
+                              COALESCE(mine.auto_sync_events, TRUE) AS auto_sync_events,
+                              (SELECT COUNT(*) FROM teacher_group_members m WHERE m.group_id = g.id) AS member_count
+                       FROM teacher_groups g
+                       JOIN teacher_group_members mine ON mine.group_id = g.id AND mine.teacher_id = ?
+                       WHERE g.id = ?""",
+                    (sess["user_id"], sess["user_id"], sess["user_id"], group_id),
+                ).fetchone()
+                if not group:
+                    return self.send_json(404, {"error": "Grup bulunamadı veya bu gruba üye değilsiniz."})
+                rows = conn.execute(
+                    """SELECT gm.id, gm.group_id, gm.sender_id, gm.content, gm.message_type,
+                              gm.event_title, gm.event_date, gm.event_time,
+                              COALESCE(gm.attachment_name, '') AS attachment_name,
+                              COALESCE(gm.attachment_url, '') AS attachment_url,
+                              COALESCE(gm.attachment_kind, '') AS attachment_kind,
+                              COALESCE(gm.attachment_mime, '') AS attachment_mime,
+                              COALESCE(gm.attachment_size, 0) AS attachment_size,
+                              gm.created_at,
+                              u.name AS sender_name, u.specialty AS sender_specialty,
+                              CASE WHEN length(u.profile_image) <= 280000 THEN u.profile_image ELSE '' END AS sender_image
+                       FROM teacher_group_messages gm
+                       JOIN users u ON u.id = gm.sender_id
+                       WHERE gm.group_id = ?
+                       ORDER BY gm.id DESC
+                       LIMIT 200""",
+                    (group_id,),
+                ).fetchall()
+                messages = [dict(r) for r in reversed(rows)]
+                if messages:
+                    max_id = messages[-1]["id"]
+                    conn.execute(
+                        """INSERT INTO teacher_group_reads (group_id, teacher_id, last_read_message_id, updated_at)
+                           VALUES (?, ?, ?, ?)
+                           ON CONFLICT (group_id, teacher_id) DO UPDATE SET
+                             last_read_message_id = GREATEST(teacher_group_reads.last_read_message_id, EXCLUDED.last_read_message_id),
+                             updated_at = EXCLUDED.updated_at""",
+                        (group_id, sess["user_id"], max_id, datetime.now().isoformat()),
+                    )
+                    conn.commit()
+                saved_rows = conn.execute(
+                    "SELECT source_agenda_key FROM events WHERE teacher_id = ? AND source_agenda_key LIKE ?",
+                    (sess["user_id"], "group-msg:%"),
+                ).fetchall()
+                saved_keys = [r["source_agenda_key"] for r in saved_rows]
+                return self.send_json(200, {
+                    "group": dict(group),
+                    "messages": messages,
+                    "saved_event_keys": saved_keys,
+                })
+            finally:
+                conn.close()
+
+        group_attachment_match = re.fullmatch(r"/api/teacher-groups/(\d+)/attachments/(\d+)", path)
+        if group_attachment_match:
+            sess = self.get_session()
+            if not sess or sess["role"] != "teacher":
+                return self.send_json(401, {"error": "Öğretmen girişi gerekli."})
+            group_id, msg_id = map(int, group_attachment_match.groups())
+            conn = get_db()
+            try:
+                membership = _get_group_membership(conn, group_id, sess["user_id"])
+                if not membership:
+                    return self.send_json(404, {"error": "Grup bulunamadı veya üye değilsiniz."})
+                row = conn.execute(
+                    """SELECT attachment_name, attachment_url, attachment_path, attachment_kind, attachment_mime
+                       FROM teacher_group_messages
+                       WHERE id = ? AND group_id = ?""",
+                    (msg_id, group_id),
+                ).fetchone()
+                if not row or not (row["attachment_path"] or row["attachment_url"]):
+                    return self.send_json(404, {"error": "Ek dosya bulunamadı."})
+                att_name = row["attachment_name"] or "dosya"
+                att_path = row["attachment_path"] or ""
+                att_url = row["attachment_url"] or ""
+                att_mime = row["attachment_mime"] or "application/octet-stream"
+                att_kind = row["attachment_kind"] or "file"
+            finally:
+                conn.close()
+
+            file_bytes = _fetch_github_bytes(att_path, att_url)
+            if file_bytes is None:
+                return self.send_json(502, {"error": "Dosya GitHub deposundan alınamadı."})
+
+            safe_ascii = re.sub(r"[^A-Za-z0-9._-]+", "_", att_name) or "dosya"
+            disp_type = "inline" if att_kind == "image" else "attachment"
+            self.send_response(200)
+            self.send_header("Content-Type", att_mime)
+            self.send_header("Content-Length", str(len(file_bytes)))
+            self.send_header("Content-Disposition", f'{disp_type}; filename="{safe_ascii}"')
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "private, max-age=3600")
+            self.end_headers()
+            self.wfile.write(file_bytes)
+            return
 
         group_detail_match = re.fullmatch(r"/api/teacher-groups/(\d+)", path)
         if group_detail_match:
@@ -1246,11 +2018,14 @@ class AppHandler(BaseHTTPRequestHandler):
             conn = get_db()
             group = conn.execute(
                 """SELECT g.id, g.name, g.description, g.owner_id, g.created_at,
-                          (g.owner_id = ?) AS is_owner
+                          CASE WHEN length(COALESCE(g.group_image, '')) <= 350000 THEN COALESCE(g.group_image, '') ELSE '' END AS group_image,
+                          (g.owner_id = ?) AS is_owner,
+                          (g.owner_id = ? OR COALESCE(mine.role, 'member') = 'admin') AS is_admin,
+                          COALESCE(mine.auto_sync_events, TRUE) AS auto_sync_events
                    FROM teacher_groups g
                    JOIN teacher_group_members mine ON mine.group_id = g.id AND mine.teacher_id = ?
                    WHERE g.id = ?""",
-                (sess["user_id"], sess["user_id"], group_id),
+                (sess["user_id"], sess["user_id"], sess["user_id"], group_id),
             ).fetchone()
             if not group:
                 conn.close()
@@ -1258,10 +2033,12 @@ class AppHandler(BaseHTTPRequestHandler):
             members = conn.execute(
                 """SELECT u.id, u.name, u.username, u.specialty, u.institution,
                           CASE WHEN length(u.profile_image) <= 280000 THEN u.profile_image ELSE '' END AS profile_image,
-                          (u.id = ?) AS is_owner
+                          (u.id = ?) AS is_owner,
+                          (u.id = ? OR COALESCE(gm.role, 'member') = 'admin') AS is_admin,
+                          COALESCE(gm.role, 'member') AS role
                    FROM teacher_group_members gm JOIN users u ON u.id = gm.teacher_id
-                   WHERE gm.group_id = ? ORDER BY is_owner DESC, lower(u.name) ASC""",
-                (group["owner_id"], group_id),
+                   WHERE gm.group_id = ? ORDER BY is_owner DESC, is_admin DESC, lower(u.name) ASC""",
+                (group["owner_id"], group["owner_id"], group_id),
             ).fetchall()
             conn.close()
             return self.send_json(200, {"group": dict(group), "members": [dict(row) for row in members]})
@@ -1319,7 +2096,7 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.execute("UPDATE direct_messages SET read_at = ? WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL", (datetime.now().isoformat(), teacher_id, sess["user_id"]))
             conn.commit()
             rows = conn.execute(
-                """SELECT id, sender_id, recipient_id, content, created_at
+                """SELECT id, sender_id, recipient_id, content, created_at, read_at
                    FROM direct_messages WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
                    ORDER BY id DESC LIMIT 200""",
                 (sess["user_id"], teacher_id, teacher_id, sess["user_id"]),
@@ -1368,7 +2145,7 @@ class AppHandler(BaseHTTPRequestHandler):
             teacher_id = int(teacher_profile_match.group(1))
             conn = get_db()
             teacher = conn.execute(
-                "SELECT id, name, username, specialty, institution, profile_image, status FROM users WHERE id = ? AND role = 'teacher' AND status IN ('approved', 'pending')",
+                "SELECT id, name, username, specialty, institution, profile_image, bio, profile_links, status FROM users WHERE id = ? AND role = 'teacher' AND status IN ('approved', 'pending')",
                 (teacher_id,),
             ).fetchone()
             if not teacher:
@@ -1398,8 +2175,38 @@ class AppHandler(BaseHTTPRequestHandler):
                    ORDER BY u.name ASC""",
                 (teacher_id, teacher_id, teacher_id),
             ).fetchall()]
+            mutual_friends = []
+            mutual_groups = []
+            if sess["user_id"] != teacher_id:
+                viewer_friend_ids = {
+                    (r["recipient_id"] if r["requester_id"] == sess["user_id"] else r["requester_id"])
+                    for r in conn.execute(
+                        "SELECT requester_id, recipient_id FROM teacher_friendships WHERE status = 'accepted' AND (requester_id = ? OR recipient_id = ?)",
+                        (sess["user_id"], sess["user_id"]),
+                    ).fetchall()
+                }
+                mutual_friends = [f for f in friends if f["id"] != sess["user_id"] and f["id"] in viewer_friend_ids]
+                mutual_groups = [dict(r) for r in conn.execute(
+                    """SELECT g.id, g.name, g.description, g.group_image,
+                              (SELECT COUNT(*) FROM teacher_group_members mc WHERE mc.group_id = g.id) AS member_count
+                       FROM teacher_groups g
+                       WHERE (g.owner_id = ? OR EXISTS (SELECT 1 FROM teacher_group_members m1 WHERE m1.group_id = g.id AND m1.teacher_id = ?))
+                         AND (g.owner_id = ? OR EXISTS (SELECT 1 FROM teacher_group_members m2 WHERE m2.group_id = g.id AND m2.teacher_id = ?))
+                       ORDER BY LOWER(g.name) ASC""",
+                    (sess["user_id"], sess["user_id"], teacher_id, teacher_id),
+                ).fetchall()]
             conn.close()
-            return self.send_json(200, {"teacher": dict(teacher), "is_following": following, "friendship_status": friendship_status, "friends": friends})
+            teacher_dict = dict(teacher)
+            teacher_dict["bio"] = teacher_dict.get("bio") or ""
+            teacher_dict["profile_links"] = _parse_profile_links(teacher_dict.get("profile_links"))
+            return self.send_json(200, {
+                "teacher": teacher_dict,
+                "is_following": following,
+                "friendship_status": friendship_status,
+                "friends": friends,
+                "mutual_friends": mutual_friends,
+                "mutual_groups": mutual_groups,
+            })
 
         teacher_ai_contents_match = re.fullmatch(r"/api/teachers/(\d+)/ai-contents", path)
         if teacher_ai_contents_match:
@@ -1451,6 +2258,116 @@ class AppHandler(BaseHTTPRequestHandler):
             ).fetchall()]
             conn.close()
             return self.send_json(200, {"teacher": dict(teacher), "events": events})
+
+        post_image_match = re.fullmatch(r"/api/teacher-posts/(\d+)/image", path)
+        if post_image_match:
+            sess = self.get_session()
+            if not sess or sess["role"] not in ("teacher", "moderator", "admin"):
+                return self.send_json(401, {"error": "Görseli görmek için giriş yapın."})
+            post_id = int(post_image_match.group(1))
+            conn = get_db()
+            try:
+                row = conn.execute(
+                    "SELECT image_path, image_url, image_mime FROM teacher_posts WHERE id = ?",
+                    (post_id,),
+                ).fetchone()
+                if not row or not (row["image_path"] or row["image_url"]):
+                    return self.send_json(404, {"error": "Paylaşım görseli bulunamadı."})
+                img_path = row["image_path"] or ""
+                img_url = row["image_url"] or ""
+                img_mime = row["image_mime"] or "image/webp"
+            finally:
+                conn.close()
+            file_bytes = _fetch_github_bytes(img_path, img_url)
+            if file_bytes is None:
+                return self.send_json(502, {"error": "Görsel GitHub deposundan alınamadı."})
+            self.send_response(200)
+            self.send_header("Content-Type", img_mime)
+            self.send_header("Content-Length", str(len(file_bytes)))
+            self.send_header("Content-Disposition", "inline")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "private, max-age=3600")
+            self.end_headers()
+            self.wfile.write(file_bytes)
+            return
+
+        if path == "/api/teacher-posts":
+            sess = self.get_session()
+            if not sess or sess["role"] not in ("teacher", "moderator", "admin"):
+                return self.send_json(401, {"error": "Paylaşımları görmek için giriş yapın."})
+            qs = parse_qs(parsed.query)
+            scope = (qs.get("scope", ["all"])[0] or "all").strip().lower()
+            try:
+                limit = max(1, min(50, int((qs.get("limit", ["30"])[0] or "30"))))
+            except (TypeError, ValueError):
+                limit = 30
+            conn = get_db()
+            try:
+                where_sql = ""
+                params = []
+                if scope == "mine":
+                    where_sql = "WHERE p.teacher_id = ?"
+                    params.append(sess["user_id"])
+                elif scope == "following":
+                    where_sql = """WHERE p.teacher_id = ?
+                        OR p.teacher_id IN (SELECT followed_id FROM teacher_follows WHERE follower_id = ?)
+                        OR p.teacher_id IN (
+                            SELECT CASE WHEN requester_id = ? THEN recipient_id ELSE requester_id END
+                            FROM teacher_friendships
+                            WHERE status = 'accepted' AND (requester_id = ? OR recipient_id = ?)
+                        )"""
+                    params.extend([sess["user_id"]] * 5)
+                rows = [dict(r) for r in conn.execute(
+                    f"""SELECT p.id, p.teacher_id, p.category, p.content,
+                               COALESCE(NULLIF(p.image_url, ''), CASE WHEN length(COALESCE(p.image_data, '')) <= 700000 THEN COALESCE(p.image_data, '') ELSE '' END) AS image_url,
+                               p.link_url, p.created_at,
+                               u.name AS author_name, u.specialty AS author_specialty, u.institution AS author_institution,
+                               CASE WHEN length(COALESCE(u.profile_image, '')) <= 280000 THEN COALESCE(u.profile_image, '') ELSE '' END AS author_image,
+                               (SELECT COUNT(*) FROM teacher_post_likes l WHERE l.post_id = p.id) AS likes_count,
+                               EXISTS (SELECT 1 FROM teacher_post_likes ml WHERE ml.post_id = p.id AND ml.teacher_id = ?) AS liked_by_me
+                        FROM teacher_posts p
+                        JOIN users u ON u.id = p.teacher_id
+                        {where_sql}
+                        ORDER BY p.id DESC
+                        LIMIT ?""",
+                    tuple([sess["user_id"], *params, limit]),
+                ).fetchall()]
+                comments_by_post = {}
+                if rows:
+                    post_ids = [r["id"] for r in rows]
+                    placeholders = ",".join("?" for _ in post_ids)
+                    comment_rows = conn.execute(
+                        f"""SELECT c.id, c.post_id, c.teacher_id, c.content, c.created_at,
+                                   u.name AS author_name, u.specialty AS author_specialty,
+                                   CASE WHEN length(COALESCE(u.profile_image, '')) <= 280000 THEN COALESCE(u.profile_image, '') ELSE '' END AS author_image
+                            FROM teacher_post_comments c
+                            JOIN users u ON u.id = c.teacher_id
+                            WHERE c.post_id IN ({placeholders})
+                            ORDER BY c.id ASC""",
+                        tuple(post_ids),
+                    ).fetchall()
+                    for cr in comment_rows:
+                        cdict = dict(cr)
+                        cdict["can_delete"] = (
+                            cdict["teacher_id"] == sess["user_id"]
+                            or sess["role"] in ("moderator", "admin")
+                        )
+                        comments_by_post.setdefault(cdict["post_id"], []).append(cdict)
+                for row in rows:
+                    post_comments = comments_by_post.get(row["id"], [])
+                    for citem in post_comments:
+                        if row["teacher_id"] == sess["user_id"]:
+                            citem["can_delete"] = True
+                    row["liked_by_me"] = bool(row["liked_by_me"])
+                    row["comments"] = post_comments
+                    row["comments_count"] = len(post_comments)
+                    row["can_delete"] = (
+                        row["teacher_id"] == sess["user_id"]
+                        or sess["role"] in ("moderator", "admin")
+                    )
+                return self.send_json(200, {"posts": rows})
+            finally:
+                conn.close()
 
         if path == "/api/forum/topics":
             qs = parse_qs(parsed.query)
@@ -1703,12 +2620,18 @@ class AppHandler(BaseHTTPRequestHandler):
             all_classes = [dict(r) for r in conn.execute("SELECT c.*, u.name as teacher_name FROM classes c JOIN users u ON c.teacher_id = u.id ORDER BY c.id DESC LIMIT 50").fetchall()]
             all_events = [dict(r) for r in conn.execute("SELECT e.*, u.name as teacher_name FROM events e JOIN users u ON e.teacher_id = u.id ORDER BY e.event_date DESC LIMIT 50").fetchall()]
             conn.close()
+            gh_token, gh_repo, gh_branch = _github_storage_config()
             return self.send_json(200, {
                 "users": users,
                 "audit_logs": audit_logs,
                 "token_logs": token_logs,
                 "all_classes": all_classes,
                 "all_events": all_events,
+                "github_storage": {
+                    "configured": bool(gh_token),
+                    "repo": gh_repo,
+                    "branch": gh_branch,
+                },
             })
 
         # Static files
@@ -1872,55 +2795,71 @@ class AppHandler(BaseHTTPRequestHandler):
             return self.send_json(200, {"message": "Şifreniz yenilendi. Yeni şifrenizle giriş yapabilirsiniz."})
 
         if path == "/api/login":
-            email = (data.get("email") or "").strip().lower()
+            login_input = (data.get("identifier") or data.get("email") or "").strip().lower()
+            lookup_username = login_input[1:] if (login_input.startswith("@") and "@" not in login_input[1:]) else login_input
             password = data.get("password") or ""
             is_admin_portal = bool(data.get("admin_portal", False))
             is_moderator_portal = bool(data.get("moderator_portal", False))
             human_token = str(data.get("human_token") or "")
             if data.get("human_confirmed") is not True:
                 return self.send_json(400, {"error": "Önce insan doğrulamasını tamamlayın."})
-            if human_token:
-                token_hash = hashlib.sha256(human_token.encode("utf-8")).hexdigest()
-                verification_conn = get_db()
-                verified = verification_conn.execute(
-                    "SELECT 1 FROM human_verifications WHERE token_hash = ? AND expires_at > ?",
-                    (token_hash, time.time()),
-                ).fetchone()
-                verification_conn.close()
-                if not verified:
-                    return self.send_json(400, {"error": "İnsan doğrulaması süresi dolmuş. Lütfen tekrar doğrulayın."})
-            else:
-                captcha_id = str(data.get("captcha_id") or "")
-                captcha_answer = str(data.get("captcha_answer") or "").strip()
-                if not captcha_id or not captcha_answer:
-                    return self.send_json(400, {"error": "Önce insan doğrulamasını tamamlayın."})
-                expected_hash = hashlib.sha256(f"{captcha_id}:{captcha_answer}".encode("utf-8")).hexdigest()
-                captcha_conn = get_db()
-                valid_captcha = captcha_conn.execute(
-                    "DELETE FROM login_captchas WHERE challenge_id = ? AND answer_hash = ? AND expires_at > ? RETURNING challenge_id",
-                    (captcha_id, expected_hash, time.time()),
-                ).fetchone()
-                captcha_conn.commit()
-                captcha_conn.close()
-                if not valid_captcha:
-                    return self.send_json(400, {"error": "İnsan doğrulaması yanlış veya süresi dolmuş. Soruyu yenileyip tekrar deneyin."})
 
-            lock_key = hashlib.sha256(f"{ip}:{email}".encode("utf-8")).hexdigest()
+            now = time.time()
+            lock_key = hashlib.sha256(f"{ip}:{login_input}".encode("utf-8")).hexdigest()
             login_bucket = f"login:{lock_key}"
-            if time.time() < login_locked_until(login_bucket):
-                return self.send_json(429, {"error": "Çok fazla hatalı deneme. Hesap geçici olarak kilitlendi."})
+            issued_human_token = ""
 
             conn = get_db()
-            user = conn.execute(
-                "SELECT * FROM users WHERE lower(email) = ?",
-                (email,),
-            ).fetchone()
-            conn.close()
+            try:
+                if human_token:
+                    token_hash = hashlib.sha256(human_token.encode("utf-8")).hexdigest()
+                    verified = conn.execute(
+                        "SELECT 1 FROM human_verifications WHERE token_hash = ? AND expires_at > ?",
+                        (token_hash, now),
+                    ).fetchone()
+                    if not verified:
+                        return self.send_json(400, {"error": "İnsan doğrulaması süresi dolmuş. Lütfen tekrar doğrulayın."})
+                else:
+                    captcha_id = str(data.get("captcha_id") or "")
+                    captcha_answer = str(data.get("captcha_answer") or "").strip()
+                    if not captcha_id or not captcha_answer:
+                        return self.send_json(400, {"error": "Önce insan doğrulamasını tamamlayın."})
+                    expected_hash = hashlib.sha256(f"{captcha_id}:{captcha_answer}".encode("utf-8")).hexdigest()
+                    valid_captcha = conn.execute(
+                        "DELETE FROM login_captchas WHERE challenge_id = ? AND answer_hash = ? AND expires_at > ? RETURNING challenge_id",
+                        (captcha_id, expected_hash, now),
+                    ).fetchone()
+                    if not valid_captcha:
+                        conn.commit()
+                        return self.send_json(400, {"error": "İnsan doğrulaması yanlış veya süresi dolmuş. Soruyu yenileyip tekrar deneyin."})
+                    issued_human_token = secrets.token_urlsafe(32)
+                    issued_hash = hashlib.sha256(issued_human_token.encode("utf-8")).hexdigest()
+                    conn.execute("DELETE FROM human_verifications WHERE expires_at <= ?", (now,))
+                    conn.execute(
+                        "INSERT INTO human_verifications (token_hash, expires_at) VALUES (?, ?)",
+                        (issued_hash, now + 10 * 365 * 24 * 60 * 60),
+                    )
+
+                lock_row = conn.execute(
+                    "SELECT blocked_until FROM api_rate_limits WHERE bucket_key = ?",
+                    (login_bucket,),
+                ).fetchone()
+                if lock_row and now < lock_row["blocked_until"]:
+                    conn.commit()
+                    return self.send_json(429, {"error": "Çok fazla hatalı deneme. Hesap geçici olarak kilitlendi."})
+
+                user = conn.execute(
+                    "SELECT * FROM users WHERE lower(trim(email)) = ? OR (username IS NOT NULL AND trim(username) <> '' AND lower(trim(username)) = ?) LIMIT 1",
+                    (login_input, lookup_username),
+                ).fetchone()
+                conn.commit()
+            finally:
+                conn.close()
 
             if not user or not verify_password(password, user["password_hash"]):
                 increment_rate_limit(login_bucket, time.time(), 300, lock_after=5, lock_seconds=300)
-                log_audit(None, email, "LOGIN_FAILED", "Hatalı giriş denemesi", ip)
-                return self.send_json(401, {"error": "E-posta veya şifre hatalı."})
+                log_audit(None, login_input, "LOGIN_FAILED", "Hatalı giriş denemesi", ip)
+                return self.send_json(401, {"error": "E-posta/kullanıcı adı veya şifre hatalı."})
 
             if is_admin_portal and user["role"] != "admin":
                 return self.send_json(403, {"error": "Bu panel yalnızca yöneticiler içindir."})
@@ -1931,22 +2870,29 @@ class AppHandler(BaseHTTPRequestHandler):
             if user["role"] not in ("admin", "moderator") and user["status"] not in ("approved", "pending"):
                 return self.send_json(403, {"error": f"Hesap durumunuz: {user['status']}. Yönetici onayı olmadan giriş yapılamaz."})
 
-            clear_login_limit(login_bucket)
-
             token = secrets.token_hex(24)
             csrf = secrets.token_hex(16)
             session_conn = get_db()
-            session_conn.execute(
-                """INSERT INTO sessions
-                   (token, user_id, role, email, name, csrf_token, expires_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (token, user["id"], user["role"], user["email"], user["name"], csrf,
-                 time.time() + SESSION_TIMEOUT_SEC),
-            )
-            session_conn.commit()
-            session_conn.close()
-            log_audit(user["id"], email, "LOGIN_SUCCESS", f"Rol: {user['role']}", ip)
-            return self.send_json(200, {"token": token, "csrf_token": csrf, "role": user["role"]})
+            try:
+                session_conn.execute("DELETE FROM api_rate_limits WHERE bucket_key = ?", (login_bucket,))
+                session_conn.execute(
+                    """INSERT INTO sessions
+                       (token, user_id, role, email, name, csrf_token, expires_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (token, user["id"], user["role"], user["email"], user["name"], csrf,
+                     time.time() + SESSION_TIMEOUT_SEC),
+                )
+                session_conn.execute(
+                    "INSERT INTO audit_logs (user_id, actor_email, action, details, ip_address, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (user["id"], user["email"], "LOGIN_SUCCESS", f"Rol: {user['role']}", ip, datetime.now().isoformat()),
+                )
+                session_conn.commit()
+            finally:
+                session_conn.close()
+            payload = {"token": token, "csrf_token": csrf, "role": user["role"]}
+            if issued_human_token:
+                payload["human_token"] = issued_human_token
+            return self.send_json(200, payload)
 
         if path == "/api/logout":
             auth = self.headers.get("Authorization", "").replace("Bearer ", "").strip()
@@ -2059,15 +3005,19 @@ class AppHandler(BaseHTTPRequestHandler):
             description = str(data.get("description") or "").strip()
             if not name or len(name) > 80 or len(description) > 300:
                 return self.send_json(400, {"error": "Grup adı 1–80, açıklama en fazla 300 karakter olmalıdır."})
+            try:
+                group_image = _validate_image_data_url(data.get("group_image") or "")
+            except ValueError as exc:
+                return self.send_json(400, {"error": str(exc)})
             conn = get_db()
             created_at = datetime.now().isoformat()
             row = conn.execute(
-                "INSERT INTO teacher_groups (owner_id, name, description, created_at) VALUES (?, ?, ?, ?) RETURNING id",
-                (sess["user_id"], name, description, created_at),
+                "INSERT INTO teacher_groups (owner_id, name, description, group_image, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id",
+                (sess["user_id"], name, description, group_image, created_at),
             ).fetchone()
             group_id = row["id"]
             conn.execute(
-                "INSERT INTO teacher_group_members (group_id, teacher_id, added_by, added_at) VALUES (?, ?, ?, ?)",
+                "INSERT INTO teacher_group_members (group_id, teacher_id, added_by, added_at, role) VALUES (?, ?, ?, ?, 'admin')",
                 (group_id, sess["user_id"], sess["user_id"], created_at),
             )
             conn.commit()
@@ -2084,10 +3034,10 @@ class AppHandler(BaseHTTPRequestHandler):
             except (TypeError, ValueError):
                 return self.send_json(400, {"error": "Bir öğretmen seçin."})
             conn = get_db()
-            group = conn.execute("SELECT id FROM teacher_groups WHERE id = ? AND owner_id = ?", (group_id, sess["user_id"])).fetchone()
-            if not group:
+            membership = _get_group_membership(conn, group_id, sess["user_id"])
+            if not membership or not membership["is_admin"]:
                 conn.close()
-                return self.send_json(404, {"error": "Grup bulunamadı veya grup sahibi değilsiniz."})
+                return self.send_json(403, {"error": "Bu gruba üye eklemek için grup yöneticisi olmalısınız."})
             teacher = conn.execute("SELECT id FROM users WHERE id = ? AND role = 'teacher' AND status = 'approved'", (teacher_id,)).fetchone()
             if not teacher:
                 conn.close()
@@ -2096,12 +3046,307 @@ class AppHandler(BaseHTTPRequestHandler):
                 conn.close()
                 return self.send_json(409, {"error": "Bu öğretmen zaten grupta."})
             conn.execute(
-                "INSERT INTO teacher_group_members (group_id, teacher_id, added_by, added_at) VALUES (?, ?, ?, ?)",
+                "INSERT INTO teacher_group_members (group_id, teacher_id, added_by, added_at, role) VALUES (?, ?, ?, ?, 'member')",
                 (group_id, teacher_id, sess["user_id"], datetime.now().isoformat()),
             )
             conn.commit()
             conn.close()
             return self.send_json(201, {"message": "Öğretmen gruba eklendi."})
+
+        group_msg_post_match = re.fullmatch(r"/api/teacher-groups/(\d+)/messages", path)
+        if group_msg_post_match:
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            group_id = int(group_msg_post_match.group(1))
+            message_type = "event" if data.get("message_type") == "event" else "text"
+            raw_content = str(data.get("content") or "").strip()
+            explicit_title = str(data.get("event_title") or "").strip()
+            explicit_date = str(data.get("event_date") or "").strip()
+            explicit_time = str(data.get("event_time") or "").strip()
+            attachment_payload = data.get("attachment")
+
+            if message_type == "event":
+                if not explicit_title or not explicit_date:
+                    return self.send_json(400, {"error": "Etkinlik başlığı ve tarihi zorunludur."})
+                if not raw_content:
+                    raw_content = f"{explicit_title} ({explicit_date}{f' · {explicit_time}' if explicit_time else ''})"
+            if not raw_content and not attachment_payload:
+                return self.send_json(400, {"error": "Mesaj yazın veya resim/dosya ekleyin."})
+            if len(raw_content) > 2000:
+                return self.send_json(400, {"error": "Mesaj en fazla 2000 karakter olabilir."})
+
+            try:
+                ev_title, ev_date, ev_time, auto_sync = extract_event_from_text(
+                    raw_content, explicit_title, explicit_date, explicit_time
+                )
+            except ValueError:
+                return self.send_json(400, {"error": "Etkinlik tarihi geçerli değil."})
+
+            conn = get_db()
+            try:
+                membership = conn.execute(
+                    """SELECT g.id, g.name
+                       FROM teacher_groups g
+                       JOIN teacher_group_members m ON m.group_id = g.id AND m.teacher_id = ?
+                       WHERE g.id = ?""",
+                    (sess["user_id"], group_id),
+                ).fetchone()
+                if not membership:
+                    return self.send_json(404, {"error": "Grup bulunamadı veya bu gruba üye değilsiniz."})
+
+                att_kind = ""
+                att_name = ""
+                att_mime = ""
+                att_size = 0
+                att_path = ""
+                att_url = ""
+                if attachment_payload:
+                    try:
+                        att_kind, att_name, att_mime, att_size, att_path, att_url = _upload_group_attachment_to_github(
+                            group_id, sess["user_id"], attachment_payload
+                        )
+                    except ValueError as err:
+                        return self.send_json(400, {"error": str(err)})
+                    except RuntimeError as err:
+                        return self.send_json(503, {"error": str(err)})
+                    except Exception:
+                        return self.send_json(502, {"error": "Dosya GitHub'a yüklenemedi. Lütfen tekrar deneyin."})
+
+                now_iso = datetime.now().isoformat()
+                inserted = conn.execute(
+                    """INSERT INTO teacher_group_messages
+                       (group_id, sender_id, content, message_type, event_title, event_date, event_time,
+                        attachment_name, attachment_url, attachment_path, attachment_kind, attachment_mime, attachment_size, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                       RETURNING id, group_id, sender_id, content, message_type, event_title, event_date, event_time,
+                                 attachment_name, attachment_url, attachment_kind, attachment_mime, attachment_size, created_at""",
+                    (
+                        group_id, sess["user_id"], raw_content, message_type, ev_title, ev_date, ev_time,
+                        att_name, att_url, att_path, att_kind, att_mime, att_size, now_iso,
+                    ),
+                ).fetchone()
+                msg_id = inserted["id"]
+                conn.execute(
+                    """INSERT INTO teacher_group_reads (group_id, teacher_id, last_read_message_id, updated_at)
+                       VALUES (?, ?, ?, ?)
+                       ON CONFLICT (group_id, teacher_id) DO UPDATE SET
+                         last_read_message_id = GREATEST(teacher_group_reads.last_read_message_id, EXCLUDED.last_read_message_id),
+                         updated_at = EXCLUDED.updated_at""",
+                    (group_id, sess["user_id"], msg_id, now_iso),
+                )
+
+                synced_count = 0
+                if auto_sync and ev_date and ev_title:
+                    sync_members = conn.execute(
+                        "SELECT teacher_id FROM teacher_group_members WHERE group_id = ? AND auto_sync_events = TRUE",
+                        (group_id,),
+                    ).fetchall()
+                    member_ids = [r["teacher_id"] for r in sync_members]
+                    synced_count = _sync_group_message_to_events(
+                        conn, msg_id, membership["name"], ev_title, ev_date, ev_time, raw_content, member_ids, now_iso
+                    )
+
+                sender_row = conn.execute(
+                    "SELECT name, specialty, CASE WHEN length(profile_image) <= 280000 THEN profile_image ELSE '' END AS profile_image FROM users WHERE id = ?",
+                    (sess["user_id"],),
+                ).fetchone()
+                conn.commit()
+                msg_dict = dict(inserted)
+                msg_dict["sender_name"] = sender_row["name"] if sender_row else sess["name"]
+                msg_dict["sender_specialty"] = sender_row["specialty"] if sender_row else ""
+                msg_dict["sender_image"] = sender_row["profile_image"] if sender_row else ""
+                return self.send_json(201, {
+                    "message_item": msg_dict,
+                    "synced_members_count": synced_count,
+                    "auto_synced": bool(auto_sync and ev_date and ev_title),
+                })
+            finally:
+                conn.close()
+
+        group_sync_match = re.fullmatch(r"/api/teacher-groups/(\d+)/sync-event", path)
+        if group_sync_match:
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            group_id = int(group_sync_match.group(1))
+            try:
+                msg_id = int(data.get("message_id"))
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "Geçerli bir mesaj seçin."})
+            conn = get_db()
+            try:
+                row = conn.execute(
+                    """SELECT gm.id, gm.content, gm.event_title, gm.event_date, gm.event_time, g.name AS group_name
+                       FROM teacher_group_messages gm
+                       JOIN teacher_groups g ON g.id = gm.group_id
+                       JOIN teacher_group_members m ON m.group_id = g.id AND m.teacher_id = ?
+                       WHERE gm.id = ? AND gm.group_id = ?""",
+                    (sess["user_id"], msg_id, group_id),
+                ).fetchone()
+                if not row:
+                    return self.send_json(404, {"error": "Grup mesajı bulunamadı."})
+                if not row["event_date"]:
+                    return self.send_json(400, {"error": "Bu mesajda takvime eklenecek bir tarih bulunamadı."})
+                title = row["event_title"] or row["content"][:120]
+                inserted = _sync_group_message_to_events(
+                    conn, row["id"], row["group_name"], title, row["event_date"], row["event_time"] or "", row["content"], [sess["user_id"]], datetime.now().isoformat()
+                )
+                conn.commit()
+                return self.send_json(201, {
+                    "message": "Etkinlik takviminize eklendi." if inserted else "Bu etkinlik zaten takviminizde kayıtlı.",
+                    "already_exists": inserted == 0,
+                })
+            finally:
+                conn.close()
+
+        if path == "/api/teacher-posts":
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Paylaşım oluşturmak için öğretmen girişi gerekli."})
+            content = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", str(data.get("content") or "")).strip()
+            category = str(data.get("category") or "Genel").strip()[:40] or "Genel"
+            link_url = str(data.get("link_url") or "").strip()[:300]
+            try:
+                image_data_url = _validate_image_data_url(data.get("image_data") or "", max_len=680_000)
+            except ValueError as err:
+                return self.send_json(400, {"error": str(err)})
+            if not content and not image_data_url:
+                return self.send_json(400, {"error": "Paylaşım metni veya fotoğraf ekleyin."})
+            if len(content) > 2000:
+                return self.send_json(400, {"error": "Paylaşım metni en fazla 2000 karakter olabilir."})
+            if link_url:
+                if not re.match(r"^https?://", link_url, re.I):
+                    if ":" in link_url.split("/", 1)[0]:
+                        return self.send_json(400, {"error": "Bağlantı adresi http:// veya https:// ile başlamalıdır."})
+                    link_url = f"https://{link_url}"
+                if not re.fullmatch(r"https?://[^\s]+\.[^\s]+", link_url, re.I):
+                    return self.send_json(400, {"error": "Geçerli bir web bağlantısı girin."})
+            image_mime = ""
+            image_path = ""
+            image_url = ""
+            if image_data_url:
+                try:
+                    image_mime, image_path, image_url = _upload_post_image_to_github(sess["user_id"], image_data_url)
+                except ValueError as err:
+                    return self.send_json(400, {"error": str(err)})
+                except RuntimeError as err:
+                    return self.send_json(503, {"error": str(err)})
+                except Exception:
+                    return self.send_json(502, {"error": "Görsel GitHub'a yüklenemedi. Lütfen tekrar deneyin."})
+            now_iso = datetime.now().isoformat()
+            conn = get_db()
+            try:
+                row = conn.execute(
+                    """INSERT INTO teacher_posts (teacher_id, category, content, image_data, image_url, image_path, image_mime, link_url, created_at)
+                       VALUES (?, ?, ?, '', ?, ?, ?, ?, ?) RETURNING id""",
+                    (sess["user_id"], category, content, image_url, image_path, image_mime, link_url, now_iso),
+                ).fetchone()
+                author = conn.execute(
+                    """SELECT name, specialty, institution,
+                              CASE WHEN length(COALESCE(profile_image, '')) <= 280000 THEN COALESCE(profile_image, '') ELSE '' END AS profile_image
+                       FROM users WHERE id = ?""",
+                    (sess["user_id"],),
+                ).fetchone()
+                conn.commit()
+                return self.send_json(201, {
+                    "message": "Paylaşımınız yayınlandı.",
+                    "post": {
+                        "id": row["id"],
+                        "teacher_id": sess["user_id"],
+                        "category": category,
+                        "content": content,
+                        "image_url": image_url,
+                        "link_url": link_url,
+                        "created_at": now_iso,
+                        "author_name": author["name"] if author else sess["name"],
+                        "author_specialty": author["specialty"] if author else "",
+                        "author_institution": author["institution"] if author else "",
+                        "author_image": author["profile_image"] if author else "",
+                        "likes_count": 0,
+                        "liked_by_me": False,
+                        "comments_count": 0,
+                        "comments": [],
+                        "can_delete": True,
+                    },
+                })
+            finally:
+                conn.close()
+
+        post_like_match = re.fullmatch(r"/api/teacher-posts/(\d+)/like", path)
+        if post_like_match:
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Beğenmek için öğretmen girişi gerekli."})
+            post_id = int(post_like_match.group(1))
+            conn = get_db()
+            try:
+                exists_post = conn.execute("SELECT 1 FROM teacher_posts WHERE id = ?", (post_id,)).fetchone()
+                if not exists_post:
+                    return self.send_json(404, {"error": "Paylaşım bulunamadı."})
+                deleted = conn.execute(
+                    "DELETE FROM teacher_post_likes WHERE post_id = ? AND teacher_id = ?",
+                    (post_id, sess["user_id"]),
+                ).rowcount
+                liked = False
+                if not deleted:
+                    conn.execute(
+                        "INSERT INTO teacher_post_likes (post_id, teacher_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                        (post_id, sess["user_id"], datetime.now().isoformat()),
+                    )
+                    liked = True
+                likes_count = conn.execute(
+                    "SELECT COUNT(*) AS cnt FROM teacher_post_likes WHERE post_id = ?",
+                    (post_id,),
+                ).fetchone()["cnt"]
+                conn.commit()
+                return self.send_json(200, {"liked": liked, "likes_count": likes_count})
+            finally:
+                conn.close()
+
+        post_comment_match = re.fullmatch(r"/api/teacher-posts/(\d+)/comments", path)
+        if post_comment_match:
+            if sess["role"] != "teacher":
+                return self.send_json(403, {"error": "Yorum yapmak için öğretmen girişi gerekli."})
+            post_id = int(post_comment_match.group(1))
+            content = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", str(data.get("content") or "")).strip()
+            if not content or len(content) > 800:
+                return self.send_json(400, {"error": "Yorum 1-800 karakter arasında olmalıdır."})
+            now_iso = datetime.now().isoformat()
+            conn = get_db()
+            try:
+                post_row = conn.execute("SELECT id, teacher_id FROM teacher_posts WHERE id = ?", (post_id,)).fetchone()
+                if not post_row:
+                    return self.send_json(404, {"error": "Paylaşım bulunamadı."})
+                comment_row = conn.execute(
+                    """INSERT INTO teacher_post_comments (post_id, teacher_id, content, created_at)
+                       VALUES (?, ?, ?, ?) RETURNING id""",
+                    (post_id, sess["user_id"], content, now_iso),
+                ).fetchone()
+                author = conn.execute(
+                    """SELECT name, specialty,
+                              CASE WHEN length(COALESCE(profile_image, '')) <= 280000 THEN COALESCE(profile_image, '') ELSE '' END AS profile_image
+                       FROM users WHERE id = ?""",
+                    (sess["user_id"],),
+                ).fetchone()
+                comments_count = conn.execute(
+                    "SELECT COUNT(*) AS cnt FROM teacher_post_comments WHERE post_id = ?",
+                    (post_id,),
+                ).fetchone()["cnt"]
+                conn.commit()
+                return self.send_json(201, {
+                    "message": "Yorum eklendi.",
+                    "comments_count": comments_count,
+                    "comment": {
+                        "id": comment_row["id"],
+                        "post_id": post_id,
+                        "teacher_id": sess["user_id"],
+                        "content": content,
+                        "created_at": now_iso,
+                        "author_name": author["name"] if author else sess["name"],
+                        "author_specialty": author["specialty"] if author else "",
+                        "author_image": author["profile_image"] if author else "",
+                        "can_delete": True,
+                    },
+                })
+            finally:
+                conn.close()
 
         if path == "/api/teacher-messages":
             if sess["role"] != "teacher":
@@ -2856,6 +4101,39 @@ class AppHandler(BaseHTTPRequestHandler):
             log_audit(sess["user_id"], sess["email"], f"ADMIN_{action.upper()}", f"Hedef Kullanıcı ID: {target_id}", ip)
             return self.send_json(200, {"message": "İşlem başarıyla uygulandı."})
 
+        if path == "/api/admin/github-test":
+            if sess["role"] != "admin":
+                return self.send_json(403, {"error": "Yönetici yetkisi gerekli."})
+            gh_token, gh_repo, gh_branch = _github_storage_config()
+            if not gh_token:
+                return self.send_json(400, {
+                    "error": "GITHUB_TOKEN tanımlı değil. Vercel Environment Variables bölümüne Contents (Read & write) yetkili bir token ekleyin."
+                })
+            try:
+                meta = json.loads(_github_api_request("GET", f"https://api.github.com/repos/{gh_repo}", gh_token).decode("utf-8"))
+                can_push = bool((meta.get("permissions") or {}).get("push"))
+                if not can_push:
+                    return self.send_json(403, {
+                        "error": f"{gh_repo} deposu okunabildi ancak yazma yetkisi yok. Token'a Contents: Read and write izni verin."
+                    })
+                _ensure_github_branch(gh_repo, gh_branch, gh_token)
+                return self.send_json(200, {
+                    "ok": True,
+                    "repo": gh_repo,
+                    "branch": gh_branch,
+                    "private": bool(meta.get("private")),
+                    "message": f"GitHub bağlantısı doğrulandı ({gh_repo} · dal: {gh_branch}). Grup görsel ve dosya yüklemeleri aktif.",
+                })
+            except HTTPError as err:
+                err_msg = ""
+                try:
+                    err_msg = json.loads(err.read().decode("utf-8")).get("message") or ""
+                except Exception:
+                    pass
+                return self.send_json(502, {"error": f"GitHub API hatası (HTTP {err.code}){f': {err_msg}' if err_msg else ''}"})
+            except Exception as err:
+                return self.send_json(502, {"error": str(err) or "GitHub bağlantısı test edilemedi."})
+
         if path == "/api/admin/backup":
             if sess["role"] != "admin":
                 return self.send_json(403, {"error": "Yönetici yetkisi gerekli."})
@@ -2917,6 +4195,87 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.commit()
             conn.close()
             return self.send_json(200, {"message": "Ajandanız kaydedildi.", "revision": row["revision"]})
+
+        group_pref_match = re.fullmatch(r"/api/teacher-groups/(\d+)/preferences", path)
+        if group_pref_match:
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            group_id = int(group_pref_match.group(1))
+            auto_sync = bool(data.get("auto_sync_events", True))
+            updated = conn.execute(
+                "UPDATE teacher_group_members SET auto_sync_events = ? WHERE group_id = ? AND teacher_id = ?",
+                (auto_sync, group_id, sess["user_id"]),
+            ).rowcount
+            if not updated:
+                conn.close()
+                return self.send_json(404, {"error": "Grup üyeliği bulunamadı."})
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {
+                "auto_sync_events": auto_sync,
+                "message": "Grup etkinlikleri takviminize otomatik eklenecek." if auto_sync else "Otomatik takvim eşitleme kapatıldı.",
+            })
+
+        group_update_match = re.fullmatch(r"/api/teacher-groups/(\d+)", path)
+        if group_update_match:
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            group_id = int(group_update_match.group(1))
+            membership = _get_group_membership(conn, group_id, sess["user_id"])
+            if not membership or not membership["is_admin"]:
+                conn.close()
+                return self.send_json(403, {"error": "Grup bilgilerini veya resmini yalnızca grup yöneticileri güncelleyebilir."})
+            new_name = str(data.get("name") if "name" in data else membership["name"]).strip()
+            new_desc = str(data.get("description") if "description" in data else membership["description"]).strip()
+            if not new_name or len(new_name) > 80 or len(new_desc) > 300:
+                conn.close()
+                return self.send_json(400, {"error": "Grup adı 1–80, açıklama en fazla 300 karakter olmalıdır."})
+            new_image = membership["group_image"]
+            if "group_image" in data:
+                try:
+                    new_image = _validate_image_data_url(data.get("group_image") or "")
+                except ValueError as exc:
+                    conn.close()
+                    return self.send_json(400, {"error": str(exc)})
+            conn.execute(
+                "UPDATE teacher_groups SET name = ?, description = ?, group_image = ? WHERE id = ?",
+                (new_name, new_desc, new_image, group_id),
+            )
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Grup bilgileri güncellendi.", "group_image": new_image})
+
+        group_role_match = re.fullmatch(r"/api/teacher-groups/(\d+)/members/(\d+)", path)
+        if group_role_match:
+            if sess["role"] != "teacher":
+                conn.close()
+                return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
+            group_id, target_id = map(int, group_role_match.groups())
+            new_role = str(data.get("role") or "").strip()
+            if new_role not in ("admin", "member"):
+                conn.close()
+                return self.send_json(400, {"error": "Geçersiz grup rolü."})
+            membership = _get_group_membership(conn, group_id, sess["user_id"])
+            if not membership or not membership["is_admin"]:
+                conn.close()
+                return self.send_json(403, {"error": "Üye yetkilerini yalnızca grup yöneticileri değiştirebilir."})
+            if target_id == membership["owner_id"] and new_role != "admin":
+                conn.close()
+                return self.send_json(400, {"error": "Grup kurucusunun yöneticiliği alınamaz."})
+            updated = conn.execute(
+                "UPDATE teacher_group_members SET role = ? WHERE group_id = ? AND teacher_id = ?",
+                (new_role, group_id, target_id),
+            ).rowcount
+            if not updated:
+                conn.close()
+                return self.send_json(404, {"error": "Üye bu grupta bulunamadı."})
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {
+                "message": "Üye grup yöneticisi yapıldı." if new_role == "admin" else "Üyenin grup yöneticiliği kaldırıldı.",
+            })
 
         ai_content_match = re.fullmatch(r"/api/my-ai-contents/(\d+)", path)
         if ai_content_match:
@@ -3194,21 +4553,30 @@ class AppHandler(BaseHTTPRequestHandler):
             specialty = (data.get("specialty") or "").strip()
             phone = (data.get("phone") or "").strip()
             institution = (data.get("institution") or "").strip()
+            bio = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", str(data.get("bio") or "")).strip()
+            profile_links_raw = data.get("profile_links")
             profile_image = data.get("profile_image") or ""
             new_password = data.get("new_password") or ""
             current_password = data.get("current_password") or ""
             if not name or len(name) > 120:
                 conn.close()
                 return self.send_json(400, {"error": "Ad soyad 1-120 karakter olmalıdır."})
-            if not username or len(username) > 64 or any(ord(char) < 32 or ord(char) == 127 for char in username):
+            if not username or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", username):
                 conn.close()
-                return self.send_json(400, {"error": "Kullanıcı adı 1-64 karakter olmalıdır."})
+                return self.send_json(400, {"error": "Kullanıcı adı 1-64 karakter olmalı; boşluk, Türkçe karakter veya @ işareti içermemelidir."})
             if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
                 conn.close()
                 return self.send_json(400, {"error": "Geçerli bir e-posta adresi girin."})
             if len(specialty) > 120 or len(phone) > 40 or len(institution) > 160:
                 conn.close()
                 return self.send_json(400, {"error": "Branş, telefon veya kurum bilgisi çok uzun."})
+            if len(bio) > 400:
+                conn.close()
+                return self.send_json(400, {"error": "Biyografi en fazla 400 karakter olmalıdır."})
+            cleaned_links, links_err = _clean_profile_links_input(profile_links_raw)
+            if links_err:
+                conn.close()
+                return self.send_json(400, {"error": links_err})
             if profile_image:
                 image_match = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)", profile_image)
                 if not image_match or len(profile_image) > 1_500_000:
@@ -3237,8 +4605,19 @@ class AppHandler(BaseHTTPRequestHandler):
             try:
                 conn.execute(
                     """UPDATE users SET name = ?, username = ?, email = ?, specialty = ?, phone = ?,
-                       institution = ?, profile_image = ? WHERE id = ?""",
-                    (name, username, email, specialty, phone, institution, profile_image, sess["user_id"]),
+                       institution = ?, profile_image = ?, bio = ?, profile_links = ? WHERE id = ?""",
+                    (
+                        name,
+                        username,
+                        email,
+                        specialty,
+                        phone,
+                        institution,
+                        profile_image,
+                        bio,
+                        json.dumps(cleaned_links, ensure_ascii=False),
+                        sess["user_id"],
+                    ),
                 )
                 if new_password:
                     conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new_password), sess["user_id"]))
@@ -3375,6 +4754,42 @@ class AppHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         conn = get_db()
 
+        teacher_post_comment_del = re.fullmatch(r"/api/teacher-posts/(\d+)/comments/(\d+)", path)
+        if teacher_post_comment_del:
+            post_id, comment_id = map(int, teacher_post_comment_del.groups())
+            comment = conn.execute(
+                """SELECT c.id, c.teacher_id, p.teacher_id AS post_owner_id
+                   FROM teacher_post_comments c
+                   JOIN teacher_posts p ON p.id = c.post_id
+                   WHERE c.id = ? AND c.post_id = ?""",
+                (comment_id, post_id),
+            ).fetchone()
+            if not comment:
+                conn.close()
+                return self.send_json(404, {"error": "Yorum bulunamadı."})
+            if comment["teacher_id"] != sess["user_id"] and comment["post_owner_id"] != sess["user_id"] and sess["role"] not in ("moderator", "admin"):
+                conn.close()
+                return self.send_json(403, {"error": "Bu yorumu silme yetkiniz yok."})
+            conn.execute("DELETE FROM teacher_post_comments WHERE id = ?", (comment_id,))
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Yorum silindi."})
+
+        teacher_post_del = re.fullmatch(r"/api/teacher-posts/(\d+)", path)
+        if teacher_post_del:
+            post_id = int(teacher_post_del.group(1))
+            post = conn.execute("SELECT id, teacher_id FROM teacher_posts WHERE id = ?", (post_id,)).fetchone()
+            if not post:
+                conn.close()
+                return self.send_json(404, {"error": "Paylaşım bulunamadı."})
+            if post["teacher_id"] != sess["user_id"] and sess["role"] not in ("moderator", "admin"):
+                conn.close()
+                return self.send_json(403, {"error": "Bu paylaşımı silme yetkiniz yok."})
+            conn.execute("DELETE FROM teacher_posts WHERE id = ?", (post_id,))
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"message": "Paylaşım silindi."})
+
         profile_record_match = re.fullmatch(r"/api/profile-records/(\d+)", path)
         if profile_record_match:
             if sess["role"] != "teacher":
@@ -3413,20 +4828,52 @@ class AppHandler(BaseHTTPRequestHandler):
                 conn.close()
                 return self.send_json(403, {"error": "Öğretmen yetkisi gerekli."})
             group_id, teacher_id = map(int, group_member_remove_match.groups())
-            group = conn.execute("SELECT owner_id FROM teacher_groups WHERE id = ?", (group_id,)).fetchone()
-            if not group:
+            caller = _get_group_membership(conn, group_id, sess["user_id"])
+            if not caller:
                 conn.close()
-                return self.send_json(404, {"error": "Grup bulunamadı."})
-            if sess["user_id"] != group["owner_id"] and sess["user_id"] != teacher_id:
+                return self.send_json(404, {"error": "Grup bulunamadı veya üye değilsiniz."})
+
+            if sess["user_id"] == teacher_id:
+                conn.execute("DELETE FROM teacher_group_members WHERE group_id = ? AND teacher_id = ?", (group_id, teacher_id))
+                conn.execute("DELETE FROM teacher_group_reads WHERE group_id = ? AND teacher_id = ?", (group_id, teacher_id))
+                msg = "Gruptan ayrıldınız."
+                if teacher_id == caller["owner_id"]:
+                    successor = conn.execute(
+                        """SELECT teacher_id FROM teacher_group_members
+                           WHERE group_id = ?
+                           ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, added_at ASC
+                           LIMIT 1""",
+                        (group_id,),
+                    ).fetchone()
+                    if successor:
+                        conn.execute("UPDATE teacher_groups SET owner_id = ? WHERE id = ?", (successor["teacher_id"], group_id))
+                        conn.execute("UPDATE teacher_group_members SET role = 'admin' WHERE group_id = ? AND teacher_id = ?", (group_id, successor["teacher_id"]))
+                        msg = "Gruptan çıktınız; yöneticilik başka bir üyeye devredildi."
+                    else:
+                        conn.execute("DELETE FROM teacher_groups WHERE id = ?", (group_id,))
+                        msg = "Son üye olduğunuz için grup kapatıldı."
+                conn.commit()
+                conn.close()
+                return self.send_json(200, {"message": msg, "left": True})
+
+            if not caller["is_admin"]:
                 conn.close()
                 return self.send_json(403, {"error": "Bu grup üyesini çıkarma yetkiniz yok."})
-            if teacher_id == group["owner_id"]:
+            if teacher_id == caller["owner_id"]:
                 conn.close()
-                return self.send_json(400, {"error": "Grup sahibi gruptan ayrılamaz; grubu silebilir."})
+                return self.send_json(400, {"error": "Grup kurucusu gruptan çıkarılamaz."})
+            target_row = conn.execute("SELECT role FROM teacher_group_members WHERE group_id = ? AND teacher_id = ?", (group_id, teacher_id)).fetchone()
+            if not target_row:
+                conn.close()
+                return self.send_json(404, {"error": "Üye grupta bulunamadı."})
+            if not caller["is_owner"] and target_row["role"] == "admin":
+                conn.close()
+                return self.send_json(403, {"error": "Başka bir yöneticiyi yalnızca grup kurucusu çıkarabilir."})
             conn.execute("DELETE FROM teacher_group_members WHERE group_id = ? AND teacher_id = ?", (group_id, teacher_id))
+            conn.execute("DELETE FROM teacher_group_reads WHERE group_id = ? AND teacher_id = ?", (group_id, teacher_id))
             conn.commit()
             conn.close()
-            return self.send_json(200, {"message": "Üye gruptan çıkarıldı." if sess["user_id"] == group["owner_id"] else "Gruptan ayrıldınız."})
+            return self.send_json(200, {"message": "Üye gruptan çıkarıldı."})
 
         group_delete_match = re.fullmatch(r"/api/teacher-groups/(\d+)", path)
         if group_delete_match:

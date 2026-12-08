@@ -1,4 +1,4 @@
-const CACHE = "ogretmen-ajandasi-v16";
+const CACHE = "ogretmen-ajandasi-v46";
 const PRECACHE = [
   "/",
   "/styles.css",
@@ -7,6 +7,11 @@ const PRECACHE = [
   "/logo.svg",
   "/icons.svg",
   "/manifest.webmanifest",
+  "/brand/mebajanda-logo-horizontal-color.svg",
+  "/brand/mebajanda-favicon.svg",
+  "/brand/mebajanda-symbol-color.svg",
+  "/brand/mebajanda-symbol-white.svg",
+  "/brand/mebajanda-logo-horizontal-color.svg",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",
@@ -31,7 +36,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
 
-  if (request.mode === "navigate" || url.pathname.endsWith(".js") || url.pathname.endsWith(".css")) {
+  if (request.mode === "navigate" || url.pathname.endsWith(".js") || url.pathname.endsWith(".css") || url.pathname === "/icons.svg") {
     event.respondWith(networkFirst(request));
     return;
   }
@@ -42,7 +47,7 @@ self.addEventListener("fetch", (event) => {
 async function networkFirst(request) {
   const cache = await caches.open(CACHE);
   try {
-    const response = await fetch(request);
+    const response = await fetch(request, { cache: "no-store" });
     if (response.ok) await cache.put(request.mode === "navigate" ? "/" : request, response.clone());
     return response;
   } catch (error) {
