@@ -370,15 +370,21 @@ async function checkAuth() {
     document.getElementById("site-search-form").classList.toggle("hidden", me.role !== "teacher");
     document.getElementById("auth-view").classList.add("hidden");
 
-    if (me.role === "admin" || me.role === "moderator") {
+    const isMod = me.role === "moderator";
+    document.getElementById("switch-to-moderator-panel-btn")?.classList.toggle("hidden", !isMod);
+    document.getElementById("switch-to-teacher-panel-btn")?.classList.toggle("hidden", !isMod);
+
+    if (me.role === "admin" || (isMod && state.isModeratorPortal)) {
       document.getElementById("admin-view").classList.remove("hidden");
-      document.getElementById("admin-view").classList.toggle("moderator-mode", me.role === "moderator");
-      document.getElementById("admin-view-heading").textContent = me.role === "moderator" ? "Moderatör Paneli" : "Yönetici Paneli";
+      document.getElementById("teacher-view").classList.add("hidden");
+      document.getElementById("admin-view").classList.toggle("moderator-mode", isMod);
+      document.getElementById("admin-view-heading").textContent = isMod ? "Moderatör Paneli" : "Yönetici Paneli";
       document.getElementById("moderator-suggestions-panel").classList.remove("hidden");
       loadAdminOverview();
       loadModeratorSuggestions();
       if (!state.moderatorSuggestionPoll) state.moderatorSuggestionPoll = setInterval(loadModeratorSuggestions, 60000);
     } else {
+      document.getElementById("admin-view").classList.add("hidden");
       document.getElementById("teacher-view").classList.remove("hidden");
       const accountReviewBanner = document.getElementById("account-review-banner");
       accountReviewBanner.textContent = "Hesabınız yönetici onayı bekliyor. Onay sürecinde siteyi ve öğretmen özelliklerini kullanabilirsiniz.";
@@ -2872,6 +2878,21 @@ document.getElementById("nav-user-name")?.addEventListener("click", () => {
   if (state.user.role === "teacher") {
     document.querySelector('.tab-btn[data-tab="tab-home"]')?.click();
   }
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+
+// Moderator panel switchers
+document.getElementById("switch-to-moderator-panel-btn")?.addEventListener("click", () => {
+  if (!state.user || state.user.role !== "moderator") return;
+  state.isModeratorPortal = true;
+  checkAuth();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+
+document.getElementById("switch-to-teacher-panel-btn")?.addEventListener("click", () => {
+  if (!state.user || state.user.role !== "moderator") return;
+  state.isModeratorPortal = false;
+  checkAuth();
   window.scrollTo({ top: 0, behavior: "smooth" });
 });
 
