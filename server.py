@@ -1545,18 +1545,18 @@ class AppHandler(BaseHTTPRequestHandler):
                     if not isinstance(item, dict) or item.get("done") or item.get("archived") or item.get("historical"):
                         continue
                     due_date = str(item.get("end") or item.get("date") or "")[:10]
-                    if due_date not in (today_str, tomorrow_str):
+                    if not due_date:
                         continue
                     entry = by_user.setdefault(r["email"], {"name": r["name"] or "Öğretmen", "items": []})
                     title = item.get("name") or "Ajanda görevi"
-                    entry["items"].append(f"• [{due_date} Ajanda son tarihi] {title}")
+                    entry["items"].append(f"• {title} — Son tarih: {due_date}")
 
             sent = 0
             failed = 0
             for email_addr, info in by_user.items():
                 body = (
                     f"Merhaba {info['name']},\n\n"
-                    f"Öğretmen Ajandası takviminizde bugün ({today_str}) ve yarın ({tomorrow_str}) için kayıtlı etkinlik/notlar:\n\n"
+                    f"Öğretmen Ajandası takviminizdeki kayıtlar ve son tarihleri:\n\n"
                     + "\n".join(info["items"])
                     + "\n\nİyi çalışmalar dileriz.\nhttps://www.mebajanda.com/"
                 )
