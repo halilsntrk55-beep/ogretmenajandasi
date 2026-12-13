@@ -2168,8 +2168,16 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"error": "Kendinize mesaj gönderemezsiniz."})
             conn = get_db()
             teacher = conn.execute(
-                "SELECT id, name, username, specialty, CASE WHEN length(profile_image) <= 280000 THEN profile_image ELSE '' END AS profile_image FROM users WHERE id = ? AND role = 'teacher' AND status = 'approved'",
-                (teacher_id,),
+                """SELECT id, name, username, specialty, role, status,
+                          CASE WHEN length(profile_image) <= 280000 THEN profile_image ELSE '' END AS profile_image
+                   FROM users
+                   WHERE id = ?
+                     AND ((role = 'teacher' AND status = 'approved') OR EXISTS (
+                       SELECT 1 FROM direct_messages m
+                       WHERE (m.sender_id = users.id AND m.recipient_id = ?)
+                          OR (m.recipient_id = users.id AND m.sender_id = ?)
+                     ))""",
+                (teacher_id, sess["user_id"], sess["user_id"]),
             ).fetchone()
             if not teacher:
                 conn.close()

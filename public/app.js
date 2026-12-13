@@ -995,7 +995,7 @@ async function loadTeacherConversations(refreshOpenThread = true) {
     const directUnread = Number(directData.unread_count || 0);
     const groupUnread = Number(groupData.total_unread || 0);
     const count = directUnread + groupUnread;
-    if (state.messageUnreadCount !== null && count > state.messageUnreadCount) showAlert("Yeni mesajınız var.", "success");
+    const hasNewUnread = state.messageUnreadCount === null ? count > 0 : count > state.messageUnreadCount;
     state.messageUnreadCount = count;
     const badge = document.getElementById("teacher-message-badge");
     badge.textContent = String(count);
@@ -1016,8 +1016,9 @@ async function loadTeacherConversations(refreshOpenThread = true) {
       homeMsgBadge.classList.toggle("hidden", count === 0);
     }
     const messageNotification = document.getElementById("message-notification");
-    document.getElementById("message-notification-text").textContent = count === 1 ? "Mesajınız var. 1 okunmamış mesajınız bulunuyor." : count ? `Mesajınız var. ${count} okunmamış mesajınız bulunuyor.` : "";
-    messageNotification.classList.toggle("hidden", count === 0);
+    document.getElementById("message-notification-text").textContent = count === 1 ? "1 okunmamış mesajınız bulunuyor." : `${count} okunmamış mesajınız bulunuyor.`;
+    if (!count && messageNotification.open) messageNotification.close();
+    if (hasNewUnread && count && !messageNotification.open) messageNotification.showModal();
     state.waDirectConversations = directData.conversations || [];
     state.waGroups = groupData.groups || [];
     state.waGroupsFetched = true;
@@ -1034,6 +1035,8 @@ async function loadTeacherConversations(refreshOpenThread = true) {
 }
 
 window.openTeacherMessages = () => {
+  const notification = document.getElementById("message-notification");
+  if (notification?.open) notification.close();
   document.querySelector('.tab-btn[data-tab="tab-messages"]')?.click();
   document.getElementById("teacher-conversations-list")?.scrollIntoView({ behavior: "smooth", block: "center" });
 };
@@ -1067,8 +1070,12 @@ window.loadTeacherConversation = async (teacherId, refreshList = true, silent = 
     document.getElementById("wa-event-toggle-btn")?.classList.add("hidden");
     document.getElementById("wa-event-composer")?.classList.add("hidden");
     document.getElementById("wa-date-hint")?.classList.add("hidden");
-    form.classList.remove("hidden");
+    const canMessage = data.teacher.role === "teacher" && data.teacher.status === "approved";
+    form.classList.toggle("hidden", !canMessage);
     renderWaChatMessages(thread, data.messages || [], { isGroup: false, forceScroll: switched });
+    if (!canMessage) {
+      thread.insertAdjacentHTML("beforeend", "<p class='text-secondary'>Bu öğretmen hesabı şu anda aktif değil. Eski mesajları görüntüleyebilirsiniz.</p>");
+    }
     renderWaChatList();
     if (refreshList) await loadTeacherConversations(false);
   } catch (error) {
