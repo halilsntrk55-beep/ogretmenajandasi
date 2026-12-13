@@ -1517,6 +1517,12 @@ class AppHandler(BaseHTTPRequestHandler):
                        ORDER BY n.note_date""",
                     (today_str, tomorrow_str),
                 ).fetchall()
+                agenda_rows = conn.execute(
+                    """SELECT u.email, u.name, a.events_json
+                       FROM teacher_agendas a
+                       JOIN users u ON u.id = a.teacher_id
+                       WHERE u.email LIKE '%@%'"""
+                ).fetchall()
             finally:
                 conn.close()
 
@@ -1530,6 +1536,20 @@ class AppHandler(BaseHTTPRequestHandler):
                 entry = by_user.setdefault(r["email"], {"name": r["name"] or "Öğretmen", "items": []})
                 content = f" — {r['content']}" if r["content"] else ""
                 entry["items"].append(f"• [{r['note_date']} Not] {r['title']}{content}")
+            for r in agenda_rows:
+                try:
+                    agenda_events = json.loads(r["events_json"] or "[]")
+                except (TypeError, json.JSONDecodeError):
+                    continue
+                for item in agenda_events if isinstance(agenda_events, list) else []:
+                    if not isinstance(item, dict) or item.get("done") or item.get("archived") or item.get("historical"):
+                        continue
+                    due_date = str(item.get("end") or item.get("date") or "")[:10]
+                    if due_date not in (today_str, tomorrow_str):
+                        continue
+                    entry = by_user.setdefault(r["email"], {"name": r["name"] or "Öğretmen", "items": []})
+                    title = item.get("name") or "Ajanda görevi"
+                    entry["items"].append(f"• [{due_date} Ajanda son tarihi] {title}")
 
             sent = 0
             failed = 0
