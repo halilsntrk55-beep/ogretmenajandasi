@@ -343,6 +343,11 @@
 
         <div class="col-8 card-white">
           <div class="section-heading-row"><h2>Sınıflar ve Öğrenciler</h2><button class="btn btn-secondary btn-sm" type="button" onclick="printTeacherPanel('tab-classes')">PDF / Yazdır</button></div>
+          <div class="form-group student-finder">
+            <label class="form-label" for="student-finder-input">Öğrenci Bul</label>
+            <input class="form-control" id="student-finder-input" type="search" autocomplete="off" placeholder="Öğrenci adını yazın..." aria-controls="student-finder-results">
+            <div id="student-finder-results" class="student-finder-results" aria-live="polite"></div>
+          </div>
           <div id="classes-list"></div>
         <section id="class-detail-panel" class="class-detail-panel hidden" aria-live="polite"></section>
         </div>

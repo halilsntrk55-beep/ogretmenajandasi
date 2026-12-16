@@ -3039,6 +3039,35 @@ window.addEventListener("afterprint", () => {
 });
 
 // Classes & Students
+function normalizeStudentSearch(value) {
+  return String(value || "").toLocaleLowerCase("tr-TR").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+function renderStudentFinder() {
+  const input = document.getElementById("student-finder-input");
+  const results = document.getElementById("student-finder-results");
+  if (!input || !results) return;
+  const query = normalizeStudentSearch(input.value.trim());
+  if (!query) { results.innerHTML = ""; return; }
+  const matches = state.students.filter((student) => normalizeStudentSearch(student.name).includes(query));
+  results.innerHTML = matches.length
+    ? `<div class="student-finder-list">${matches.slice(0, 20).map((student) => {
+      const classInfo = state.classes.find((item) => Number(item.id) === Number(student.class_id));
+      return `<button class="student-finder-result" type="button" data-student-class="${student.class_id}"><strong>${escapeHtml(student.name)}</strong><span>${escapeHtml(classInfo?.name || "Sınıf bulunamadı")}${classInfo?.grade ? ` · ${escapeHtml(classInfo.grade)}` : ""}</span></button>`;
+    }).join("")}</div>${matches.length > 20 ? `<small class="text-secondary">İlk 20 sonuç gösteriliyor (${matches.length} eşleşme).</small>` : ""}`
+    : '<p class="text-secondary student-finder-empty">Bu adla eşleşen öğrenci bulunamadı.</p>';
+}
+
+document.getElementById("student-finder-input")?.addEventListener("input", renderStudentFinder);
+document.getElementById("student-finder-results")?.addEventListener("click", async (event) => {
+  const result = event.target.closest("[data-student-class]");
+  if (!result) return;
+  const classId = Number(result.dataset.studentClass);
+  state.selectedClassDetailId = classId;
+  await loadClasses();
+  document.getElementById("class-detail-panel")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+
 async function ensureClassesLoaded() {
   if (state.classesLoaded) return;
   if (!state.classesLoadingPromise) {
@@ -3054,6 +3083,7 @@ async function loadClasses() {
   state.classes = data.classes;
   state.students = data.students;
   state.classesLoaded = true;
+  renderStudentFinder();
   renderClassesOverview();
   if (state.parentMeetings) renderParentMeetings();
 

@@ -1293,6 +1293,14 @@ main {
 .schedule-sync-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .schedule-sync-dialog #schedule-class-sync-status { margin: 10px 0 0; }
 .class-list-card { margin: 10px 0; padding: 14px 16px; cursor: pointer; transition: border-color .16s ease, box-shadow .16s ease; }
+.student-finder { margin: 14px 0 16px; }
+.student-finder-results:empty { display: none; }
+.student-finder-results { margin-top: 8px; }
+.student-finder-list { display: grid; gap: 6px; max-height: 280px; overflow-y: auto; }
+.student-finder-result { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 12px; border: 1px solid var(--color-border, #e5e7eb); border-radius: 10px; background: #fff; color: var(--color-text); text-align: left; cursor: pointer; }
+.student-finder-result:hover, .student-finder-result:focus-visible { border-color: var(--color-primary); background: #f7fbfa; }
+.student-finder-result span { color: var(--color-text-secondary, #64748b); font-size: 13px; }
+.student-finder-empty { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: #f8fafc; }
 .class-list-card:hover { border-color: var(--color-primary); box-shadow: 0 3px 12px rgb(15 23 42 / 8%); }
 .class-card-actions, .class-detail-panel { cursor: default; }
 .class-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
