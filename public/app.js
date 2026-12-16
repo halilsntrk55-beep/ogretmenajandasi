@@ -3053,19 +3053,22 @@ function renderStudentFinder() {
   results.innerHTML = matches.length
     ? `<div class="student-finder-list">${matches.slice(0, 20).map((student) => {
       const classInfo = state.classes.find((item) => Number(item.id) === Number(student.class_id));
-      return `<button class="student-finder-result" type="button" data-student-class="${student.class_id}"><strong>${escapeHtml(student.name)}</strong><span>${escapeHtml(classInfo?.name || "Sınıf bulunamadı")}${classInfo?.grade ? ` · ${escapeHtml(classInfo.grade)}` : ""}</span></button>`;
+      return `<button class="student-finder-result" type="button" data-student-id="${student.id}" data-student-class="${student.class_id}"><strong>${escapeHtml(student.name)}</strong><span>${escapeHtml(classInfo?.name || "Sınıf bulunamadı")}${classInfo?.grade ? ` · ${escapeHtml(classInfo.grade)}` : ""}</span></button>`;
     }).join("")}</div>${matches.length > 20 ? `<small class="text-secondary">İlk 20 sonuç gösteriliyor (${matches.length} eşleşme).</small>` : ""}`
     : '<p class="text-secondary student-finder-empty">Bu adla eşleşen öğrenci bulunamadı.</p>';
 }
 
 document.getElementById("student-finder-input")?.addEventListener("input", renderStudentFinder);
-document.getElementById("student-finder-results")?.addEventListener("click", async (event) => {
+document.getElementById("student-finder-results")?.addEventListener("click", (event) => {
   const result = event.target.closest("[data-student-class]");
   if (!result) return;
-  const classId = Number(result.dataset.studentClass);
-  state.selectedClassDetailId = classId;
-  await loadClasses();
-  document.getElementById("class-detail-panel")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  const studentId = Number(result.dataset.studentId);
+  const classId = String(result.dataset.studentClass);
+  const select = document.getElementById("student-management-class");
+  select.value = classId;
+  state.selectedManagementClassId = classId;
+  renderStudentManagement();
+  document.querySelector(`[data-managed-student-row="${studentId}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
 });
 
 async function ensureClassesLoaded() {
@@ -3154,7 +3157,7 @@ function renderStudentManagement() {
   if (!select || !body) return;
   const classId = Number(select.value || state.selectedManagementClassId);
   const students = state.students.filter((student) => Number(student.class_id) === classId);
-  body.innerHTML = students.length ? students.map((student) => `<tr><td><strong>${escapeHtml(student.name)}</strong><small>${student.student_number ? `Okul no: ${escapeHtml(student.student_number)}` : ""}</small></td><td><select class="form-control student-target-class" data-target-for="${student.id}" aria-label="${escapeHtml(student.name)} için hedef sınıf"><option value="">Sınıf seç...</option>${state.classes.filter((item) => Number(item.id) !== Number(student.class_id)).map((item) => `<option value="${item.id}">${escapeHtml(item.name)}</option>`).join("")}</select></td><td><div class="student-management-actions"><button class="btn btn-secondary btn-sm" type="button" data-student-move="${student.id}">Taşı</button><button class="btn btn-danger btn-sm" type="button" data-student-delete="${student.id}">Sınıftan sil</button></div></td></tr>`).join("") : '<tr><td colspan="3" class="text-secondary">Bu sınıfta öğrenci bulunmuyor.</td></tr>';
+  body.innerHTML = students.length ? students.map((student) => `<tr data-managed-student-row="${student.id}"><td><strong>${escapeHtml(student.name)}</strong><small>${student.student_number ? `Okul no: ${escapeHtml(student.student_number)}` : ""}</small></td><td><select class="form-control student-target-class" data-target-for="${student.id}" aria-label="${escapeHtml(student.name)} için hedef sınıf"><option value="">Sınıf seç...</option>${state.classes.filter((item) => Number(item.id) !== Number(student.class_id)).map((item) => `<option value="${item.id}">${escapeHtml(item.name)}</option>`).join("")}</select></td><td><div class="student-management-actions"><button class="btn btn-secondary btn-sm" type="button" data-student-move="${student.id}">Taşı</button><button class="btn btn-danger btn-sm" type="button" data-student-delete="${student.id}">Sınıftan sil</button></div></td></tr>`).join("") : '<tr><td colspan="3" class="text-secondary">Bu sınıfta öğrenci bulunmuyor.</td></tr>';
   document.getElementById("student-management-count").textContent = `${students.length} aktif öğrenci. Taşıma işlemi öğrencinin önceki yoklama kayıtlarını korur.`;
 }
 
