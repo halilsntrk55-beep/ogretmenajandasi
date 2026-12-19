@@ -3809,6 +3809,55 @@ class AppHandler(BaseHTTPRequestHandler):
             log_audit(sess["user_id"], sess["email"], "STUDENT_CREATE", f"Öğrenci: {name} (Sınıf ID: {class_id})", ip)
             return self.send_json(201, {"message": "Öğrenci eklendi."})
 
+        if path == "/api/students/bulk":
+            try:
+                class_id = int(data.get("class_id"))
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "Seçilen sınıf geçersiz."})
+            items = data.get("students")
+            if not isinstance(items, list) or not items:
+                return self.send_json(400, {"error": "Eklenecek öğrenci bulunamadı."})
+            if len(items) > 1000:
+                return self.send_json(400, {"error": "Tek seferde en fazla 1.000 öğrenci ekleyebilirsiniz."})
+            clean = []
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                sname = re.sub(r"\s+", " ", str(item.get("name") or "").strip())
+                snum = str(item.get("student_number") or "").strip()
+                if not sname:
+                    continue
+                if len(sname) > 120 or len(snum) > 30:
+                    return self.send_json(400, {"error": f"'{sname[:40]}' için ad en fazla 120, numara en fazla 30 karakter olabilir."})
+                clean.append((sname, snum))
+            if not clean:
+                return self.send_json(400, {"error": "Eklenecek öğrenci bulunamadı."})
+            conn = get_db()
+            if not conn.execute("SELECT id FROM classes WHERE id = ? AND teacher_id = ?", (class_id, sess["user_id"])).fetchone():
+                conn.close()
+                return self.send_json(400, {"error": "Seçilen sınıf bulunamadı."})
+            existing = set()
+            for r in conn.execute("SELECT name, student_number FROM students WHERE class_id = ? AND teacher_id = ?", (class_id, sess["user_id"])).fetchall():
+                existing.add((re.sub(r"\s+", " ", str(r["name"] or "").strip()).casefold(), str(r["student_number"] or "").strip()))
+            added = 0
+            skipped = 0
+            now_iso = datetime.now().isoformat()
+            for sname, snum in clean:
+                key = (sname.casefold(), snum)
+                if key in existing:
+                    skipped += 1
+                    continue
+                existing.add(key)
+                conn.execute(
+                    "INSERT INTO students (teacher_id, class_id, name, student_number, notes, created_at) VALUES (?, ?, ?, ?, '', ?)",
+                    (sess["user_id"], class_id, sname, snum, now_iso),
+                )
+                added += 1
+            conn.commit()
+            conn.close()
+            log_audit(sess["user_id"], sess["email"], "STUDENT_BULK_CREATE", f"{added} öğrenci (Sınıf ID: {class_id})", ip)
+            return self.send_json(201, {"message": f"{added} öğrenci eklendi." + (f" {skipped} tekrar eden kayıt atlandı." if skipped else ""), "added": added, "skipped": skipped})
+
         if path == "/api/events":
             title = (data.get("title") or "").strip()
             subtitle = (data.get("subtitle") or "").strip()

@@ -3191,6 +3191,37 @@ document.getElementById("student-management-form").addEventListener("submit", as
   } catch (error) { showAlert(error.message, "error"); }
 });
 
+function parseBulkStudents(text) {
+  return String(text || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+    let number = "", name = line;
+    const parts = line.split(/\t|;|,/).map((p) => p.trim()).filter(Boolean);
+    if (parts.length >= 2) {
+      const numIdx = parts.findIndex((p) => /^\d{1,10}$/.test(p));
+      if (numIdx >= 0) { number = parts[numIdx]; name = parts.filter((_, i) => i !== numIdx).join(" "); }
+      else name = parts.join(" ");
+    } else {
+      const m = line.match(/^(\d{1,10})[\s.\-)]+(.+)$/) || line.match(/^(.+?)\s+(\d{1,10})$/);
+      if (m) {
+        if (/^\d+$/.test(m[1])) { number = m[1]; name = m[2]; } else { name = m[1]; number = m[2]; }
+      }
+    }
+    return { name: name.trim(), student_number: number };
+  }).filter((s) => s.name);
+}
+
+document.getElementById("student-bulk-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!state.selectedManagementClassId) { showAlert("Önce bir sınıf seçin veya oluşturun.", "error"); return; }
+  const list = parseBulkStudents(document.getElementById("student-bulk-text").value);
+  if (!list.length) { showAlert("Eklenecek öğrenci bulunamadı.", "error"); return; }
+  try {
+    const res = await api("/api/students/bulk", "POST", { class_id: Number(state.selectedManagementClassId), students: list });
+    document.getElementById("student-bulk-text").value = "";
+    await loadClasses();
+    showAlert(res?.message || `${list.length} öğrenci eklendi.`, "success");
+  } catch (error) { showAlert(error.message, "error"); }
+});
+
 function renderClassesOverview() {
   const classes = state.classes || [];
   const students = state.students || [];
