@@ -1,4 +1,4 @@
-const CACHE = "ogretmen-ajandasi-v49";
+const CACHE = "ogretmen-ajandasi-v51";
 const PRECACHE = [
   "/",
   "/styles.css",

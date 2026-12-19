@@ -2653,3 +2653,5 @@ html[data-theme="light"][data-accent="olive"] {
 .sidebar-nav .tab-btn.btn-primary .sidebar-icon{color:#173653}
 .mobile-tab.is-active .nav-icon{color:#0AA69F}
 @media(max-width:767px){.site-header .brand img{height:36px;max-width:170px}.landing-brand-logo{height:54px}.btn-brand-icon{width:14px;height:14px;flex-basis:14px}}
+
+.class-lesson-days { display: inline-block; padding: 0 6px; border-radius: 999px; background: rgba(13, 148, 136, .12); color: var(--color-primary); font-size: 11px; font-weight: 600; }

@@ -3082,6 +3082,7 @@ async function ensureClassesLoaded() {
 }
 
 async function loadClasses() {
+  if (!state.scheduleLoaded && !state.scheduleLoading) { state.scheduleLoading = true; loadSchedule().finally(() => { state.scheduleLoading = false; }); }
   const data = await api("/api/classes");
   state.classes = data.classes;
   state.students = data.students;
@@ -3115,6 +3116,8 @@ async function loadClasses() {
   renderStudentManagement();
 
   const list = document.getElementById("classes-list");
+  const detailPanelToKeep = document.getElementById("class-detail-panel");
+  if (detailPanelToKeep && list.contains(detailPanelToKeep)) list.after(detailPanelToKeep);
   if (!data.classes.length) {
     state.selectedClassDetailId = null;
     document.getElementById("class-detail-panel").classList.add("hidden");
@@ -3131,7 +3134,7 @@ async function loadClasses() {
       <article class="card class-list-card">
         <div class="class-list-card-heading">
           <button class="class-open-button" type="button" data-class-open="${c.id}" aria-expanded="${Number(state.selectedClassDetailId) === Number(c.id)}">
-            <span><strong>${escapeHtml(c.name)}</strong><small>${c.grade ? `${escapeHtml(c.grade)} · ` : ""}${studs.length} öğrenci · Sınıf ayrıntılarını aç</small></span><span aria-hidden="true">›</span>
+            <span><strong>${escapeHtml(c.name)}</strong><small>${c.grade ? `${escapeHtml(c.grade)} · ` : ""}${studs.length} öğrenci${classLessonDays(c) ? ` · <span class="class-lesson-days">${escapeHtml(classLessonDays(c))}</span>` : ""} · Sınıf ayrıntılarını aç</small></span><span aria-hidden="true">›</span>
           </button>
           <div class="class-card-actions"><button class="btn btn-secondary" type="button" onclick="editClass(${c.id})">Sınıfı Düzenle</button><button class="btn btn-danger" type="button" onclick="deleteClass(${c.id})">Sınıfı Sil</button></div>
         </div>
@@ -3149,6 +3152,19 @@ async function loadClasses() {
     document.getElementById("homework-list").innerHTML = "";
   }
   loadAttendanceReport();
+}
+
+function classLessonDays(c) {
+  const normalize = (value) => String(value || "").toLocaleLowerCase("tr-TR").replace(/\s+/g, "").replace(/\([^)]*\)/g, "");
+  const keys = [normalize(c.name), normalize(`${c.name}${c.grade || ""}`)].filter(Boolean);
+  const order = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
+  const days = new Set();
+  for (const row of state.weeklyProgramRows || []) {
+    const groupKey = normalize(row.group_name);
+    if (!groupKey || !row.weekday) continue;
+    if (keys.some((key) => key === groupKey || key.startsWith(groupKey))) days.add(String(row.weekday).trim());
+  }
+  return [...days].sort((a, b) => order.indexOf(a) - order.indexOf(b)).join(", ");
 }
 
 function renderStudentManagement() {
@@ -4275,6 +4291,7 @@ async function loadSchedule() {
     document.getElementById("schedule-academic-year").value = data.academic_year || "2026–2027";
     renderSchedule(data.rows || []);
     renderClassesOverview();
+    if (state.classes?.length) loadClasses();
   } catch (error) {
     showAlert(error.message, "error");
   }
