@@ -5013,6 +5013,9 @@ class AppHandler(BaseHTTPRequestHandler):
         elif path.startswith("/api/parent-meetings/"):
             meeting_id = path.rsplit("/", 1)[-1]
             conn.execute("DELETE FROM parent_meeting_notes WHERE id = ? AND teacher_id = ?", (meeting_id, sess["user_id"]))
+        elif path == "/api/classes":
+            conn.execute("DELETE FROM classes WHERE teacher_id = ?", (sess["user_id"],))
+            conn.execute("DELETE FROM students WHERE teacher_id = ?", (sess["user_id"],))
         elif path.startswith("/api/classes/"):
             cid = path.split("/")[-1]
             conn.execute("DELETE FROM classes WHERE id = ? AND teacher_id = ?", (cid, sess["user_id"]))

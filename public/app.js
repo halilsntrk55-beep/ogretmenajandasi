@@ -3595,6 +3595,20 @@ window.deleteClass = async (cid) => {
   } catch (error) { showAlert(error.message, "error"); }
 };
 
+document.getElementById("delete-all-classes-btn")?.addEventListener("click", async () => {
+  const count = state.classes.length;
+  if (!count) { showAlert("Silinecek sınıf yok.", "error"); return; }
+  if (!window.confirm(`${count} sınıfın TÜMÜ silinecek. Öğrenciler ve ilişkili yoklama/ödev kayıtları kalıcı olarak silinir. Bu işlem geri alınamaz. Devam edilsin mi?`)) return;
+  const typed = window.prompt('Onaylamak için SİL yazın:');
+  if (String(typed || "").trim().toLocaleUpperCase("tr-TR") !== "SİL") { showAlert("Silme işlemi iptal edildi.", "error"); return; }
+  try {
+    await api("/api/classes", "DELETE");
+    state.selectedClassDetailId = null;
+    await loadClasses();
+    showAlert("Tüm sınıflar ve öğrenciler silindi.", "success");
+  } catch (error) { showAlert(error.message, "error"); }
+});
+
 window.editClass = (cid) => {
   const item = state.classes.find((current) => Number(current.id) === Number(cid));
   if (!item) return;
