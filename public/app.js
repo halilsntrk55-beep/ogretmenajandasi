@@ -4200,6 +4200,7 @@ function openScheduleClassSync(conflicts) {
   const container = document.getElementById("schedule-class-sync-conflicts");
   container.innerHTML = conflicts.map(({ classItem, students, targets }) => `<section class="schedule-sync-conflict"><h3>Mevcut sınıf: ${escapeHtml(classItem.name)}</h3><p>${students.length} öğrenci · Eşleşen program grupları: ${targets.map(escapeHtml).join(", ")}</p><div class="schedule-sync-student-list">${students.map((student) => `<label class="schedule-sync-student"><span>${escapeHtml(student.name)}</span><select class="form-control" data-schedule-transfer-student="${student.id}" aria-label="${escapeHtml(student.name)} öğrencisi için hedef program grubu"><option value="">Mevcut sınıfında kalsın</option>${targets.map((target) => `<option value="${escapeHtml(target)}">${escapeHtml(target)} sınıfına taşı</option>`).join("")}</select></label>`).join("")}</div></section>`).join("");
   document.getElementById("schedule-class-sync-status").textContent = "";
+  document.getElementById("schedule-class-sync-modal").querySelectorAll("button, select").forEach((el) => { el.disabled = false; });
   document.getElementById("schedule-class-sync-modal").classList.remove("hidden");
   document.getElementById("schedule-class-sync-modal").querySelector("select")?.focus();
 }
@@ -4230,6 +4231,7 @@ async function completeScheduleClassSync(transfers) {
   try {
     const result = await syncSavedScheduleClasses(transfers);
     modal.classList.add("hidden");
+    buttons.forEach((button) => { button.disabled = false; });
     showAlert(scheduleClassSyncSummary(result), "success");
   } catch (error) {
     status.textContent = error.message || "Sınıflar güncellenemedi.";
