@@ -3779,6 +3779,20 @@ excelFileInput.addEventListener("change", async () => {
 });
 
 document.getElementById("excel-template-download").addEventListener("click", async () => {
+  try {
+    const response = await fetch("/templates/ogrenci-sablonu.xlsx", { cache: "no-store" });
+    if (response.ok) {
+      const blob = await response.blob();
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "ogrenci-sablonu.xlsx";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+      return;
+    }
+  } catch (_) { /* şablon dosyası alınamazsa aşağıdaki yedek şablon üretilir */ }
   let XLSX;
   try { XLSX = await loadSheetJs(); }
   catch (error) { excelStatus.textContent = error.message; excelStatus.className = "text-secondary excel-import-status error"; return; }
