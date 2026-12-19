@@ -3155,16 +3155,11 @@ async function loadClasses() {
 }
 
 function classLessonDays(c) {
-  const normalize = (value) => String(value || "").toLocaleLowerCase("tr-TR").replace(/\s+/g, "").replace(/\([^)]*\)/g, "");
-  const keys = [normalize(c.name), normalize(`${c.name}${c.grade || ""}`)].filter(Boolean);
   const order = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
-  const days = new Set();
-  for (const row of state.weeklyProgramRows || []) {
-    const groupKey = normalize(row.group_name);
-    if (!groupKey || !row.weekday) continue;
-    if (keys.some((key) => key === groupKey || key.startsWith(groupKey))) days.add(String(row.weekday).trim());
-  }
-  return [...days].sort((a, b) => order.indexOf(a) - order.indexOf(b)).join(", ");
+  const rows = scheduleRowsForClass(c, state.weeklyProgramRows || []).filter((row) => row.weekday);
+  const items = [...new Map(rows.map((row) => [`${row.weekday}|${row.lesson_times || ""}`, row])).values()]
+    .sort((a, b) => order.indexOf(a.weekday) - order.indexOf(b.weekday));
+  return items.map((row) => `${String(row.weekday).trim()}${row.lesson_times ? ` ${row.lesson_times}` : ""}`).join(" · ");
 }
 
 function renderStudentManagement() {
@@ -4161,6 +4156,9 @@ function scheduleRowsForClass(classItem, rows = state.weeklyProgramRows || []) {
     const programGroups = [...new Set(programRows.map((row) => normalizeScheduleGroup(row.group_name)))];
     if (programGroups.length === 1) return programRows;
   }
+  const nameKey = normalizeScheduleGroup(classItem.name);
+  const prefixRows = rows.filter((row) => { const key = normalizeScheduleGroup(row.group_name); return key && (nameKey.startsWith(key) || (nameKey.length >= 5 && key.startsWith(nameKey))); });
+  if (new Set(prefixRows.map((row) => normalizeScheduleGroup(row.group_name))).size === 1) return prefixRows;
   return [];
 }
 
