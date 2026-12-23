@@ -139,7 +139,7 @@ def send_password_reset_email(recipient, reset_url=None):
 _CONN_POOL = queue.LifoQueue(maxsize=8)
 _MEM_RATE_LIMITS = {}
 _MEM_RATE_LOCK = threading.Lock()
-SCHEMA_VERSION = "schema-v2026-12-08-posts-github-media"
+SCHEMA_VERSION = "schema-v2026-12-23-session-ip-remember"
 
 
 def _open_raw_db():
