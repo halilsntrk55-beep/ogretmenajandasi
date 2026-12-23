@@ -3558,6 +3558,7 @@ function parseAnnualPlanWorkbook(workbook, XLSX) {
     let cols = {};
     for (let i = 0; i < Math.min(matrix.length, 15); i++) {
       const cells = (matrix[i] || []).map((c) => String(c || "").toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim());
+      if (cells.filter(Boolean).length < 3) continue;
       const hasWeek = cells.some((c) => c.includes("hafta"));
       const hasTopic = cells.some((c) => c.includes("konu") || c.includes("tema") || c.includes("kazanım") || c.includes("kazanim"));
       if (hasWeek && hasTopic) {
