@@ -3513,7 +3513,10 @@ function renderClassAnnualPlanView() {
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px;">
       ${weekRows.map((r) => {
         const isHoliday = Number(r.lesson_hours) === 0;
-        return `<article class="card" style="padding:14px;border-left:4px solid ${isHoliday ? "#f59e0b" : "#0AA69F"};margin:0;">
+        const planId = Number(r.id) || 0;
+        const isOpen = Number(state.activePlanShareId) === planId && !isHoliday;
+        const defaultText = `${r.class_name} sınıfı ile ${r.week_no}. Hafta (${r.lesson_date || r.month_name}) dersimizde "${r.topic || r.module_name}"${r.module_name && r.topic ? ` (${r.module_name})` : ""} konusunda gerçekleştirdiğimiz öğrenci etkinliği:`;
+        return `<article class="card annual-plan-card" data-plan-card-id="${planId}" style="padding:14px;border-left:4px solid ${isHoliday ? "#f59e0b" : "#0AA69F"};margin:0;${isHoliday ? "" : "cursor:pointer;transition:box-shadow 0.15s ease;"}">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
             <strong style="font-size:1rem;">${escapeHtml(r.class_name)}</strong>
             <span style="font-size:0.82rem;padding:2px 8px;border-radius:999px;background:${isHoliday ? "#fef3c7;color:#92400e" : "#e6f7f6;color:#0f766e"};font-weight:600;">${escapeHtml(r.lesson_date || r.month_name)} · ${isHoliday ? "Tatil" : `${r.lesson_hours} saat`}</span>
@@ -3527,6 +3530,27 @@ function renderClassAnnualPlanView() {
                ${r.materials ? `<div style="font-size:0.8rem;color:#64748b;"><b>Araçlar:</b> ${escapeHtml(r.materials)}</div>` : ""}`
           }
           ${r.special_days ? `<div style="margin-top:6px;font-size:0.78rem;color:#7c3aed;">★ ${escapeHtml(r.special_days)}</div>` : ""}
+          ${!isHoliday ? `
+            <div style="margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end;">
+              <button type="button" class="btn btn-secondary btn-sm" data-plan-share-toggle="${planId}">${isOpen ? "Kapat" : "🔗 Etkinlik Linki Paylaş"}</button>
+            </div>
+            ${isOpen ? `
+              <form class="plan-share-form" data-plan-share-form="${planId}" style="margin-top:10px;padding:12px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1;cursor:default;">
+                <div class="form-group" style="margin-bottom:8px;">
+                  <label class="form-label" style="font-size:0.84rem;margin-bottom:4px;">Öğrenci Etkinliği Web Adresi (URL)</label>
+                  <input type="url" class="form-control plan-share-url" placeholder="https://scratch.mit.edu/... veya etkinlik linki" required>
+                </div>
+                <div class="form-group" style="margin-bottom:10px;">
+                  <label class="form-label" style="font-size:0.84rem;margin-bottom:4px;">Anasayfada Yayınlanacak Metin</label>
+                  <textarea class="form-control plan-share-text" rows="3" required>${escapeHtml(defaultText)}</textarea>
+                </div>
+                <div style="display:flex;gap:8px;justify-content:flex-end;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-plan-share-cancel="${planId}">Vazgeç</button>
+                  <button type="submit" class="btn btn-primary btn-sm">Anasayfada Yayınla</button>
+                </div>
+              </form>
+            ` : ""}
+          ` : ""}
         </article>`;
       }).join("")}
     </div>`;
@@ -3652,6 +3676,65 @@ document.getElementById("annual-plan-today-btn")?.addEventListener("click", () =
   state.selectedPlanWeek = state.currentDetectedPlanWeek || detectCurrentPlanWeek(state.classAnnualPlans);
   renderClassAnnualPlanView();
 });
+document.getElementById("annual-plan-content")?.addEventListener("click", (e) => {
+  if (e.target.closest(".plan-share-form")) {
+    const cancelBtn = e.target.closest("[data-plan-share-cancel]");
+    if (cancelBtn) {
+      state.activePlanShareId = null;
+      renderClassAnnualPlanView();
+    }
+    return;
+  }
+  const toggleBtn = e.target.closest("[data-plan-share-toggle]");
+  const card = e.target.closest(".annual-plan-card");
+  const targetId = Number(toggleBtn?.dataset.planShareToggle || card?.dataset.planCardId || 0);
+  if (!targetId) return;
+  const planRow = (state.classAnnualPlans || []).find((p) => Number(p.id) === targetId);
+  if (!planRow || Number(planRow.lesson_hours) === 0) return;
+  state.activePlanShareId = Number(state.activePlanShareId) === targetId ? null : targetId;
+  renderClassAnnualPlanView();
+  if (state.activePlanShareId) {
+    document.querySelector(`[data-plan-share-form="${targetId}"] .plan-share-url`)?.focus();
+  }
+});
+
+document.getElementById("annual-plan-content")?.addEventListener("submit", async (e) => {
+  const form = e.target.closest(".plan-share-form");
+  if (!form) return;
+  e.preventDefault();
+  const urlInput = form.querySelector(".plan-share-url");
+  const textInput = form.querySelector(".plan-share-text");
+  const submitBtn = form.querySelector('button[type="submit"]');
+  let linkUrl = (urlInput?.value || "").trim();
+  const content = (textInput?.value || "").trim();
+  if (!linkUrl) {
+    showAlert("Lütfen etkinliğin web adresini (URL) girin.", "error");
+    return;
+  }
+  if (!/^https?:\/\//i.test(linkUrl)) linkUrl = `https://${linkUrl}`;
+  if (submitBtn) submitBtn.disabled = true;
+  try {
+    const res = await api("/api/teacher-posts", "POST", {
+      content,
+      category: "Etkinlik",
+      link_url: linkUrl,
+      image_data: "",
+    });
+    if (res.post) {
+      state.homeFeedPosts = [res.post, ...(state.homeFeedPosts || [])];
+      state.homeFeedLoaded = true;
+      renderHomeFeedList();
+    }
+    state.activePlanShareId = null;
+    renderClassAnnualPlanView();
+    showAlert("Etkinlik anasayfanızda yayınlandı!", "success");
+  } catch (err) {
+    showAlert(err.message || "Etkinlik yayınlanamadı.", "error");
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
+});
+
 document.getElementById("annual-plan-clear-btn")?.addEventListener("click", async () => {
   if (!confirm("Yüklü tüm yıllık plan kayıtları silinsin mi?")) return;
   try {
