@@ -3410,7 +3410,13 @@ function getCurrentWeekPlanForClass(className) {
   const key = normalizePlanClassKey(className);
   const currentWeek = state.currentDetectedPlanWeek || detectCurrentPlanWeek(plans);
   if (!currentWeek) return null;
-  return plans.find((p) => Number(p.week_no) === Number(currentWeek) && (p.class_key === key || normalizePlanClassKey(p.class_name) === key)) || null;
+  const weekPlans = plans.filter((p) => Number(p.week_no) === Number(currentWeek));
+  return weekPlans.find((p) => p.class_key === key || normalizePlanClassKey(p.class_name) === key)
+    || weekPlans.find((p) => {
+      const pk = p.class_key || normalizePlanClassKey(p.class_name);
+      return pk && key && (key.startsWith(pk) || pk.startsWith(key));
+    })
+    || null;
 }
 
 async function loadClassAnnualPlans() {
