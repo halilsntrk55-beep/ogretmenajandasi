@@ -3545,7 +3545,7 @@ function formatExcelDateCell(val) {
   return String(val).trim();
 }
 
-function parseAnnualPlanWorkbook(workbook) {
+function parseAnnualPlanWorkbook(workbook, XLSX) {
   const rows = [];
   const skipSheets = new Set(["dersprogramı", "dersprogrami", "bilgiler", "özet", "ozet", "kapak"]);
   for (const sheetName of workbook.SheetNames || []) {
@@ -3611,12 +3611,10 @@ document.getElementById("annual-plan-excel-file")?.addEventListener("change", as
   const file = e.target.files?.[0];
   if (!file) return;
   try {
-    if (typeof XLSX === "undefined") {
-      throw new Error("Excel okuyucu kütüphanesi henüz yüklenmedi. Sayfayı yenileyip tekrar deneyin.");
-    }
+    const XLSX = await loadSheetJs();
     const buf = await file.arrayBuffer();
     const workbook = XLSX.read(buf, { type: "array" });
-    const parsedRows = parseAnnualPlanWorkbook(workbook);
+    const parsedRows = parseAnnualPlanWorkbook(workbook, XLSX);
     if (!parsedRows.length) {
       throw new Error("Excel dosyasında uygun yıllık plan sayfası bulunamadı (Hafta ve Konu/Tema sütunları gerekli).");
     }
