@@ -1542,6 +1542,12 @@ class AppHandler(BaseHTTPRequestHandler):
                        ORDER BY n.note_date""",
                     (today_str, tomorrow_str),
                 ).fetchall()
+                agenda_rows = conn.execute(
+                    """SELECT u.email, u.name, a.events_json
+                       FROM teacher_agendas a
+                       JOIN users u ON u.id = a.teacher_id
+                       WHERE u.email LIKE '%@%'"""
+                ).fetchall()
             finally:
                 conn.close()
 
@@ -1555,13 +1561,27 @@ class AppHandler(BaseHTTPRequestHandler):
                 entry = by_user.setdefault(r["email"], {"name": r["name"] or "Öğretmen", "items": []})
                 content = f" — {r['content']}" if r["content"] else ""
                 entry["items"].append(f"• [{r['note_date']} Not] {r['title']}{content}")
+            for r in agenda_rows:
+                try:
+                    agenda_events = json.loads(r["events_json"] or "[]")
+                except (TypeError, json.JSONDecodeError):
+                    continue
+                for item in agenda_events if isinstance(agenda_events, list) else []:
+                    if not isinstance(item, dict) or item.get("done") or item.get("archived") or item.get("historical"):
+                        continue
+                    due_date = str(item.get("end") or item.get("date") or "")[:10]
+                    if not due_date:
+                        continue
+                    entry = by_user.setdefault(r["email"], {"name": r["name"] or "Öğretmen", "items": []})
+                    title = item.get("name") or "Ajanda görevi"
+                    entry["items"].append(f"• {title} — Son tarih: {due_date}")
 
             sent = 0
             failed = 0
             for email_addr, info in by_user.items():
                 body = (
                     f"Merhaba {info['name']},\n\n"
-                    f"Öğretmen Ajandası takviminizde bugün ({today_str}) ve yarın ({tomorrow_str}) için kayıtlı etkinlik/notlar:\n\n"
+                    f"Öğretmen Ajandası takviminizdeki kayıtlar ve son tarihleri:\n\n"
                     + "\n".join(info["items"])
                     + "\n\nİyi çalışmalar dileriz.\nhttps://www.mebajanda.com/"
                 )
@@ -2173,8 +2193,16 @@ class AppHandler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"error": "Kendinize mesaj gönderemezsiniz."})
             conn = get_db()
             teacher = conn.execute(
-                "SELECT id, name, username, specialty, CASE WHEN length(profile_image) <= 280000 THEN profile_image ELSE '' END AS profile_image FROM users WHERE id = ? AND role = 'teacher' AND status = 'approved'",
-                (teacher_id,),
+                """SELECT id, name, username, specialty, role, status,
+                          CASE WHEN length(profile_image) <= 280000 THEN profile_image ELSE '' END AS profile_image
+                   FROM users
+                   WHERE id = ?
+                     AND ((role = 'teacher' AND status = 'approved') OR EXISTS (
+                       SELECT 1 FROM direct_messages m
+                       WHERE (m.sender_id = users.id AND m.recipient_id = ?)
+                          OR (m.recipient_id = users.id AND m.sender_id = ?)
+                     ))""",
+                (teacher_id, sess["user_id"], sess["user_id"]),
             ).fetchone()
             if not teacher:
                 conn.close()
@@ -3851,6 +3879,55 @@ class AppHandler(BaseHTTPRequestHandler):
             log_audit(sess["user_id"], sess["email"], "STUDENT_CREATE", f"Öğrenci: {name} (Sınıf ID: {class_id})", ip)
             return self.send_json(201, {"message": "Öğrenci eklendi."})
 
+        if path == "/api/students/bulk":
+            try:
+                class_id = int(data.get("class_id"))
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "Seçilen sınıf geçersiz."})
+            items = data.get("students")
+            if not isinstance(items, list) or not items:
+                return self.send_json(400, {"error": "Eklenecek öğrenci bulunamadı."})
+            if len(items) > 1000:
+                return self.send_json(400, {"error": "Tek seferde en fazla 1.000 öğrenci ekleyebilirsiniz."})
+            clean = []
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                sname = re.sub(r"\s+", " ", str(item.get("name") or "").strip())
+                snum = str(item.get("student_number") or "").strip()
+                if not sname:
+                    continue
+                if len(sname) > 120 or len(snum) > 30:
+                    return self.send_json(400, {"error": f"'{sname[:40]}' için ad en fazla 120, numara en fazla 30 karakter olabilir."})
+                clean.append((sname, snum))
+            if not clean:
+                return self.send_json(400, {"error": "Eklenecek öğrenci bulunamadı."})
+            conn = get_db()
+            if not conn.execute("SELECT id FROM classes WHERE id = ? AND teacher_id = ?", (class_id, sess["user_id"])).fetchone():
+                conn.close()
+                return self.send_json(400, {"error": "Seçilen sınıf bulunamadı."})
+            existing = set()
+            for r in conn.execute("SELECT name, student_number FROM students WHERE class_id = ? AND teacher_id = ?", (class_id, sess["user_id"])).fetchall():
+                existing.add((re.sub(r"\s+", " ", str(r["name"] or "").strip()).casefold(), str(r["student_number"] or "").strip()))
+            added = 0
+            skipped = 0
+            now_iso = datetime.now().isoformat()
+            for sname, snum in clean:
+                key = (sname.casefold(), snum)
+                if key in existing:
+                    skipped += 1
+                    continue
+                existing.add(key)
+                conn.execute(
+                    "INSERT INTO students (teacher_id, class_id, name, student_number, notes, created_at) VALUES (?, ?, ?, ?, '', ?)",
+                    (sess["user_id"], class_id, sname, snum, now_iso),
+                )
+                added += 1
+            conn.commit()
+            conn.close()
+            log_audit(sess["user_id"], sess["email"], "STUDENT_BULK_CREATE", f"{added} öğrenci (Sınıf ID: {class_id})", ip)
+            return self.send_json(201, {"message": f"{added} öğrenci eklendi." + (f" {skipped} tekrar eden kayıt atlandı." if skipped else ""), "added": added, "skipped": skipped})
+
         if path == "/api/events":
             title = (data.get("title") or "").strip()
             subtitle = (data.get("subtitle") or "").strip()
@@ -5006,6 +5083,9 @@ class AppHandler(BaseHTTPRequestHandler):
         elif path.startswith("/api/parent-meetings/"):
             meeting_id = path.rsplit("/", 1)[-1]
             conn.execute("DELETE FROM parent_meeting_notes WHERE id = ? AND teacher_id = ?", (meeting_id, sess["user_id"]))
+        elif path == "/api/classes":
+            conn.execute("DELETE FROM classes WHERE teacher_id = ?", (sess["user_id"],))
+            conn.execute("DELETE FROM students WHERE teacher_id = ?", (sess["user_id"],))
         elif path.startswith("/api/classes/"):
             cid = path.split("/")[-1]
             conn.execute("DELETE FROM classes WHERE id = ? AND teacher_id = ?", (cid, sess["user_id"]))

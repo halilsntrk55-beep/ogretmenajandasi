@@ -1037,7 +1037,7 @@ async function loadTeacherConversations(refreshOpenThread = true) {
     const directUnread = Number(directData.unread_count || 0);
     const groupUnread = Number(groupData.total_unread || 0);
     const count = directUnread + groupUnread;
-    if (state.messageUnreadCount !== null && count > state.messageUnreadCount) showAlert("Yeni mesajınız var.", "success");
+    const hasNewUnread = state.messageUnreadCount === null ? count > 0 : count > state.messageUnreadCount;
     state.messageUnreadCount = count;
     const badge = document.getElementById("teacher-message-badge");
     badge.textContent = String(count);
@@ -1058,8 +1058,9 @@ async function loadTeacherConversations(refreshOpenThread = true) {
       homeMsgBadge.classList.toggle("hidden", count === 0);
     }
     const messageNotification = document.getElementById("message-notification");
-    document.getElementById("message-notification-text").textContent = count === 1 ? "Mesajınız var. 1 okunmamış mesajınız bulunuyor." : count ? `Mesajınız var. ${count} okunmamış mesajınız bulunuyor.` : "";
-    messageNotification.classList.toggle("hidden", count === 0);
+    document.getElementById("message-notification-text").textContent = count === 1 ? "1 okunmamış mesajınız bulunuyor." : `${count} okunmamış mesajınız bulunuyor.`;
+    if (!count && messageNotification.open) messageNotification.close();
+    if (hasNewUnread && count && !messageNotification.open) messageNotification.showModal();
     state.waDirectConversations = directData.conversations || [];
     state.waGroups = groupData.groups || [];
     state.waGroupsFetched = true;
@@ -1076,6 +1077,8 @@ async function loadTeacherConversations(refreshOpenThread = true) {
 }
 
 window.openTeacherMessages = () => {
+  const notification = document.getElementById("message-notification");
+  if (notification?.open) notification.close();
   document.querySelector('.tab-btn[data-tab="tab-messages"]')?.click();
   document.getElementById("teacher-conversations-list")?.scrollIntoView({ behavior: "smooth", block: "center" });
 };
@@ -1109,8 +1112,12 @@ window.loadTeacherConversation = async (teacherId, refreshList = true, silent = 
     document.getElementById("wa-event-toggle-btn")?.classList.add("hidden");
     document.getElementById("wa-event-composer")?.classList.add("hidden");
     document.getElementById("wa-date-hint")?.classList.add("hidden");
-    form.classList.remove("hidden");
+    const canMessage = data.teacher.role === "teacher" && data.teacher.status === "approved";
+    form.classList.toggle("hidden", !canMessage);
     renderWaChatMessages(thread, data.messages || [], { isGroup: false, forceScroll: switched });
+    if (!canMessage) {
+      thread.insertAdjacentHTML("beforeend", "<p class='text-secondary'>Bu öğretmen hesabı şu anda aktif değil. Eski mesajları görüntüleyebilirsiniz.</p>");
+    }
     renderWaChatList();
     if (refreshList) await loadTeacherConversations(false);
   } catch (error) {
@@ -3081,6 +3088,38 @@ window.addEventListener("afterprint", () => {
 });
 
 // Classes & Students
+function normalizeStudentSearch(value) {
+  return String(value || "").toLocaleLowerCase("tr-TR").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+function renderStudentFinder() {
+  const input = document.getElementById("student-finder-input");
+  const results = document.getElementById("student-finder-results");
+  if (!input || !results) return;
+  const query = normalizeStudentSearch(input.value.trim());
+  if (!query) { results.innerHTML = ""; return; }
+  const matches = state.students.filter((student) => normalizeStudentSearch(student.name).includes(query));
+  results.innerHTML = matches.length
+    ? `<div class="student-finder-list">${matches.slice(0, 20).map((student) => {
+      const classInfo = state.classes.find((item) => Number(item.id) === Number(student.class_id));
+      return `<button class="student-finder-result" type="button" data-student-id="${student.id}" data-student-class="${student.class_id}"><strong>${escapeHtml(student.name)}</strong><span>${escapeHtml(classInfo?.name || "Sınıf bulunamadı")}${classInfo?.grade ? ` · ${escapeHtml(classInfo.grade)}` : ""}</span></button>`;
+    }).join("")}</div>${matches.length > 20 ? `<small class="text-secondary">İlk 20 sonuç gösteriliyor (${matches.length} eşleşme).</small>` : ""}`
+    : '<p class="text-secondary student-finder-empty">Bu adla eşleşen öğrenci bulunamadı.</p>';
+}
+
+document.getElementById("student-finder-input")?.addEventListener("input", renderStudentFinder);
+document.getElementById("student-finder-results")?.addEventListener("click", (event) => {
+  const result = event.target.closest("[data-student-class]");
+  if (!result) return;
+  const studentId = Number(result.dataset.studentId);
+  const classId = String(result.dataset.studentClass);
+  const select = document.getElementById("student-management-class");
+  select.value = classId;
+  state.selectedManagementClassId = classId;
+  renderStudentManagement();
+  document.querySelector(`[data-managed-student-row="${studentId}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+});
+
 async function ensureClassesLoaded() {
   if (state.classesLoaded) return;
   if (!state.classesLoadingPromise) {
@@ -3092,10 +3131,12 @@ async function ensureClassesLoaded() {
 }
 
 async function loadClasses() {
+  if (!state.scheduleLoaded && !state.scheduleLoading) { state.scheduleLoading = true; loadSchedule().finally(() => { state.scheduleLoading = false; }); }
   const data = await api("/api/classes");
   state.classes = data.classes;
   state.students = data.students;
   state.classesLoaded = true;
+  renderStudentFinder();
   renderClassesOverview();
   if (state.parentMeetings) renderParentMeetings();
 
@@ -3124,6 +3165,8 @@ async function loadClasses() {
   renderStudentManagement();
 
   const list = document.getElementById("classes-list");
+  const detailPanelToKeep = document.getElementById("class-detail-panel");
+  if (detailPanelToKeep && list.contains(detailPanelToKeep)) list.after(detailPanelToKeep);
   if (!data.classes.length) {
     state.selectedClassDetailId = null;
     document.getElementById("class-detail-panel").classList.add("hidden");
@@ -3140,7 +3183,7 @@ async function loadClasses() {
       <article class="card class-list-card">
         <div class="class-list-card-heading">
           <button class="class-open-button" type="button" data-class-open="${c.id}" aria-expanded="${Number(state.selectedClassDetailId) === Number(c.id)}">
-            <span><strong>${escapeHtml(c.name)}</strong><small>${c.grade ? `${escapeHtml(c.grade)} · ` : ""}${studs.length} öğrenci · Sınıf ayrıntılarını aç</small></span><span aria-hidden="true">›</span>
+            <span><strong>${escapeHtml(c.name)}</strong><small>${c.grade ? `${escapeHtml(c.grade)} · ` : ""}${studs.length} öğrenci${classLessonDays(c) ? ` · <span class="class-lesson-days">${escapeHtml(classLessonDays(c))}</span>` : ""} · Sınıf ayrıntılarını aç</small></span><span aria-hidden="true">›</span>
           </button>
           <div class="class-card-actions"><button class="btn btn-secondary" type="button" onclick="editClass(${c.id})">Sınıfı Düzenle</button><button class="btn btn-danger" type="button" onclick="deleteClass(${c.id})">Sınıfı Sil</button></div>
         </div>
@@ -3160,13 +3203,21 @@ async function loadClasses() {
   loadAttendanceReport();
 }
 
+function classLessonDays(c) {
+  const order = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
+  const rows = scheduleRowsForClass(c, state.weeklyProgramRows || []).filter((row) => row.weekday);
+  const items = [...new Map(rows.map((row) => [`${row.weekday}|${row.lesson_times || ""}`, row])).values()]
+    .sort((a, b) => order.indexOf(a.weekday) - order.indexOf(b.weekday));
+  return items.map((row) => `${String(row.weekday).trim()}${row.lesson_times ? ` ${row.lesson_times}` : ""}`).join(" · ");
+}
+
 function renderStudentManagement() {
   const select = document.getElementById("student-management-class");
   const body = document.getElementById("student-management-rows");
   if (!select || !body) return;
   const classId = Number(select.value || state.selectedManagementClassId);
   const students = state.students.filter((student) => Number(student.class_id) === classId);
-  body.innerHTML = students.length ? students.map((student) => `<tr><td><strong>${escapeHtml(student.name)}</strong><small>${student.student_number ? `Okul no: ${escapeHtml(student.student_number)}` : ""}</small></td><td><select class="form-control student-target-class" data-target-for="${student.id}" aria-label="${escapeHtml(student.name)} için hedef sınıf"><option value="">Sınıf seç...</option>${state.classes.filter((item) => Number(item.id) !== Number(student.class_id)).map((item) => `<option value="${item.id}">${escapeHtml(item.name)}</option>`).join("")}</select></td><td><div class="student-management-actions"><button class="btn btn-secondary btn-sm" type="button" data-student-move="${student.id}">Taşı</button><button class="btn btn-danger btn-sm" type="button" data-student-delete="${student.id}">Sınıftan sil</button></div></td></tr>`).join("") : '<tr><td colspan="3" class="text-secondary">Bu sınıfta öğrenci bulunmuyor.</td></tr>';
+  body.innerHTML = students.length ? students.map((student) => `<tr data-managed-student-row="${student.id}"><td><strong>${escapeHtml(student.name)}</strong><small>${student.student_number ? `Okul no: ${escapeHtml(student.student_number)}` : ""}</small></td><td><select class="form-control student-target-class" data-target-for="${student.id}" aria-label="${escapeHtml(student.name)} için hedef sınıf"><option value="">Sınıf seç...</option>${state.classes.filter((item) => Number(item.id) !== Number(student.class_id)).map((item) => `<option value="${item.id}">${escapeHtml(item.name)}</option>`).join("")}</select></td><td><div class="student-management-actions"><button class="btn btn-secondary btn-sm" type="button" data-student-move="${student.id}">Taşı</button><button class="btn btn-danger btn-sm" type="button" data-student-delete="${student.id}">Sınıftan sil</button></div></td></tr>`).join("") : '<tr><td colspan="3" class="text-secondary">Bu sınıfta öğrenci bulunmuyor.</td></tr>';
   document.getElementById("student-management-count").textContent = `${students.length} aktif öğrenci. Taşıma işlemi öğrencinin önceki yoklama kayıtlarını korur.`;
 }
 
@@ -3197,6 +3248,37 @@ document.getElementById("student-management-form").addEventListener("submit", as
     form.reset();
     await loadClasses();
     showAlert("Öğrenci sınıfa eklendi.", "success");
+  } catch (error) { showAlert(error.message, "error"); }
+});
+
+function parseBulkStudents(text) {
+  return String(text || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+    let number = "", name = line;
+    const parts = line.split(/\t|;|,/).map((p) => p.trim()).filter(Boolean);
+    if (parts.length >= 2) {
+      const numIdx = parts.findIndex((p) => /^\d{1,10}$/.test(p));
+      if (numIdx >= 0) { number = parts[numIdx]; name = parts.filter((_, i) => i !== numIdx).join(" "); }
+      else name = parts.join(" ");
+    } else {
+      const m = line.match(/^(\d{1,10})[\s.\-)]+(.+)$/) || line.match(/^(.+?)\s+(\d{1,10})$/);
+      if (m) {
+        if (/^\d+$/.test(m[1])) { number = m[1]; name = m[2]; } else { name = m[1]; number = m[2]; }
+      }
+    }
+    return { name: name.trim(), student_number: number };
+  }).filter((s) => s.name);
+}
+
+document.getElementById("student-bulk-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!state.selectedManagementClassId) { showAlert("Önce bir sınıf seçin veya oluşturun.", "error"); return; }
+  const list = parseBulkStudents(document.getElementById("student-bulk-text").value);
+  if (!list.length) { showAlert("Eklenecek öğrenci bulunamadı.", "error"); return; }
+  try {
+    const res = await api("/api/students/bulk", "POST", { class_id: Number(state.selectedManagementClassId), students: list });
+    document.getElementById("student-bulk-text").value = "";
+    await loadClasses();
+    showAlert(res?.message || `${list.length} öğrenci eklendi.`, "success");
   } catch (error) { showAlert(error.message, "error"); }
 });
 
@@ -3562,6 +3644,20 @@ window.deleteClass = async (cid) => {
   } catch (error) { showAlert(error.message, "error"); }
 };
 
+document.getElementById("delete-all-classes-btn")?.addEventListener("click", async () => {
+  const count = state.classes.length;
+  if (!count) { showAlert("Silinecek sınıf yok.", "error"); return; }
+  if (!window.confirm(`${count} sınıfın TÜMÜ silinecek. Öğrenciler ve ilişkili yoklama/ödev kayıtları kalıcı olarak silinir. Bu işlem geri alınamaz. Devam edilsin mi?`)) return;
+  const typed = window.prompt('Onaylamak için SİL yazın:');
+  if (String(typed || "").trim().toLocaleUpperCase("tr-TR") !== "SİL") { showAlert("Silme işlemi iptal edildi.", "error"); return; }
+  try {
+    await api("/api/classes", "DELETE");
+    state.selectedClassDetailId = null;
+    await loadClasses();
+    showAlert("Tüm sınıflar ve öğrenciler silindi.", "success");
+  } catch (error) { showAlert(error.message, "error"); }
+});
+
 window.editClass = (cid) => {
   const item = state.classes.find((current) => Number(current.id) === Number(cid));
   if (!item) return;
@@ -3757,6 +3853,20 @@ excelFileInput.addEventListener("change", async () => {
 });
 
 document.getElementById("excel-template-download").addEventListener("click", async () => {
+  try {
+    const response = await fetch("/templates/ogrenci-sablonu.xlsx", { cache: "no-store" });
+    if (response.ok) {
+      const blob = await response.blob();
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "ogrenci-sablonu.xlsx";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+      return;
+    }
+  } catch (_) { /* şablon dosyası alınamazsa aşağıdaki yedek şablon üretilir */ }
   let XLSX;
   try { XLSX = await loadSheetJs(); }
   catch (error) { excelStatus.textContent = error.message; excelStatus.className = "text-secondary excel-import-status error"; return; }
@@ -4109,6 +4219,9 @@ function scheduleRowsForClass(classItem, rows = state.weeklyProgramRows || []) {
     const programGroups = [...new Set(programRows.map((row) => normalizeScheduleGroup(row.group_name)))];
     if (programGroups.length === 1) return programRows;
   }
+  const nameKey = normalizeScheduleGroup(classItem.name);
+  const prefixRows = rows.filter((row) => { const key = normalizeScheduleGroup(row.group_name); return key && (nameKey.startsWith(key) || (nameKey.length >= 5 && key.startsWith(nameKey))); });
+  if (new Set(prefixRows.map((row) => normalizeScheduleGroup(row.group_name))).size === 1) return prefixRows;
   return [];
 }
 
@@ -4136,6 +4249,7 @@ function openScheduleClassSync(conflicts) {
   const container = document.getElementById("schedule-class-sync-conflicts");
   container.innerHTML = conflicts.map(({ classItem, students, targets }) => `<section class="schedule-sync-conflict"><h3>Mevcut sınıf: ${escapeHtml(classItem.name)}</h3><p>${students.length} öğrenci · Eşleşen program grupları: ${targets.map(escapeHtml).join(", ")}</p><div class="schedule-sync-student-list">${students.map((student) => `<label class="schedule-sync-student"><span>${escapeHtml(student.name)}</span><select class="form-control" data-schedule-transfer-student="${student.id}" aria-label="${escapeHtml(student.name)} öğrencisi için hedef program grubu"><option value="">Mevcut sınıfında kalsın</option>${targets.map((target) => `<option value="${escapeHtml(target)}">${escapeHtml(target)} sınıfına taşı</option>`).join("")}</select></label>`).join("")}</div></section>`).join("");
   document.getElementById("schedule-class-sync-status").textContent = "";
+  document.getElementById("schedule-class-sync-modal").querySelectorAll("button, select").forEach((el) => { el.disabled = false; });
   document.getElementById("schedule-class-sync-modal").classList.remove("hidden");
   document.getElementById("schedule-class-sync-modal").querySelector("select")?.focus();
 }
@@ -4166,6 +4280,7 @@ async function completeScheduleClassSync(transfers) {
   try {
     const result = await syncSavedScheduleClasses(transfers);
     modal.classList.add("hidden");
+    buttons.forEach((button) => { button.disabled = false; });
     showAlert(scheduleClassSyncSummary(result), "success");
   } catch (error) {
     status.textContent = error.message || "Sınıflar güncellenemedi.";
@@ -4239,6 +4354,7 @@ async function loadSchedule() {
     document.getElementById("schedule-academic-year").value = data.academic_year || "2026–2027";
     renderSchedule(data.rows || []);
     renderClassesOverview();
+    if (state.classes?.length) loadClasses();
   } catch (error) {
     showAlert(error.message, "error");
   }
