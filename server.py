@@ -139,7 +139,7 @@ def send_password_reset_email(recipient, reset_url=None):
 _CONN_POOL = queue.LifoQueue(maxsize=8)
 _MEM_RATE_LIMITS = {}
 _MEM_RATE_LOCK = threading.Lock()
-SCHEMA_VERSION = "schema-v2026-12-23-session-ip-remember"
+SCHEMA_VERSION = "schema-v2026-12-23-class-annual-plans"
 
 
 def _open_raw_db():
@@ -690,6 +690,24 @@ def _apply_schema(conn, seed_admin=True):
             created_at TEXT NOT NULL
         )""",
         "CREATE INDEX IF NOT EXISTS teacher_post_comments_post_idx ON teacher_post_comments (post_id, id ASC)",
+        """CREATE TABLE IF NOT EXISTS class_annual_plans (
+            id SERIAL PRIMARY KEY,
+            teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            class_key TEXT NOT NULL,
+            class_name TEXT NOT NULL,
+            month_name TEXT NOT NULL DEFAULT '',
+            week_no INTEGER NOT NULL DEFAULT 0,
+            lesson_date TEXT NOT NULL DEFAULT '',
+            lesson_hours INTEGER NOT NULL DEFAULT 0,
+            module_name TEXT NOT NULL DEFAULT '',
+            topic TEXT NOT NULL DEFAULT '',
+            outcome TEXT NOT NULL DEFAULT '',
+            activity TEXT NOT NULL DEFAULT '',
+            materials TEXT NOT NULL DEFAULT '',
+            assessment TEXT NOT NULL DEFAULT '',
+            special_days TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )""",
         """CREATE TABLE IF NOT EXISTS app_migrations (
             name TEXT PRIMARY KEY,
             applied_at TEXT NOT NULL
@@ -725,6 +743,7 @@ def _apply_schema(conn, seed_admin=True):
     conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS ip_address TEXT NOT NULL DEFAULT ''")
     conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS remember_me BOOLEAN NOT NULL DEFAULT TRUE")
     conn.execute("CREATE INDEX IF NOT EXISTS sessions_ip_idx ON sessions (ip_address, expires_at DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS class_annual_plans_teacher_idx ON class_annual_plans (teacher_id, class_key, week_no)")
     conn.execute("UPDATE teacher_group_members gm SET role = 'admin' FROM teacher_groups g WHERE gm.group_id = g.id AND gm.teacher_id = g.owner_id AND gm.role <> 'admin'")
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_username_ci_unique ON users (lower(username)) WHERE username IS NOT NULL AND username <> ''")
 
@@ -1684,6 +1703,18 @@ class AppHandler(BaseHTTPRequestHandler):
             students = [dict(r) for r in conn.execute("SELECT * FROM students WHERE teacher_id = ? ORDER BY name ASC", (sess["user_id"],)).fetchall()]
             conn.close()
             return self.send_json(200, {"classes": classes, "students": students})
+
+        if path == "/api/class-plans":
+            sess = self.get_session()
+            if not sess:
+                return self.send_json(401, {"error": "Yetkisiz erişim."})
+            conn = get_db()
+            plans = [dict(r) for r in conn.execute(
+                "SELECT * FROM class_annual_plans WHERE teacher_id = ? ORDER BY class_name ASC, week_no ASC, id ASC",
+                (sess["user_id"],),
+            ).fetchall()]
+            conn.close()
+            return self.send_json(200, {"plans": plans})
 
         if path == "/api/class-tracking":
             sess = self.get_session()
@@ -3838,6 +3869,71 @@ class AppHandler(BaseHTTPRequestHandler):
                 "students_skipped": students_skipped,
             })
 
+        if path == "/api/class-plans/import":
+            rows = data.get("rows")
+            if not isinstance(rows, list) or not rows:
+                return self.send_json(400, {"error": "İçe aktarılacak plan satırı bulunamadı."})
+            if len(rows) > 3000:
+                return self.send_json(400, {"error": "Tek seferde en fazla 3000 plan satırı yüklenebilir."})
+            replace_all = bool(data.get("replace_all", True))
+            now_iso = datetime.now().isoformat()
+            cleaned = []
+            class_keys = set()
+            for r in rows:
+                if not isinstance(r, dict):
+                    continue
+                class_name = str(r.get("class_name") or "").strip()[:120]
+                class_key = str(r.get("class_key") or class_name).strip().lower()[:120]
+                if not class_name or not class_key:
+                    continue
+                try:
+                    week_no = int(r.get("week_no") or 0)
+                except (TypeError, ValueError):
+                    week_no = 0
+                try:
+                    lesson_hours = int(r.get("lesson_hours") or 0)
+                except (TypeError, ValueError):
+                    lesson_hours = 0
+                class_keys.add(class_key)
+                cleaned.append((
+                    sess["user_id"],
+                    class_key,
+                    class_name,
+                    str(r.get("month_name") or "").strip()[:40],
+                    week_no,
+                    str(r.get("lesson_date") or "").strip()[:30],
+                    lesson_hours,
+                    str(r.get("module_name") or "").strip()[:240],
+                    str(r.get("topic") or "").strip()[:400],
+                    str(r.get("outcome") or "").strip()[:1000],
+                    str(r.get("activity") or "").strip()[:1500],
+                    str(r.get("materials") or "").strip()[:600],
+                    str(r.get("assessment") or "").strip()[:600],
+                    str(r.get("special_days") or "").strip()[:400],
+                    now_iso,
+                ))
+            if not cleaned:
+                return self.send_json(400, {"error": "Geçerli yıllık plan satırı bulunamadı."})
+            conn = get_db()
+            try:
+                if replace_all:
+                    conn.execute("DELETE FROM class_annual_plans WHERE teacher_id = ?", (sess["user_id"],))
+                else:
+                    for ck in class_keys:
+                        conn.execute("DELETE FROM class_annual_plans WHERE teacher_id = ? AND class_key = ?", (sess["user_id"], ck))
+                for item in cleaned:
+                    conn.execute(
+                        """INSERT INTO class_annual_plans
+                           (teacher_id, class_key, class_name, month_name, week_no, lesson_date, lesson_hours,
+                            module_name, topic, outcome, activity, materials, assessment, special_days, created_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        item,
+                    )
+                conn.commit()
+            finally:
+                conn.close()
+            return self.send_json(200, {"imported": len(cleaned), "classes": len(class_keys), "message": f"{len(class_keys)} sınıf için {len(cleaned)} haftalık plan satırı yüklendi."})
+
         if path == "/api/classes":
             name = (data.get("name") or "").strip()
             grade = (data.get("grade") or "").strip()
@@ -5083,6 +5179,8 @@ class AppHandler(BaseHTTPRequestHandler):
         elif path.startswith("/api/parent-meetings/"):
             meeting_id = path.rsplit("/", 1)[-1]
             conn.execute("DELETE FROM parent_meeting_notes WHERE id = ? AND teacher_id = ?", (meeting_id, sess["user_id"]))
+        elif path == "/api/class-plans":
+            conn.execute("DELETE FROM class_annual_plans WHERE teacher_id = ?", (sess["user_id"],))
         elif path == "/api/classes":
             conn.execute("DELETE FROM classes WHERE teacher_id = ?", (sess["user_id"],))
             conn.execute("DELETE FROM students WHERE teacher_id = ?", (sess["user_id"],))

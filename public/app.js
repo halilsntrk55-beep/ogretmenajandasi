@@ -3132,6 +3132,7 @@ async function ensureClassesLoaded() {
 
 async function loadClasses() {
   if (!state.scheduleLoaded && !state.scheduleLoading) { state.scheduleLoading = true; loadSchedule().finally(() => { state.scheduleLoading = false; }); }
+  if (!state.classPlansLoaded && !state.classPlansLoading) { state.classPlansLoading = true; loadClassAnnualPlans().finally(() => { state.classPlansLoading = false; state.classPlansLoaded = true; }); }
   const data = await api("/api/classes");
   state.classes = data.classes;
   state.students = data.students;
@@ -3297,7 +3298,13 @@ function renderClassesOverview() {
     const count = students.filter((student) => Number(student.class_id) === Number(item.id)).length;
     const lessons = scheduleRowsForClass(item, scheduleRows);
     const lessonDetails = [...new Set(lessons.map((row) => `${row.weekday}${row.lesson_times ? ` · ${row.lesson_times}` : ""}`))];
-    return `<button type="button" class="overview-class-card" data-overview-class="${item.id}"><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.grade || "Sınıf / grup")} · ${count} öğrenci</span><small class="overview-class-times">${lessonDetails.length ? lessonDetails.map(escapeHtml).join(" · ") : "Ders günü ve saati eklenmemiş"}</small><b aria-hidden="true">→</b></button>`;
+    const currentPlan = getCurrentWeekPlanForClass(item.name);
+    const planLine = currentPlan
+      ? (Number(currentPlan.lesson_hours) === 0
+        ? `<small class="overview-class-times" style="color:#b45309;font-weight:600;margin-top:4px;">📅 ${currentPlan.week_no}. Hafta (${escapeHtml(currentPlan.lesson_date)}): ${escapeHtml(currentPlan.activity || "Tatil")}</small>`
+        : `<small class="overview-class-times" style="color:#0f766e;font-weight:600;margin-top:4px;">📌 ${currentPlan.week_no}. Hafta: ${escapeHtml(currentPlan.topic || currentPlan.module_name || "Planlı ders")}</small>`)
+      : "";
+    return `<button type="button" class="overview-class-card" data-overview-class="${item.id}"><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.grade || "Sınıf / grup")} · ${count} öğrenci</span><small class="overview-class-times">${lessonDetails.length ? lessonDetails.map(escapeHtml).join(" · ") : "Ders günü ve saati eklenmemiş"}</small>${planLine}<b aria-hidden="true">→</b></button>`;
   }).join("") : "<p class='text-secondary'>Henüz sınıf eklenmemiş. Sınıf oluşturmak için Sınıflarım menüsüne geçin.</p>";
 }
 
@@ -3337,10 +3344,321 @@ function renderAttendanceReport() {
 
 function switchClassesView(view) {
   document.querySelectorAll(".classes-subview").forEach((panel) => panel.classList.add("hidden"));
-  document.getElementById(({ overview: "classes-overview-view", manage: "classes-manage-view", "student-management": "student-management-view", "attendance-report": "attendance-report-view" })[view] || "classes-overview-view").classList.remove("hidden");
+  document.getElementById(({ overview: "classes-overview-view", manage: "classes-manage-view", "annual-plan": "class-annual-plan-view", "student-management": "student-management-view", "attendance-report": "attendance-report-view" })[view] || "classes-overview-view").classList.remove("hidden");
   document.querySelectorAll("[data-classes-view]").forEach((button) => button.classList.toggle("active", button.dataset.classesView === view));
   if (view === "attendance-report") loadAttendanceReport();
+  if (view === "annual-plan") loadClassAnnualPlans();
 }
+
+function normalizePlanClassKey(name) {
+  return String(name || "")
+    .toLocaleLowerCase("tr-TR")
+    .replace(/[\/\\\-_\s]+/g, "")
+    .trim();
+}
+
+function parsePlanDate(dateStr) {
+  const s = String(dateStr || "").trim();
+  const dmy = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (dmy) return new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
+  const ymd = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (ymd) return new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3]));
+  return null;
+}
+
+function detectCurrentPlanWeek(plans = state.classAnnualPlans || []) {
+  if (!plans.length) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const monday = new Date(today);
+  const day = (monday.getDay() + 6) % 7;
+  monday.setDate(monday.getDate() - day);
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+
+  const byWeek = new Map();
+  plans.forEach((p) => {
+    const w = Number(p.week_no) || 0;
+    if (!w) return;
+    const dt = parsePlanDate(p.lesson_date);
+    if (!byWeek.has(w)) byWeek.set(w, []);
+    if (dt) byWeek.get(w).push(dt);
+  });
+
+  // 1) Exact match: any lesson date in this Monday..Sunday week
+  for (const [w, dates] of byWeek.entries()) {
+    if (dates.some((d) => d >= monday && d <= sunday)) return w;
+  }
+  // 2) Nearest upcoming or most recent week
+  let bestWeek = [...byWeek.keys()].sort((a, b) => a - b)[0] || null;
+  let bestDiff = Infinity;
+  for (const [w, dates] of byWeek.entries()) {
+    for (const d of dates) {
+      const diff = Math.abs(d.getTime() - today.getTime());
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestWeek = w;
+      }
+    }
+  }
+  return bestWeek;
+}
+
+function getCurrentWeekPlanForClass(className) {
+  const plans = state.classAnnualPlans || [];
+  if (!plans.length) return null;
+  const key = normalizePlanClassKey(className);
+  const currentWeek = state.currentDetectedPlanWeek || detectCurrentPlanWeek(plans);
+  if (!currentWeek) return null;
+  return plans.find((p) => Number(p.week_no) === Number(currentWeek) && (p.class_key === key || normalizePlanClassKey(p.class_name) === key)) || null;
+}
+
+async function loadClassAnnualPlans() {
+  try {
+    const data = await api("/api/class-plans");
+    state.classAnnualPlans = data.plans || [];
+    state.currentDetectedPlanWeek = detectCurrentPlanWeek(state.classAnnualPlans);
+    if (!state.selectedPlanWeek || !state.classAnnualPlans.some((p) => Number(p.week_no) === Number(state.selectedPlanWeek))) {
+      state.selectedPlanWeek = state.currentDetectedPlanWeek;
+    }
+    renderClassAnnualPlanView();
+    renderClassesOverview();
+  } catch (err) {
+    console.warn("Yıllık plan yüklenemedi:", err);
+  }
+}
+
+function renderClassAnnualPlanView() {
+  const plans = state.classAnnualPlans || [];
+  const controls = document.getElementById("annual-plan-controls");
+  const clearBtn = document.getElementById("annual-plan-clear-btn");
+  const container = document.getElementById("annual-plan-content");
+  if (!container) return;
+
+  if (!plans.length) {
+    controls?.classList.add("hidden");
+    clearBtn?.classList.add("hidden");
+    container.innerHTML = `<div style="padding:24px;border:1px dashed #cbd5e1;border-radius:12px;text-align:center;color:#475569;">
+      <p style="margin:0 0 8px;font-weight:600;">Henüz yıllık plan yüklenmemiş</p>
+      <p style="margin:0;font-size:0.92rem;">Yukarıdaki <b>Excel Yıllık Plan Yükle</b> butonuna tıklayarak her sınıfın ayrı sayfasının bulunduğu Excel dosyanızı (.xlsx) seçin. Sistem bulunduğunuz haftaya göre tüm sınıfların konusunu otomatik gösterecektir.</p>
+    </div>`;
+    return;
+  }
+
+  controls?.classList.remove("hidden");
+  clearBtn?.classList.remove("hidden");
+
+  const weeks = [...new Set(plans.map((p) => Number(p.week_no)).filter((w) => w > 0))].sort((a, b) => a - b);
+  const classNames = [...new Set(plans.map((p) => p.class_name))];
+  const currentWeek = state.currentDetectedPlanWeek || weeks[0];
+  if (!state.selectedPlanWeek || !weeks.includes(Number(state.selectedPlanWeek))) {
+    state.selectedPlanWeek = currentWeek;
+  }
+
+  const weekSelect = document.getElementById("annual-plan-week-select");
+  if (weekSelect) {
+    weekSelect.innerHTML = weeks.map((w) => {
+      const sample = plans.find((p) => Number(p.week_no) === w);
+      const month = sample?.month_name ? ` · ${sample.month_name}` : "";
+      const badge = w === currentWeek ? " (Bu Hafta)" : "";
+      return `<option value="${w}" ${Number(state.selectedPlanWeek) === w ? "selected" : ""}>${w}. Hafta${escapeHtml(month)}${badge}</option>`;
+    }).join("");
+  }
+
+  const classSelect = document.getElementById("annual-plan-class-select");
+  if (classSelect) {
+    const selectedClass = state.selectedPlanClass || "";
+    classSelect.innerHTML = `<option value="">Tüm Sınıflar (Seçili Hafta)</option>` +
+      classNames.map((cn) => `<option value="${escapeHtml(cn)}" ${selectedClass === cn ? "selected" : ""}>${escapeHtml(cn)} (Tüm Yıl)</option>`).join("");
+  }
+
+  const selectedClass = state.selectedPlanClass || "";
+  if (selectedClass) {
+    const classRows = plans.filter((p) => p.class_name === selectedClass).sort((a, b) => (Number(a.week_no) || 0) - (Number(b.week_no) || 0));
+    container.innerHTML = `<div class="table-wrap"><table class="attendance-report-table">
+      <thead><tr><th>Hafta</th><th>Tarih</th><th>Saat</th><th>Modül</th><th>Tema / Konu</th><th>Kazanım</th><th>Etkinlik / Süreç</th></tr></thead>
+      <tbody>${classRows.map((r) => {
+        const isCurrent = Number(r.week_no) === Number(currentWeek);
+        const isHoliday = Number(r.lesson_hours) === 0;
+        const rowStyle = isCurrent
+          ? "background:#ecfdf5;outline:2px solid #0AA69F;"
+          : (isHoliday ? "background:#f8fafc;color:#64748b;" : "");
+        return `<tr style="${rowStyle}">
+          <td><strong>${r.week_no}. Hafta</strong>${isCurrent ? '<br><span style="font-size:0.75rem;color:#0f766e;font-weight:700;">BU HAFTA</span>' : ""}</td>
+          <td>${escapeHtml(r.lesson_date || r.month_name)}</td>
+          <td>${isHoliday ? "Tatil" : `${r.lesson_hours} sa`}</td>
+          <td>${escapeHtml(r.module_name || "—")}</td>
+          <td><strong>${escapeHtml(r.topic || (isHoliday ? "Tatil / Ders Yok" : "—"))}</strong></td>
+          <td style="font-size:0.86rem;">${escapeHtml(r.outcome || "—")}</td>
+          <td style="font-size:0.86rem;">${escapeHtml(r.activity || "—")}</td>
+        </tr>`;
+      }).join("")}</tbody></table></div>`;
+    return;
+  }
+
+  const weekNo = Number(state.selectedPlanWeek);
+  const weekRows = plans.filter((p) => Number(p.week_no) === weekNo);
+  const isCurrentWeek = weekNo === currentWeek;
+  container.innerHTML = `
+    <div style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+      <strong style="font-size:1.05rem;">${weekNo}. Hafta Konuları ${isCurrentWeek ? '<span style="background:#0AA69F;color:#fff;padding:2px 8px;border-radius:999px;font-size:0.78rem;margin-left:6px;">BU HAFTA</span>' : ""}</strong>
+      <span class="text-secondary" style="font-size:0.9rem;">${weekRows.length} sınıf gösteriliyor</span>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px;">
+      ${weekRows.map((r) => {
+        const isHoliday = Number(r.lesson_hours) === 0;
+        return `<article class="card" style="padding:14px;border-left:4px solid ${isHoliday ? "#f59e0b" : "#0AA69F"};margin:0;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+            <strong style="font-size:1rem;">${escapeHtml(r.class_name)}</strong>
+            <span style="font-size:0.82rem;padding:2px 8px;border-radius:999px;background:${isHoliday ? "#fef3c7;color:#92400e" : "#e6f7f6;color:#0f766e"};font-weight:600;">${escapeHtml(r.lesson_date || r.month_name)} · ${isHoliday ? "Tatil" : `${r.lesson_hours} saat`}</span>
+          </div>
+          ${isHoliday
+            ? `<p style="margin:6px 0 0;color:#92400e;font-weight:500;">${escapeHtml(r.activity || "Resmî tatil / ara tatil")}</p>`
+            : `${r.module_name ? `<div style="font-size:0.82rem;color:#64748b;margin-bottom:4px;">Modül: <b>${escapeHtml(r.module_name)}</b></div>` : ""}
+               <div style="font-size:0.98rem;font-weight:700;color:#0f172a;margin-bottom:6px;">${escapeHtml(r.topic || "Konu belirtilmemiş")}</div>
+               ${r.outcome ? `<div style="font-size:0.85rem;color:#334155;margin-bottom:6px;"><b>Kazanım:</b> ${escapeHtml(r.outcome)}</div>` : ""}
+               ${r.activity ? `<div style="font-size:0.84rem;color:#475569;margin-bottom:4px;"><b>Etkinlik:</b> ${escapeHtml(r.activity)}</div>` : ""}
+               ${r.materials ? `<div style="font-size:0.8rem;color:#64748b;"><b>Araçlar:</b> ${escapeHtml(r.materials)}</div>` : ""}`
+          }
+          ${r.special_days ? `<div style="margin-top:6px;font-size:0.78rem;color:#7c3aed;">★ ${escapeHtml(r.special_days)}</div>` : ""}
+        </article>`;
+      }).join("")}
+    </div>`;
+}
+
+function formatExcelDateCell(val) {
+  if (val === null || val === undefined || val === "") return "";
+  if (typeof val === "number" && val > 20000 && val < 80000) {
+    const utcDays = Math.floor(val - 25569);
+    const d = new Date(utcDays * 86400 * 1000);
+    const dd = String(d.getUTCDate()).padStart(2, "0");
+    const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+    const yyyy = d.getUTCFullYear();
+    return `${dd}.${mm}.${yyyy}`;
+  }
+  return String(val).trim();
+}
+
+function parseAnnualPlanWorkbook(workbook) {
+  const rows = [];
+  const skipSheets = new Set(["dersprogramı", "dersprogrami", "bilgiler", "özet", "ozet", "kapak"]);
+  for (const sheetName of workbook.SheetNames || []) {
+    const normSheet = normalizePlanClassKey(sheetName);
+    if (!normSheet || skipSheets.has(normSheet)) continue;
+    const sheet = workbook.Sheets[sheetName];
+    if (!sheet) continue;
+    const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+    let headerIdx = -1;
+    let cols = {};
+    for (let i = 0; i < Math.min(matrix.length, 15); i++) {
+      const cells = (matrix[i] || []).map((c) => String(c || "").toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim());
+      const hasWeek = cells.some((c) => c.includes("hafta"));
+      const hasTopic = cells.some((c) => c.includes("konu") || c.includes("tema") || c.includes("kazanım") || c.includes("kazanim"));
+      if (hasWeek && hasTopic) {
+        headerIdx = i;
+        cells.forEach((c, idx) => {
+          if (c === "ay" || c.startsWith("ay ")) cols.month = idx;
+          else if (c.includes("hafta") && !c.includes("belirli") && cols.week === undefined) cols.week = idx;
+          else if (c.includes("tarih")) cols.date = idx;
+          else if (c.includes("saat")) cols.hours = idx;
+          else if (c.includes("modül") || c.includes("modul") || c.includes("ünite") || c.includes("unite")) cols.module = idx;
+          else if (c.includes("tema") || c.includes("konu")) cols.topic = idx;
+          else if (c.includes("kazanım") || c.includes("kazanim") || c.includes("çıktı") || c.includes("cikti")) cols.outcome = idx;
+          else if (c.includes("etkinlik") || c.includes("süreç") || c.includes("surec")) cols.activity = idx;
+          else if (c.includes("araç") || c.includes("arac") || c.includes("gereç") || c.includes("materyal")) cols.materials = idx;
+          else if (c.includes("ölçme") || c.includes("olcme") || c.includes("değerlendirme")) cols.assessment = idx;
+          else if (c.includes("belirli gün") || c.includes("belirli gun")) cols.special = idx;
+        });
+        break;
+      }
+    }
+    if (headerIdx === -1) continue;
+    for (let r = headerIdx + 1; r < matrix.length; r++) {
+      const row = matrix[r] || [];
+      const weekRaw = cols.week !== undefined ? row[cols.week] : "";
+      const weekNum = parseInt(String(weekRaw || "").replace(/[^\d]/g, ""), 10);
+      if (!weekNum || weekNum < 1 || weekNum > 60) continue;
+      const monthName = cols.month !== undefined ? String(row[cols.month] || "").trim() : "";
+      const lessonDate = cols.date !== undefined ? formatExcelDateCell(row[cols.date]) : "";
+      const hoursVal = cols.hours !== undefined ? parseInt(String(row[cols.hours] || "0").replace(/[^\d]/g, ""), 10) : 0;
+      rows.push({
+        class_name: sheetName.trim(),
+        class_key: normSheet,
+        month_name: monthName,
+        week_no: weekNum,
+        lesson_date: lessonDate,
+        lesson_hours: Number.isFinite(hoursVal) ? hoursVal : 0,
+        module_name: cols.module !== undefined ? String(row[cols.module] || "").trim() : "",
+        topic: cols.topic !== undefined ? String(row[cols.topic] || "").trim() : "",
+        outcome: cols.outcome !== undefined ? String(row[cols.outcome] || "").trim() : "",
+        activity: cols.activity !== undefined ? String(row[cols.activity] || "").trim() : "",
+        materials: cols.materials !== undefined ? String(row[cols.materials] || "").trim() : "",
+        assessment: cols.assessment !== undefined ? String(row[cols.assessment] || "").trim() : "",
+        special_days: cols.special !== undefined ? String(row[cols.special] || "").trim() : "",
+      });
+    }
+  }
+  return rows;
+}
+
+document.getElementById("annual-plan-excel-file")?.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    if (typeof XLSX === "undefined") {
+      throw new Error("Excel okuyucu kütüphanesi henüz yüklenmedi. Sayfayı yenileyip tekrar deneyin.");
+    }
+    const buf = await file.arrayBuffer();
+    const workbook = XLSX.read(buf, { type: "array" });
+    const parsedRows = parseAnnualPlanWorkbook(workbook);
+    if (!parsedRows.length) {
+      throw new Error("Excel dosyasında uygun yıllık plan sayfası bulunamadı (Hafta ve Konu/Tema sütunları gerekli).");
+    }
+    const res = await api("/api/class-plans/import", "POST", { rows: parsedRows, replace_all: true });
+    showAlert(res.message || "Yıllık plan yüklendi.", "success");
+    await loadClassAnnualPlans();
+  } catch (err) {
+    showAlert(err.message || "Excel yıllık planı yüklenemedi.", "error");
+  } finally {
+    e.target.value = "";
+  }
+});
+
+document.getElementById("annual-plan-week-select")?.addEventListener("change", (e) => {
+  state.selectedPlanWeek = Number(e.target.value) || state.currentDetectedPlanWeek;
+  renderClassAnnualPlanView();
+});
+document.getElementById("annual-plan-class-select")?.addEventListener("change", (e) => {
+  state.selectedPlanClass = e.target.value || "";
+  renderClassAnnualPlanView();
+});
+document.getElementById("annual-plan-prev-week")?.addEventListener("click", () => {
+  const weeks = [...new Set((state.classAnnualPlans || []).map((p) => Number(p.week_no)).filter((w) => w > 0))].sort((a, b) => a - b);
+  const idx = weeks.indexOf(Number(state.selectedPlanWeek));
+  if (idx > 0) { state.selectedPlanWeek = weeks[idx - 1]; renderClassAnnualPlanView(); }
+});
+document.getElementById("annual-plan-next-week")?.addEventListener("click", () => {
+  const weeks = [...new Set((state.classAnnualPlans || []).map((p) => Number(p.week_no)).filter((w) => w > 0))].sort((a, b) => a - b);
+  const idx = weeks.indexOf(Number(state.selectedPlanWeek));
+  if (idx >= 0 && idx < weeks.length - 1) { state.selectedPlanWeek = weeks[idx + 1]; renderClassAnnualPlanView(); }
+});
+document.getElementById("annual-plan-today-btn")?.addEventListener("click", () => {
+  state.selectedPlanClass = "";
+  state.selectedPlanWeek = state.currentDetectedPlanWeek || detectCurrentPlanWeek(state.classAnnualPlans);
+  renderClassAnnualPlanView();
+});
+document.getElementById("annual-plan-clear-btn")?.addEventListener("click", async () => {
+  if (!confirm("Yüklü tüm yıllık plan kayıtları silinsin mi?")) return;
+  try {
+    await api("/api/class-plans", "DELETE");
+    state.classAnnualPlans = [];
+    state.selectedPlanWeek = null;
+    state.selectedPlanClass = "";
+    renderClassAnnualPlanView();
+    renderClassesOverview();
+    showAlert("Yıllık plan temizlendi.", "success");
+  } catch (err) { showAlert(err.message, "error"); }
+});
 
 document.getElementById("tab-classes").addEventListener("click", async (event) => {
   const viewButton = event.target.closest("[data-classes-view]");

@@ -270,6 +270,7 @@
         <nav class="classes-subnav col-12" aria-label="Sınıf menüsü">
           <button type="button" class="active" data-classes-view="overview">Genel Bakış</button>
           <button type="button" data-classes-view="manage">Sınıflarım</button>
+          <button type="button" data-classes-view="annual-plan">Yıllık Plan / Konular</button>
           <button type="button" data-classes-view="student-management">Öğrenci Yönetimi</button>
           <button type="button" data-classes-view="attendance-report">Devamsızlık Raporu</button>
         </nav>
@@ -283,6 +284,33 @@
           </div>
           <section class="card-white overview-classes"><div class="section-heading-row"><h2>Sınıflarım</h2><button type="button" class="btn btn-secondary btn-sm" data-classes-view="manage">Tüm sınıflar →</button></div><div id="overview-classes-list" class="overview-class-grid"></div></section>
           <section class="card-white overview-attendance"><div class="section-heading-row"><div><h2>Devamsızlık özeti</h2><p class="text-secondary">Yalnızca kaydedilmiş yoklamalar gösterilir.</p></div><button type="button" class="btn btn-secondary btn-sm" data-classes-view="attendance-report">Devamsızlık raporuna git →</button></div><div id="overview-attendance-summary" class="overview-attendance-summary"></div></section>
+        </section>
+        <section id="class-annual-plan-view" class="col-12 classes-subview card-white hidden">
+          <div class="section-heading-row" style="flex-wrap:wrap;gap:12px;">
+            <div>
+              <p class="text-secondary">ÖĞRETMEN ÇALIŞMA ALANI</p>
+              <h2>Haftalık Konu &amp; Yıllık Plan Takibi</h2>
+              <p class="text-secondary">Excel yıllık planınızı yükleyin; bulunduğunuz haftaya göre her sınıfta hangi konuda olduğunuzu anında görün.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <label class="btn btn-primary btn-sm" for="annual-plan-excel-file" style="cursor:pointer;margin:0;">Excel Yıllık Plan Yükle</label>
+              <input id="annual-plan-excel-file" type="file" accept=".xlsx,.xls" class="hidden">
+              <button id="annual-plan-clear-btn" class="btn btn-danger btn-sm hidden" type="button">Planı Temizle</button>
+            </div>
+          </div>
+          <div id="annual-plan-controls" class="hidden" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0;padding:12px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <button id="annual-plan-prev-week" class="btn btn-secondary btn-sm" type="button">◀ Önceki</button>
+              <select id="annual-plan-week-select" class="form-control" style="width:auto;min-width:190px;"></select>
+              <button id="annual-plan-next-week" class="btn btn-secondary btn-sm" type="button">Sonraki ▶</button>
+              <button id="annual-plan-today-btn" class="btn btn-primary btn-sm" type="button">Bu Haftaya Dön</button>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;margin-left:auto;flex-wrap:wrap;">
+              <label for="annual-plan-class-select" class="text-secondary" style="font-size:0.9rem;margin:0;">Görünüm:</label>
+              <select id="annual-plan-class-select" class="form-control" style="width:auto;min-width:210px;"></select>
+            </div>
+          </div>
+          <div id="annual-plan-content"></div>
         </section>
         <section id="attendance-report-view" class="col-12 classes-subview card-white hidden">
           <div class="section-heading-row"><div><p class="text-secondary">ÖĞRETMEN ÇALIŞMA ALANI</p><h2>Devamsızlık Raporu</h2></div><label class="report-class-filter">Sınıf<select id="attendance-report-class" class="form-control"></select></label></div>
