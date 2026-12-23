@@ -264,7 +264,11 @@ async function api(path, method = "GET", body = null) {
     } catch (_) {
       throw new Error(`Sunucunun yanıtı okunamadı (HTTP ${res.status}).`);
     }
-    if (!res.ok) throw new Error(data.error || "Bir hata oluştu.");
+    if (!res.ok) {
+      const err = new Error(data.error || "Bir hata oluştu.");
+      err.status = res.status;
+      throw err;
+    }
     return data;
   } finally {
     state.apiPendingCount = Math.max(0, state.apiPendingCount - 1);
@@ -344,6 +348,27 @@ async function checkAuth() {
     moderatorLink.textContent = "Öğretmen girişine dön";
   }
 
+  const rememberedLogin = localStorage.getItem("oa_remembered_login") || "";
+  const loginEmailInput = document.getElementById("login-email");
+  if (rememberedLogin && loginEmailInput && !loginEmailInput.value) {
+    loginEmailInput.value = rememberedLogin;
+  }
+
+  if (!state.token) {
+    try {
+      const autoRes = await api("/api/auto-login", "POST", {
+        admin_portal: state.isAdminPortal,
+        moderator_portal: state.isModeratorPortal,
+      });
+      if (autoRes && autoRes.authenticated && autoRes.token) {
+        state.token = autoRes.token;
+        state.csrf = autoRes.csrf_token || "";
+        localStorage.setItem("oa_token", state.token);
+        localStorage.setItem("oa_csrf", state.csrf);
+      }
+    } catch (_) {}
+  }
+
   if (!state.token) {
     showAuthView();
     return;
@@ -417,11 +442,28 @@ async function checkAuth() {
       document.querySelector('.tab-btn[data-tab="tab-home"]')?.click();
     }
   } catch (e) {
-    localStorage.removeItem("oa_token");
-    localStorage.removeItem("oa_csrf");
-    state.token = "";
-    resetSessionState();
-    showAuthView();
+    if (e && e.status === 401) {
+      localStorage.removeItem("oa_token");
+      localStorage.removeItem("oa_csrf");
+      state.token = "";
+      try {
+        const autoRes = await api("/api/auto-login", "POST", {
+          admin_portal: state.isAdminPortal,
+          moderator_portal: state.isModeratorPortal,
+        });
+        if (autoRes && autoRes.authenticated && autoRes.token) {
+          state.token = autoRes.token;
+          state.csrf = autoRes.csrf_token || "";
+          localStorage.setItem("oa_token", state.token);
+          localStorage.setItem("oa_csrf", state.csrf);
+          return checkAuth();
+        }
+      } catch (_) {}
+      resetSessionState();
+      showAuthView();
+    } else {
+      showAlert("Bağlantı kurulamadı. Oturumunuz korunuyor, lütfen sayfayı yenileyin.", "warning");
+    }
   }
 }
 
@@ -2741,10 +2783,12 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
     const identifier = document.getElementById("login-email").value.trim();
+    const rememberMe = document.getElementById("login-remember")?.checked ?? true;
     const payload = {
       email: identifier,
       identifier,
       password: document.getElementById("login-password").value,
+      remember_me: rememberMe,
       admin_portal: state.isAdminPortal,
       moderator_portal: state.isModeratorPortal,
     };
@@ -2756,6 +2800,11 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
     }
     state.token = res.token;
     state.csrf = res.csrf_token;
+    if (rememberMe) {
+      localStorage.setItem("oa_remembered_login", identifier);
+    } else {
+      localStorage.removeItem("oa_remembered_login");
+    }
     localStorage.setItem("oa_token", res.token);
     localStorage.setItem("oa_csrf", res.csrf_token);
     showAlert("Giriş başarılı.", "success");

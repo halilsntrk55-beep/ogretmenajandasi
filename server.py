@@ -61,7 +61,8 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "")
 if DATABASE_URL.startswith("prisma+postgres://"):
     DATABASE_URL = DATABASE_URL.replace("prisma+postgres://", "postgres://", 1)
 
-SESSION_TIMEOUT_SEC = 1800  # 30 minutes auto-logout
+SESSION_TIMEOUT_SEC = 60 * 60 * 24 * 30  # 30 days default session
+REMEMBER_SESSION_TIMEOUT_SEC = 60 * 60 * 24 * 365  # 1 year persistent session
 MONTHLY_TOKEN_GRANT = 1000
 AI_ANALYSIS_COST = 450
 EVENT_REWARD_POINTS = 5
@@ -536,7 +537,9 @@ def _apply_schema(conn, seed_admin=True):
             email TEXT NOT NULL,
             name TEXT NOT NULL,
             csrf_token TEXT NOT NULL,
-            expires_at DOUBLE PRECISION NOT NULL
+            expires_at DOUBLE PRECISION NOT NULL,
+            ip_address TEXT NOT NULL DEFAULT '',
+            remember_me BOOLEAN NOT NULL DEFAULT TRUE
         )""",
         """CREATE TABLE IF NOT EXISTS api_rate_limits (
             bucket_key TEXT PRIMARY KEY,
@@ -719,6 +722,9 @@ def _apply_schema(conn, seed_admin=True):
     conn.execute("ALTER TABLE teacher_posts ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT ''")
     conn.execute("ALTER TABLE teacher_posts ADD COLUMN IF NOT EXISTS image_path TEXT NOT NULL DEFAULT ''")
     conn.execute("ALTER TABLE teacher_posts ADD COLUMN IF NOT EXISTS image_mime TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS ip_address TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS remember_me BOOLEAN NOT NULL DEFAULT TRUE")
+    conn.execute("CREATE INDEX IF NOT EXISTS sessions_ip_idx ON sessions (ip_address, expires_at DESC)")
     conn.execute("UPDATE teacher_group_members gm SET role = 'admin' FROM teacher_groups g WHERE gm.group_id = g.id AND gm.teacher_id = g.owner_id AND gm.role <> 'admin'")
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_username_ci_unique ON users (lower(username)) WHERE username IS NOT NULL AND username <> ''")
 
@@ -1426,10 +1432,21 @@ class AppHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def get_client_ip(self):
+        xff = (self.headers.get("X-Forwarded-For") or "").strip()
+        if xff:
+            first_ip = xff.split(",")[0].strip()
+            if first_ip:
+                return first_ip
+        xri = (self.headers.get("X-Real-IP") or "").strip()
+        if xri:
+            return xri
+        return self.client_address[0]
+
     def check_rate_limit(self):
         if not urlparse(self.path).path.startswith("/api/"):
             return True
-        ip = self.client_address[0]
+        ip = self.get_client_ip()
         now = time.monotonic()
         ip_hash = hashlib.sha256(ip.encode("utf-8")).hexdigest()
         with _MEM_RATE_LOCK:
@@ -1460,21 +1477,29 @@ class AppHandler(BaseHTTPRequestHandler):
         token = auth.replace("Bearer ", "").strip()
         if not token:
             return None
+        current_ip = self.get_client_ip()
         conn = get_db()
         try:
             row = conn.execute("SELECT * FROM sessions WHERE token = ?", (token,)).fetchone()
             if not row:
                 return None
             now = time.time()
-            if now > row["expires_at"]:
+            row_ip = (row.get("ip_address") or "").strip()
+            is_remembered = bool(row.get("remember_me", True))
+            same_ip = bool(current_ip and row_ip and row_ip == current_ip)
+            ttl = REMEMBER_SESSION_TIMEOUT_SEC if (is_remembered or same_ip) else SESSION_TIMEOUT_SEC
+            if now > row["expires_at"] and not same_ip:
                 conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
                 conn.commit()
                 return None
             # Refresh sliding expiration at most every 2 minutes to avoid
             # row-lock contention across parallel API reads.
-            if row["expires_at"] - now < SESSION_TIMEOUT_SEC - 120:
-                new_exp = now + SESSION_TIMEOUT_SEC
-                conn.execute("UPDATE sessions SET expires_at = ? WHERE token = ?", (new_exp, token))
+            if row["expires_at"] - now < ttl - 120 or (current_ip and row_ip != current_ip):
+                new_exp = now + ttl
+                conn.execute(
+                    "UPDATE sessions SET expires_at = ?, ip_address = ? WHERE token = ?",
+                    (new_exp, current_ip or row_ip, token),
+                )
                 conn.commit()
             return dict(row)
         finally:
@@ -2723,7 +2748,7 @@ class AppHandler(BaseHTTPRequestHandler):
         if not self.check_rate_limit():
             return
         path = urlparse(self.path).path
-        ip = self.client_address[0]
+        ip = self.get_client_ip()
 
         try:
             data = self.read_json_body()
@@ -2855,10 +2880,51 @@ class AppHandler(BaseHTTPRequestHandler):
             conn.close()
             return self.send_json(200, {"message": "Şifreniz yenilendi. Yeni şifrenizle giriş yapabilirsiniz."})
 
+        if path == "/api/auto-login":
+            is_admin_portal = bool(data.get("admin_portal", False))
+            is_moderator_portal = bool(data.get("moderator_portal", False))
+            if not ip:
+                return self.send_json(200, {"authenticated": False})
+            now = time.time()
+            conn = get_db()
+            try:
+                if is_admin_portal:
+                    role_filter = ("admin",)
+                elif is_moderator_portal:
+                    role_filter = ("moderator",)
+                else:
+                    role_filter = ("teacher", "moderator")
+                placeholders = ",".join("?" for _ in role_filter)
+                row = conn.execute(
+                    f"""SELECT s.* FROM sessions s
+                        JOIN users u ON u.id = s.user_id
+                        WHERE s.ip_address = ?
+                          AND s.remember_me = TRUE
+                          AND s.role IN ({placeholders})
+                          AND (u.role IN ('admin', 'moderator') OR u.status IN ('approved', 'pending'))
+                        ORDER BY s.expires_at DESC
+                        LIMIT 1""",
+                    (ip, *role_filter),
+                ).fetchone()
+                if not row:
+                    return self.send_json(200, {"authenticated": False})
+                new_exp = now + REMEMBER_SESSION_TIMEOUT_SEC
+                conn.execute("UPDATE sessions SET expires_at = ? WHERE token = ?", (new_exp, row["token"]))
+                conn.commit()
+                return self.send_json(200, {
+                    "authenticated": True,
+                    "token": row["token"],
+                    "csrf_token": row["csrf_token"],
+                    "role": row["role"],
+                })
+            finally:
+                conn.close()
+
         if path == "/api/login":
             login_input = (data.get("identifier") or data.get("email") or "").strip().lower()
             lookup_username = login_input[1:] if (login_input.startswith("@") and "@" not in login_input[1:]) else login_input
             password = data.get("password") or ""
+            remember_me = bool(data.get("remember_me", True))
             is_admin_portal = bool(data.get("admin_portal", False))
             is_moderator_portal = bool(data.get("moderator_portal", False))
             now = time.time()
@@ -2901,15 +2967,16 @@ class AppHandler(BaseHTTPRequestHandler):
 
             token = secrets.token_hex(24)
             csrf = secrets.token_hex(16)
+            session_ttl = REMEMBER_SESSION_TIMEOUT_SEC if remember_me else SESSION_TIMEOUT_SEC
             session_conn = get_db()
             try:
                 session_conn.execute("DELETE FROM api_rate_limits WHERE bucket_key = ?", (login_bucket,))
                 session_conn.execute(
                     """INSERT INTO sessions
-                       (token, user_id, role, email, name, csrf_token, expires_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                       (token, user_id, role, email, name, csrf_token, expires_at, ip_address, remember_me)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (token, user["id"], user["role"], user["email"], user["name"], csrf,
-                     time.time() + SESSION_TIMEOUT_SEC),
+                     time.time() + session_ttl, ip, remember_me),
                 )
                 session_conn.execute(
                     "INSERT INTO audit_logs (user_id, actor_email, action, details, ip_address, created_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -2927,7 +2994,10 @@ class AppHandler(BaseHTTPRequestHandler):
             auth = self.headers.get("Authorization", "").replace("Bearer ", "").strip()
             sess = self.get_session()
             conn = get_db()
-            conn.execute("DELETE FROM sessions WHERE token = ?", (auth,))
+            if sess and ip:
+                conn.execute("DELETE FROM sessions WHERE token = ? OR (user_id = ? AND ip_address = ?)", (auth, sess["user_id"], ip))
+            else:
+                conn.execute("DELETE FROM sessions WHERE token = ?", (auth,))
             conn.commit()
             conn.close()
             if sess:
