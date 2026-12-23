@@ -3516,10 +3516,23 @@ function renderClassAnnualPlanView() {
         const planId = Number(r.id) || 0;
         const isOpen = Number(state.activePlanShareId) === planId && !isHoliday;
         const defaultText = `${r.class_name} sınıfı ile ${r.week_no}. Hafta (${r.lesson_date || r.month_name}) dersimizde "${r.topic || r.module_name}"${r.module_name && r.topic ? ` (${r.module_name})` : ""} konusunda gerçekleştirdiğimiz öğrenci etkinliği:`;
+        const rk = r.class_key || normalizePlanClassKey(r.class_name);
+        const matchedSched = (state.weeklyProgramRows || []).find((sr) => {
+          const sk = normalizePlanClassKey(sr.group_name);
+          return sk && rk && (sk === rk || sk.startsWith(rk) || rk.startsWith(sk));
+        });
+        const dt = parsePlanDate(r.lesson_date);
+        const trDays = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
+        const dayLabel = (matchedSched && matchedSched.weekday) || (dt ? trDays[dt.getDay()] : "");
+        const timeLabel = matchedSched && matchedSched.lesson_times ? matchedSched.lesson_times : "";
+        const schedSummary = [dayLabel, timeLabel].filter(Boolean).join(" · ");
         return `<article class="card annual-plan-card" data-plan-card-id="${planId}" style="padding:14px;border-left:4px solid ${isHoliday ? "#f59e0b" : "#0AA69F"};margin:0;${isHoliday ? "" : "cursor:pointer;transition:box-shadow 0.15s ease;"}">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-            <strong style="font-size:1rem;">${escapeHtml(r.class_name)}</strong>
-            <span style="font-size:0.82rem;padding:2px 8px;border-radius:999px;background:${isHoliday ? "#fef3c7;color:#92400e" : "#e6f7f6;color:#0f766e"};font-weight:600;">${escapeHtml(r.lesson_date || r.month_name)} · ${isHoliday ? "Tatil" : `${r.lesson_hours} saat`}</span>
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:4px;">
+            <div>
+              <strong style="font-size:1rem;display:block;">${escapeHtml(r.class_name)}</strong>
+              ${schedSummary ? `<small style="font-size:0.78rem;color:#0f766e;font-weight:600;display:block;margin-top:2px;">🕒 ${escapeHtml(schedSummary)}</small>` : ""}
+            </div>
+            <span style="font-size:0.82rem;padding:2px 8px;border-radius:999px;white-space:nowrap;background:${isHoliday ? "#fef3c7;color:#92400e" : "#e6f7f6;color:#0f766e"};font-weight:600;">${escapeHtml(r.lesson_date || r.month_name)} · ${isHoliday ? "Tatil" : `${r.lesson_hours} saat`}</span>
           </div>
           ${isHoliday
             ? `<p style="margin:6px 0 0;color:#92400e;font-weight:500;">${escapeHtml(r.activity || "Resmî tatil / ara tatil")}</p>`
