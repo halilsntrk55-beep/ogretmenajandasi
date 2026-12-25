@@ -3526,7 +3526,7 @@ function renderClassAnnualPlanView() {
         const dayLabel = (matchedSched && matchedSched.weekday) || (dt ? trDays[dt.getDay()] : "");
         const timeLabel = matchedSched && matchedSched.lesson_times ? matchedSched.lesson_times : "";
         const schedSummary = [dayLabel, timeLabel].filter(Boolean).join(" · ");
-        return `<article class="card annual-plan-card" data-plan-card-id="${planId}" style="padding:14px;border-left:4px solid ${isHoliday ? "#f59e0b" : "#0AA69F"};margin:0;${isHoliday ? "" : "cursor:pointer;transition:box-shadow 0.15s ease;"}">
+        return `<article class="card annual-plan-card" data-plan-card-id="${planId}" style="padding:14px;border-left:4px solid ${isHoliday ? "#f59e0b" : "#0AA69F"};margin:0;user-select:text;-webkit-user-select:text;">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:4px;">
             <div>
               <strong style="font-size:1rem;display:block;">${escapeHtml(r.class_name)}</strong>
@@ -3544,7 +3544,8 @@ function renderClassAnnualPlanView() {
           }
           ${r.special_days ? `<div style="margin-top:6px;font-size:0.78rem;color:#7c3aed;">★ ${escapeHtml(r.special_days)}</div>` : ""}
           ${!isHoliday ? `
-            <div style="margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end;">
+            <div style="margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-secondary btn-sm" data-plan-copy="${planId}">📋 Kopyala</button>
               <button type="button" class="btn btn-secondary btn-sm" data-plan-share-toggle="${planId}">${isOpen ? "Kapat" : "🔗 Etkinlik Linki Paylaş"}</button>
             </div>
             ${isOpen ? `
@@ -3698,9 +3699,30 @@ document.getElementById("annual-plan-content")?.addEventListener("click", (e) =>
     }
     return;
   }
+  const copyBtn = e.target.closest("[data-plan-copy]");
+  if (copyBtn) {
+    const copyId = Number(copyBtn.dataset.planCopy || 0);
+    const r = (state.classAnnualPlans || []).find((p) => Number(p.id) === copyId);
+    if (r) {
+      const parts = [
+        `${r.class_name} — ${r.week_no}. Hafta (${r.lesson_date || r.month_name || ""})`,
+        r.module_name ? `Modül: ${r.module_name}` : "",
+        r.topic ? `Konu: ${r.topic}` : "",
+        r.outcome ? `Kazanım: ${r.outcome}` : "",
+        r.activity ? `Etkinlik: ${r.activity}` : "",
+        r.materials ? `Araçlar: ${r.materials}` : "",
+      ].filter(Boolean);
+      const textToCopy = parts.join("\n");
+      navigator.clipboard?.writeText(textToCopy).then(
+        () => showAlert("Yıllık plan metni panoya kopyalandı.", "success"),
+        () => showAlert("Kopyalama başarısız oldu, metni seçerek kopyalayabilirsiniz.", "error")
+      );
+    }
+    return;
+  }
   const toggleBtn = e.target.closest("[data-plan-share-toggle]");
-  const card = e.target.closest(".annual-plan-card");
-  const targetId = Number(toggleBtn?.dataset.planShareToggle || card?.dataset.planCardId || 0);
+  if (!toggleBtn) return;
+  const targetId = Number(toggleBtn.dataset.planShareToggle || 0);
   if (!targetId) return;
   const planRow = (state.classAnnualPlans || []).find((p) => Number(p.id) === targetId);
   if (!planRow || Number(planRow.lesson_hours) === 0) return;
